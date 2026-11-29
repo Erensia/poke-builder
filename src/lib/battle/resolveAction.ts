@@ -1052,7 +1052,6 @@ export function resolveAction(
   c.electromorphosisEmpoweredAbilityName = c.pre.electromorphosisEmpoweredAbilityName;
   c.changedOwnTypeTo = c.pre.changedOwnTypeTo;
   c.changedOwnTypeAbilityName = c.pre.changedOwnTypeAbilityName;
-  c.lostTypeAfterUse = c.pre.lostTypeAfterUse;
   c.ateGemItemName = c.pre.ateGemItemName;
   c.hit = c.pre.hit;
   c.selfDamageOnUse = c.pre.selfDamageOnUse;
@@ -1080,6 +1079,7 @@ export function resolveAction(
     state: c.state, defenderKey: c.defenderKey, move: c.move, selectedMove: move, effectiveMove: c.effectiveMove, random: c.random, attacker: c.attacker, defender: c.defender, attackerAbility: c.attackerAbility, defenderAbility: c.defenderAbility, attackerItem: c.attackerItem, defenderItem: c.defenderItem, typeEffectiveness: c.typeEffectiveness, blockedByProtect: c.blockedByProtect, blockedBySubstitute: c.blockedBySubstitute, unseenFistPiercing, hitChance, perHitChance, evadedByCharge, defenderHideType, gemMultiplier, ownMoveTypeBoostMultiplier, rivalryMultiplier, sheerForceAbilityName: c.sheerForceAbilityName, defenderBerriesBlocked: c.defenderBerriesBlocked, attackerBerriesBlocked: c.attackerBerriesBlocked, defenderMove: c.defenderMove, movesSecond: c.movesSecond, abilityOffenseMultiplier, statOffenseMultiplier, abilityDefenseMultiplier, finalDefenseMultiplier, stabMultiplier
   });
   c.abilityDamageAbilityName = _d0.abilityDamageAbilityName;
+  c.lostTypeAfterUse = _d0.lostTypeAfterUse;
   c.abilityDamageToAttacker = _d0.abilityDamageToAttacker;
   c.abilityDisableAbilityName = _d0.abilityDisableAbilityName;
   c.abilityDisabledMoveName = _d0.abilityDisabledMoveName;

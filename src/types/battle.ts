@@ -606,7 +606,7 @@ export interface ActionLogEntry {
   changedOwnTypeTo?: PokemonType;
   /** changedOwnTypeTo를 발동시킨 특성 이름 */
   changedOwnTypeAbilityName?: string;
-  /** 전광쌍격(Move.losesTypeAfterUse): 사용 후 사라진 자신의 타입(명중·빗나감 무관) */
+  /** 전광쌍격(Move.losesTypeAfterUse): 맞힌 뒤 실제로 사라진 자신의 타입(빗나감·방어·무효·실패면 없음) */
   lostTypeAfterUse?: PokemonType;
   /** 대검돌격(Move.glaiveRush): 이 기술을 써서 "다음 행동 전까지 피격 필중·피해 2배" 상태가 됐으면 true */
   glaiveRushArmed?: boolean;

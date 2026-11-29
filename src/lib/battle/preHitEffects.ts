@@ -93,7 +93,6 @@ interface PreHitCtx {
   rivalryMultiplier: number;
   changedOwnTypeTo: PokemonType | undefined;
   changedOwnTypeAbilityName: string | undefined;
-  lostTypeAfterUse: PokemonType | undefined;
   gemMultiplier: number;
   ateGemItemName: string | undefined;
   hitChance: number | null;
@@ -325,6 +324,8 @@ function checkUsageGates(c: PreHitCtx) {
  * 코골기·잠꼬대("잠들어 있어야 한다")도 같은 onTry라 풀죽음·혼란·마비 뒤에 실패한다(N1).
  */
 function checkMoveTryGates(c: PreHitCtx) {
+  // 전광쌍격(Move.losesTypeAfterUse): 그 타입이 없으면 실패 — Showdown `onTryMove`(PP 차감 뒤). 8.3 D3-fix-63
+  if (c.move.losesTypeAfterUse && !c.attacker.types.includes(c.move.losesTypeAfterUse)) return { value: c.blocked("usageCondition") };
   if (c.move.usageCondition === "sleep-only" && c.attacker.status.condition !== "sleep") return { value: c.blocked("usageCondition") };
   if (c.firstTurnOnlyFailed) return { value: c.blocked("usageCondition") };
   // 아이언롤러: 활성화된 필드가 하나도 없으면 실패한다(본가 규칙)
@@ -1171,17 +1172,6 @@ function recordUsageEffects(c: PreHitCtx) {
     c.changedOwnTypeAbilityName = c.attackerAbility.name;
   }
 
-  // 전광쌍격(Move.losesTypeAfterUse): 변환자재와 같은 시점 — 실제로 이 기술을 쓰면(명중·빗나감
-  // 무관) 사용자의 타입 목록에서 지정 타입(전기)이 빠진다. 이미 그 타입이 아니면 아무 일도
-  // 없다. 두 타입이면 나머지 하나만, 단일 타입이면 빈 배열(무타입)이 된다 — getEffectiveness가
-  // 빈 배열에 등배(1)를 돌려줘서 상성·자속이 전부 사라지는 형태로 안전하게 처리된다. 교체해도
-  // 돌아오지 않는다(changedOwnTypeTo와 같은 취급).
-
-  if (c.effectiveMove.losesTypeAfterUse && c.attacker.types.includes(c.effectiveMove.losesTypeAfterUse)) {
-    c.attacker.types = c.attacker.types.filter((t) => t !== c.effectiveMove.losesTypeAfterUse);
-    c.lostTypeAfterUse = c.effectiveMove.losesTypeAfterUse;
-  }
-
   // 대검돌격(Move.glaiveRush): 실제로 이 기술을 쓰면(명중·빗나감 무관) "다음 자기 행동 전까지"
   // 피격 필중·피해 2배 상태가 된다. 위 resolveAction 최상단에서 이 공격자가 다시 행동을
   // 개시할 때 해제된다.
@@ -1303,8 +1293,7 @@ function rollHit(c: PreHitCtx) {
       // 변환자재/리베로는 명중 굴림 전에 이미 발동했다 — 빗나가도 타입은 바뀌고 로그 문구도 나와야 한다.
       changedOwnTypeTo: c.changedOwnTypeTo,
       changedOwnTypeAbilityName: c.changedOwnTypeAbilityName,
-      // 전광쌍격 타입 소실·대검돌격 약점도 명중 굴림 전에 확정된다(빗나가도 적용).
-      lostTypeAfterUse: c.lostTypeAfterUse,
+      // 대검돌격 약점은 명중 굴림 전에 확정된다(빗나가도 적용). 전광쌍격 타입 소실은 피해 직후 resolveMainHit에서 정한다(8.3 D3-fix-63).
       glaiveRushArmed: c.effectiveMove.glaiveRush || undefined,
       // 타입 젬도 명중 굴림 전에 이미 소모됐다(빗나가도 소모된 채로 남는다).
       ateGemItemName: c.ateGemItemName,
@@ -1387,7 +1376,7 @@ function applyProtectReactions(c: PreHitCtx) {
 /** 결과를 모아 돌려준다 */
 function collectResult(c: PreHitCtx) {
   return {
-    move: c.move, chargeStatRises: c.chargeStatRises, defenderKey: c.defenderKey, attacker: c.attacker, defender: c.defender, defenderHpAtActionStart: c.defenderHpAtActionStart, actorPokemonId: c.actorPokemonId, defenderPokemonId: c.defenderPokemonId, attackerAbility: c.attackerAbility, defenderAbility: c.defenderAbility, attackerBerriesBlocked: c.attackerBerriesBlocked, defenderBerriesBlocked: c.defenderBerriesBlocked, attackerItemIdBeforeAction: c.attackerItemIdBeforeAction, defenderItemIdBeforeAction: c.defenderItemIdBeforeAction, leppaRestoredPpItemName: c.leppaRestoredPpItemName, stanceChange: c.stanceChange, pressureExtraPpAbilityName: c.pressureExtraPpAbilityName, selfCuredStatus: c.selfCuredStatus, sleepTalkCalledMoveName: c.sleepTalkCalledMoveName, copycatCalledMoveName: c.copycatCalledMoveName, ohkoBlockedByAbilityName: c.ohkoBlockedByAbilityName, ohkoImmune: c.ohkoImmune, flungItemId: c.flungItemId, attackerItem: c.attackerItem, defenderItem: c.defenderItem, blockedByGoodAsGold: c.blockedByGoodAsGold, blockedBySubstitute: c.blockedBySubstitute, blockedByPowderImmunity: c.blockedByPowderImmunity, unseenFistPiercing: c.unseenFistPiercing, blockedByProtect: c.blockedByProtect, blockedByProtectMoveName: c.blockedByProtectMoveName, soundproofBlockedByAbilityName: c.soundproofBlockedByAbilityName, bulletproofBlockedByAbilityName: c.bulletproofBlockedByAbilityName, opponentEffectsBlocked: c.opponentEffectsBlocked, bouncedByMagicMirror: c.bouncedByMagicMirror, shellSideArmCategory: c.shellSideArmCategory, abilityOffenseMultiplier: c.abilityOffenseMultiplier, statOffenseMultiplier: c.statOffenseMultiplier, abilityDefenseMultiplier: c.abilityDefenseMultiplier, finalDefenseMultiplier: c.finalDefenseMultiplier, stabMultiplier: c.stabMultiplier, typeEffectiveness: c.typeEffectiveness, effectiveMove: c.effectiveMove, sheerForceAbilityName: c.sheerForceAbilityName, fickleBeamEmpowered: c.fickleBeamEmpowered, electromorphosisEmpoweredAbilityName: c.electromorphosisEmpoweredAbilityName, ownMoveTypeBoostMultiplier: c.ownMoveTypeBoostMultiplier, rivalryMultiplier: c.rivalryMultiplier, changedOwnTypeTo: c.changedOwnTypeTo, changedOwnTypeAbilityName: c.changedOwnTypeAbilityName, lostTypeAfterUse: c.lostTypeAfterUse, gemMultiplier: c.gemMultiplier, ateGemItemName: c.ateGemItemName, hitChance: c.hitChance, perHitChance: c.perHitChance, defenderHideType: c.defenderHideType, evadedByCharge: c.evadedByCharge, hit: c.hit, selfDamageOnUse: c.selfDamageOnUse, abilityAbsorbedMoveType: c.abilityAbsorbedMoveType, abilityAbsorbAbilityName: c.abilityAbsorbAbilityName, abilityAbsorbHealAmount: c.abilityAbsorbHealAmount, protectContactPenaltyMoveName: c.protectContactPenaltyMoveName, protectContactDamage: c.protectContactDamage, protectContactInflictedStatus: c.protectContactInflictedStatus,
+    move: c.move, chargeStatRises: c.chargeStatRises, defenderKey: c.defenderKey, attacker: c.attacker, defender: c.defender, defenderHpAtActionStart: c.defenderHpAtActionStart, actorPokemonId: c.actorPokemonId, defenderPokemonId: c.defenderPokemonId, attackerAbility: c.attackerAbility, defenderAbility: c.defenderAbility, attackerBerriesBlocked: c.attackerBerriesBlocked, defenderBerriesBlocked: c.defenderBerriesBlocked, attackerItemIdBeforeAction: c.attackerItemIdBeforeAction, defenderItemIdBeforeAction: c.defenderItemIdBeforeAction, leppaRestoredPpItemName: c.leppaRestoredPpItemName, stanceChange: c.stanceChange, pressureExtraPpAbilityName: c.pressureExtraPpAbilityName, selfCuredStatus: c.selfCuredStatus, sleepTalkCalledMoveName: c.sleepTalkCalledMoveName, copycatCalledMoveName: c.copycatCalledMoveName, ohkoBlockedByAbilityName: c.ohkoBlockedByAbilityName, ohkoImmune: c.ohkoImmune, flungItemId: c.flungItemId, attackerItem: c.attackerItem, defenderItem: c.defenderItem, blockedByGoodAsGold: c.blockedByGoodAsGold, blockedBySubstitute: c.blockedBySubstitute, blockedByPowderImmunity: c.blockedByPowderImmunity, unseenFistPiercing: c.unseenFistPiercing, blockedByProtect: c.blockedByProtect, blockedByProtectMoveName: c.blockedByProtectMoveName, soundproofBlockedByAbilityName: c.soundproofBlockedByAbilityName, bulletproofBlockedByAbilityName: c.bulletproofBlockedByAbilityName, opponentEffectsBlocked: c.opponentEffectsBlocked, bouncedByMagicMirror: c.bouncedByMagicMirror, shellSideArmCategory: c.shellSideArmCategory, abilityOffenseMultiplier: c.abilityOffenseMultiplier, statOffenseMultiplier: c.statOffenseMultiplier, abilityDefenseMultiplier: c.abilityDefenseMultiplier, finalDefenseMultiplier: c.finalDefenseMultiplier, stabMultiplier: c.stabMultiplier, typeEffectiveness: c.typeEffectiveness, effectiveMove: c.effectiveMove, sheerForceAbilityName: c.sheerForceAbilityName, fickleBeamEmpowered: c.fickleBeamEmpowered, electromorphosisEmpoweredAbilityName: c.electromorphosisEmpoweredAbilityName, ownMoveTypeBoostMultiplier: c.ownMoveTypeBoostMultiplier, rivalryMultiplier: c.rivalryMultiplier, changedOwnTypeTo: c.changedOwnTypeTo, changedOwnTypeAbilityName: c.changedOwnTypeAbilityName, gemMultiplier: c.gemMultiplier, ateGemItemName: c.ateGemItemName, hitChance: c.hitChance, perHitChance: c.perHitChance, defenderHideType: c.defenderHideType, evadedByCharge: c.evadedByCharge, hit: c.hit, selfDamageOnUse: c.selfDamageOnUse, abilityAbsorbedMoveType: c.abilityAbsorbedMoveType, abilityAbsorbAbilityName: c.abilityAbsorbAbilityName, abilityAbsorbHealAmount: c.abilityAbsorbHealAmount, protectContactPenaltyMoveName: c.protectContactPenaltyMoveName, protectContactDamage: c.protectContactDamage, protectContactInflictedStatus: c.protectContactInflictedStatus,
   };
 }
 
