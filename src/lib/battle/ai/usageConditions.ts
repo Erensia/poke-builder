@@ -4,7 +4,7 @@ import { abilityOf, activeWeather, isHealingMove, type BattleFighterState, type 
 import { effectiveHeldItem } from "../turnOrderInputs";
 
 /**
- * 이번 턴 이 기술이 사용 조건 때문에 실패하는지 — 실전 엔진 preHitEffects 섹션 0의 게이트를 결정 시점 정보로
+ * 이번 턴 이 기술이 사용 조건 때문에 실패하는지 — 실전 엔진 preHitEffects checkMoveTryGates(8.3 D3-fix-61)의 게이트를 결정 시점 정보로
  * 옮긴 것. 기습(상대가 이번 턴 고를 기술에 달림)만 결정 시점에 알 수 없어서 제외한다.
  * 엔진은 runTurn에서 turnNumber를 +1한 state로 기술을 처리하므로, 거대해머 잠금은 turnNumber + 1과 비교한다.
  */
