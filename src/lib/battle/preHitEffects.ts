@@ -453,9 +453,10 @@ function checkActionBlockers(c: PreHitCtx) {
     if (encoreEntry) {
       if (encoreEntry.moveId !== c.move.id) restrictionBlockedKind ??= "encore";
     }
-    // 트집(트랙 M2): 직전에 쓴 기술을 다시 못 쓴다. 봉인(트랙 M2): 봉인을 쓴 상대가 배운 기술은 못 쓴다.
+    // 트집(트랙 M2): 직전에 쓴 기술을 다시 못 쓴다(다음 턴부터). 봉인(트랙 M2): 봉인을 쓴 상대가 배운 기술은 못 쓴다.
     // 둘 다 물러나기 전까지 이어져 턴 소모가 없다.
-    if (hasVolatile(c.attacker.volatile, "torment") && c.attacker.lastMoveId === c.move.id) restrictionBlockedKind ??= "torment";
+    // 트집은 턴 시작에 이미 걸려 있었을 때만 막는다(8.3 D3-fix-62, Showdown torment는 onDisableMove뿐). runTurn 밖 호출로 값이 없으면(undefined) 기존대로 막는다.
+    if (hasVolatile(c.attacker.volatile, "torment") && c.attacker.tormentedAtTurnStart !== false && c.attacker.lastMoveId === c.move.id) restrictionBlockedKind ??= "torment";
     if (hasVolatile(c.defender.volatile, "imprison") && c.defender.remainingPp[c.move.id] !== undefined) {
       restrictionBlockedKind ??= "imprison";
     }

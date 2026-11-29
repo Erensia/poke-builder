@@ -343,6 +343,8 @@ export interface BattleFighterState {
   lastTurnMoveFailed?: boolean;
   /** 이번 턴 시작(턴 중 등장이면 등장) 시점 HP — 승부굳히기 "이번 턴 대상이 이미 데미지를 입음" 판정(ver.1.9) */
   hpAtTurnStart?: number;
+  /** 이번 턴 시작에 트집(torment)이 걸려 있었는가 — Showdown 트집은 선택 단계(onDisableMove)에서만 막으므로 이번 턴에 걸린 트집은 이번 행동을 막지 않는다(8.3 D3-fix-62). 매 턴 runTurn이 덮어쓴다 */
+  tormentedAtTurnStart?: boolean;
   /** 소란피기(ver.1.9): 나와 있는 누군가가 소란 중 — 새로 잠들 수 없다(statusImmunitiesOf). rampage.refreshUproar가 갱신 */
   sleepBlockedByUproar?: boolean;
   /**
