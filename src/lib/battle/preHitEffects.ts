@@ -38,6 +38,8 @@ interface PreHitCtx {
   actorPokemonId: string;
   defenderPokemonId: string;
   releasingCharge: boolean;
+  /** 8.3 D3-fix-59: 대상 없음 판정을 행동방해 판정(BeforeMove) 뒤로 미뤘다 — 사용 조건 게이트가 켜고 checkActionBlockers가 실행한다 */
+  noTargetDeferred: boolean;
   attackerHasEarlyBird: boolean;
   attackerAbility: Ability | undefined;
   defenderAbility: Ability | undefined;
@@ -261,11 +263,15 @@ function applyStanceChange(c: PreHitCtx, move: Move) {
  * (`final`이면 준비를 생략하고 곧장 발사하는 경우·호출 기술 확정 뒤라 예외 없음). 자폭류는 실패해도 사용자가 기절한다(습기 사용자 제외 — Showdown `TryMove`).
  * `needsLivingTarget`은 타입 흡수 판정(moveContext)도 써서 함수 안이 아니라 여기서 조건을 덧붙인다.
  */
+function noTargetApplies(c: PreHitCtx, final: boolean): boolean {
+  if (!isFainted(c.defender) || c.move.delayedAttackTurns) return false;
+  if (!final && c.move.chargeTurn && !c.releasingCharge) return false;
+  return !!(needsLivingTarget(c.move) || (c.move.setsCurse && c.attacker.types.includes("고스트")) ||
+    c.move.inflictsVolatile?.some((v) => v.volatile === "lockOn") || c.move.octolock);
+}
+
 function noTargetGate(c: PreHitCtx, final: boolean, extra?: Partial<ActionLogEntry>) {
-  if (!isFainted(c.defender) || c.move.delayedAttackTurns) return undefined;
-  if (!final && c.move.chargeTurn && !c.releasingCharge) return undefined;
-  if (!(needsLivingTarget(c.move) || (c.move.setsCurse && c.attacker.types.includes("고스트")) ||
-    c.move.inflictsVolatile?.some((v) => v.volatile === "lockOn") || c.move.octolock)) return undefined;
+  if (!noTargetApplies(c, final)) return undefined;
   if (c.move.selfFaints && !c.attackerAbility?.preventsSelfFaintMoves) c.attacker.currentHp = 0;
   return { value: c.blocked("usageCondition", 0, extra) };
 }
@@ -292,7 +298,8 @@ function checkUsageGates(c: PreHitCtx) {
   c.attacker.hasActedSinceSwitchIn = true;
   // 먼저 움직인 상대가 이번 턴 자기 반동 등으로, 또는 교체 직후 설치물로 쓰러졌으면, 살아 있는 대상이 필요한 기술은 "그러나 실패했다!"로 처리한다(7.3 B4).
   // 자기 대상·필드 기술(칼춤·스텔스록 등)은 그대로 실행된다. 세부 판정은 noTargetGate(8.3 D3-fix-56).
-  { const r = noTargetGate(c, false); if (r) return r; }
+  // 8.3 D3-fix-59: 판정은 행동방해 판정(BeforeMove) 뒤로 미룬다(checkActionBlockers). 뒤 게이트는 Showdown에서 모두 대상 확인 뒤(TryMove·onTry)라 건너뛴다(R1).
+  if (noTargetApplies(c, false)) { c.noTargetDeferred = true; return undefined; }
   // 아이언롤러: 활성화된 필드가 하나도 없으면 실패한다(본가 규칙)
   if (c.move.usageCondition === "field-required" && !c.state.field) {
     return { value: c.blocked("usageCondition") };
@@ -479,6 +486,15 @@ function checkActionBlockers(c: PreHitCtx) {
     return { value: c.blocked("status", 0, { blockedByStatus: "paralysis" }) };
   }
 
+  // 3-3) 대상 없음(8.3 D3-fix-59, E8-51 f): Showdown은 BeforeMove 통과 뒤 lastMove·구애 고정을 기록하고 [notarget]으로 실패한다. 여왕의위엄·사이코필드(4)는 대상 확인 앞이 아니라
+  // 쓰러진 대상 때문에 발동하지 않으므로 그 앞에서 끝낸다. blocked()가 호출 시점의 폼 변화(stanceChange)를 싣는다.
+  if (c.noTargetDeferred) {
+    bindItems(c);
+    recordMoveUse(c, c.move);
+    applyStanceChange(c, c.move);
+    return noTargetGate(c, false);
+  }
+
   // 4) 여왕의위엄·테일아머 → 사이코필드: 우선도 +1 이상인 기술이 "상대를 겨냥"하면 그 기술 자체가 실패한다.
   // Showdown은 BeforeMove가 전부 끝난 뒤 TryMove(여왕의위엄) → TryHit(사이코필드) 순서라 혼란·헤롱헤롱·마비 뒤, 여왕의위엄이 사이코필드보다 먼저다(8.3 D3-fix-17).
   // 짓궂은마음으로 변화기 우선도가 올라간 경우도 반영해야 해서 원본 우선도가 아니라 특성
@@ -633,9 +649,16 @@ function handleChargeAndCopyMoves(c: PreHitCtx) {
     if (r) return r;
   }
 
-  // 서투름: 자기 자신의 도구 전투 효과가 무효화된다 — 실제로 지녔는지와 무관하게 이 시점부터는
-  // 아예 안 지닌 것처럼 취급한다(메가스톤에 의한 폼 변화는 pokemonForm.ts의 별도 축이라 영향 없음).
-  // attackerItem/defenderItem도 매직미러 반사 구간에서 함께 맞바뀐다(let).
+  bindItems(c);
+}
+
+/**
+ * 서투름: 자기 자신의 도구 전투 효과가 무효화된다 — 실제로 지녔는지와 무관하게 이 시점부터는
+ * 아예 안 지닌 것처럼 취급한다(메가스톤에 의한 폼 변화는 pokemonForm.ts의 별도 축이라 영향 없음).
+ * attackerItem/defenderItem도 매직미러 반사 구간에서 함께 맞바뀐다(let).
+ * 8.3 D3-fix-59: 대상 없음 보류 경로도 구애 고정을 기록하려면 도구가 먼저 정해져 있어야 해서 따로 뽑았다(같은 값을 다시 계산할 뿐이다).
+ */
+function bindItems(c: PreHitCtx) {
   c.attackerItem = c.attackerAbility?.disablesOwnItemEffects || itemsSuppressedByRoom(c.state)
     ? undefined
     : c.attacker.currentItemId
@@ -1050,28 +1073,36 @@ function applyConditionalPower(c: PreHitCtx) {
 }
 
 /** 사용 확정 시점의 기록: 메트로놈·구애류 잠금·비축·배틀스위치·변환자재·젬·대검돌격 */
-function recordUsageEffects(c: PreHitCtx) {
+/**
+ * 8.3 D3-fix-59: "이 기술을 쓴 것으로 기록" — Showdown은 moveUsed(lastMove)·PP 차감(비장의무기)·ModifyMove(구애 고정)·TryMove(메트로놈 도구 카운터)를 모두
+ * [notarget] 앞에서 처리하므로 대상 없음 실패 경로(checkActionBlockers)와 정상 경로(recordUsageEffects)가 같이 쓴다. 비축·변환자재·젬 등 PrepareHit 이후 효과는 넣지 않는다.
+ */
+function recordMoveUse(c: PreHitCtx, move: Move) {
 
   // 메트로놈(연속 같은 기술 위력 증가)용 스트릭 갱신 — 여기까지 왔다는 건 앞의 모든 행동방해
   // 판정(상태이상/풀죽음/반동/혼란/차지 등)을 통과해서 실제로 이 기술을 쓴다는 뜻이라, 명중 여부와
   // 무관하게 여기서 갱신한다(본가 규칙 — 빗나가도 스트릭은 유지되고, 다른 기술을 쓰면 끊긴다).
-  c.attacker.lastMoveStreak = c.attacker.lastMoveId === c.effectiveMove.id ? (c.attacker.lastMoveStreak ?? 1) + 1 : 1;
-  c.attacker.lastMoveId = c.effectiveMove.id;
-  if (c.effectiveMove.id !== STRUGGLE_MOVE.id) c.state.lastMoveUsedId = c.effectiveMove.id;
+  c.attacker.lastMoveStreak = c.attacker.lastMoveId === move.id ? (c.attacker.lastMoveStreak ?? 1) + 1 : 1;
+  c.attacker.lastMoveId = move.id;
+  if (move.id !== STRUGGLE_MOVE.id) c.state.lastMoveUsedId = move.id;
   // 구애류: 지금 지닌 도구가 구애류면 이 기술로 잠긴다(이미 잠겼으면 그대로). 발버둥은 잠그지 않는다.
-  if (c.attackerItem?.locksFirstMoveUsed && !c.attacker.choiceLockedMoveId && c.effectiveMove.id !== STRUGGLE_MOVE.id) {
-    c.attacker.choiceLockedMoveId = c.effectiveMove.id;
+  if (c.attackerItem?.locksFirstMoveUsed && !c.attacker.choiceLockedMoveId && move.id !== STRUGGLE_MOVE.id) {
+    c.attacker.choiceLockedMoveId = move.id;
   }
 
   // 거대해머(cannotUseConsecutively): 실제로 이 기술로 행동을 개시했으니 "다음 턴엔 잠금" 예약.
   // usageCondition 게이트(섹션 0)는 이 기록과 현재 턴 번호가 정확히 일치할 때만 실패시킨다.
-  if (c.effectiveMove.cannotUseConsecutively) {
-    c.attacker.consecutiveLockMoveId = c.effectiveMove.id;
+  if (move.cannotUseConsecutively) {
+    c.attacker.consecutiveLockMoveId = move.id;
     c.attacker.consecutiveLockUntilTurn = c.state.turnNumber + 1;
   }
 
   // 비장의무기 사용 조건용 — "이 기술로 행동을 개시했다"를 여기서 기록(명중 여부 무관).
-  (c.attacker.usedMoveIds ??= {})[c.effectiveMove.id] = true;
+  (c.attacker.usedMoveIds ??= {})[move.id] = true;
+}
+
+function recordUsageEffects(c: PreHitCtx) {
+  recordMoveUse(c, c.effectiveMove);
 
   // 비축하기: 스택 +1 (3스택 초과는 위 usageCondition 게이트에서 이미 실패). 방어·특방 랭크업은
   // 데이터의 statChanges로 처리된다.
@@ -1368,6 +1399,7 @@ export function resolvePreHitEffects(
   // 차지 기술 2턴째: 준비 턴에 저장해둔 기술을 이번 턴 실제로 고른 기술과 무관하게 강제로
   // 재실행한다(본가 규칙 — UI에서도 이 경우 선택을 요구하지 않는다). PP는 준비 턴에 이미
   // 소모했으니 여기선 다시 깎지 않는다.
+  c.noTargetDeferred = false;
   c.releasingCharge = c.attacker.chargingMoveId !== undefined;
   if (c.releasingCharge) {
     const storedMove = getMove(c.attacker.chargingMoveId!);
