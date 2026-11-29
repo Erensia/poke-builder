@@ -9,6 +9,8 @@ import { effectiveHeldItem } from "../turnOrderInputs";
  * 엔진은 runTurn에서 turnNumber를 +1한 state로 기술을 처리하므로, 거대해머 잠금은 turnNumber + 1과 비교한다.
  */
 export function isUsageBlocked(state: BattleState, fighter: BattleFighterState, move: Move, opponent: BattleFighterState): boolean {
+  // 전광쌍격: 그 타입이 없으면 실패(엔진 checkMoveTryGates의 거울 — 8.3 D3-fix-63)
+  if (move.losesTypeAfterUse && !fighter.types.includes(move.losesTypeAfterUse)) return true;
   // 중력(트랙 M4) 중엔 공중으로 뛰어오르는 기술을 못 쓴다
   if (move.blockedByGravity && state.gravityTurnsRemaining !== undefined) return true;
   // 내던지기(트랙 M5): 던질 수 있는 도구(서투름·매직룸 제외)가 없으면 실패

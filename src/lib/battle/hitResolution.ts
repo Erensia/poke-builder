@@ -2,6 +2,7 @@ import { type ChargeHideType, type Move } from "@/types/move";
 import { isFixedAbility } from "./abilityChange";
 import { isGrounded } from "./grounding";
 import { type WeatherKind } from "@/types/weather";
+import { type PokemonType } from "@/types/pokemon-type";
 import { type FieldKind } from "@/types/field";
 import { type FighterKey, type HitAbilityEvent, type SynchronizeReflectLog } from "@/types/battle";
 import { NEUTRAL_STAGES, type BattleStatKey } from "@/types/battleStats";
@@ -125,6 +126,8 @@ interface HitCtx {
   abilityInflictedVolatileAbilityName: string | undefined;
   abilityDamageToAttacker: number;
   abilityDamageAbilityName: string | undefined;
+  /** 전광쌍격(Move.losesTypeAfterUse): 이번 타격으로 실제로 사라진 사용자의 타입(8.3 D3-fix-63) */
+  lostTypeAfterUse: PokemonType | undefined;
   rockyHelmetDamage: number;
   rockyHelmetItemName: string | undefined;
   defenderHpBeforeLastHit: number;
@@ -922,6 +925,13 @@ function resolveMainHit(c: HitCtx) {
     c.applyEndurance(preHp);
     c.applyAngerPoint(c.isCritical);
     applyDrainHeal(c);
+    // 전광쌍격: 피해 직후·피격 반응(정전기 등) 앞에서 타입을 뺀다(Showdown selfDrops < DamagingHit). 방어·빗나감은 이 분기에 오지 않고,
+    // 흡수·무효는 상성 0으로 들어온다. 대타·탈로 피해가 0이어도 잃는다. 단타 전용 — 다단히트·고정 피해 분기에는 넣지 않는다(8.3 D3-fix-63).
+    const loseType = c.effectiveMove.losesTypeAfterUse;
+    if (loseType && c.typeEffectiveness !== 0 && c.attacker.types.includes(loseType)) {
+      c.attacker.types = c.attacker.types.filter((t) => t !== loseType);
+      c.lostTypeAfterUse = loseType;
+    }
     triggerHitReactions(c, c.damage);
     c.applyContactItemRecoil(c.damage);
   }
@@ -1153,7 +1163,7 @@ function applyThiefAndSelfDestruct(c: HitCtx) {
 
 /** 결과를 모아 돌려준다 */
 function collectResult(c: HitCtx) {
-  return { abilityDamageAbilityName: c.abilityDamageAbilityName, abilityDamageToAttacker: c.abilityDamageToAttacker, abilityDisableAbilityName: c.abilityDisableAbilityName, abilityDisabledMoveName: c.abilityDisabledMoveName, abilityInflictedStatusAbilityName: c.abilityInflictedStatusAbilityName, abilityInflictedStatusOnAttacker: c.abilityInflictedStatusOnAttacker, abilityInflictedVolatileAbilityName: c.abilityInflictedVolatileAbilityName, abilityInflictedVolatileOnAttacker: c.abilityInflictedVolatileOnAttacker, abilityLoweredAttackerStats: c.abilityLoweredAttackerStats, abilityLoweredAttackerDropCount: c.abilityLoweredAttackerDropCount, abilityLoweredAttackerStatsAbilityName: c.abilityLoweredAttackerStatsAbilityName, abilityLoweredDefenderStats: c.abilityLoweredDefenderStats, abilityRaisedDefenderStats: c.abilityRaisedDefenderStats, abilityRaisedDefenderStatsAbilityName: c.abilityRaisedDefenderStatsAbilityName, angerPointAbilityName: c.angerPointAbilityName, angerPointMaxedAbilityName: c.angerPointMaxedAbilityName, angerPointRaisedSpa: c.angerPointRaisedSpa, berryReducedDamageItemName: c.berryReducedDamageItemName, canceledTargetChargeMoveName: c.canceledTargetChargeMoveName, cheekPouchHeal: c.cheekPouchHeal, counterDamage: c.counterDamage, counterFailed: c.counterFailed, crashDamage: c.crashDamage, damage: c.damage, damagePercent: c.damagePercent, destinyBondTriggered: c.destinyBondTriggered, disguiseRecoilDamage: c.disguiseRecoilDamage, drainHealAmount: c.drainHealAmount, endeavorDamage: c.endeavorDamage, enduredAbilityName: c.enduredAbilityName, enduredItemName: c.enduredItemName, enduredProtectMoveName: c.enduredProtectMoveName, followUpHitDamage: c.followUpHitDamage, hitCount: c.hitCount, hitNegatedByAbilityName: c.hitNegatedByAbilityName, hitSubstitute: c.hitSubstitute, illusionBrokenSpeciesId: c.illusionBrokenSpeciesId, isCritical: c.isCritical, isDamaging: c.isDamaging, itemRecoilDamage: c.itemRecoilDamage, itemRecoilItemName: c.itemRecoilItemName, liquidOozeAbilityName: c.liquidOozeAbilityName, liquidOozeDamage: c.liquidOozeDamage, mummifiedAttackerAbilityName: c.mummifiedAttackerAbilityName, perHitLog: c.perHitLog, pickpocketAbilityName: c.pickpocketAbilityName, pickpocketStolenItemName: c.pickpocketStolenItemName, recoilDamage: c.recoilDamage, rockyHelmetDamage: c.rockyHelmetDamage, rockyHelmetItemName: c.rockyHelmetItemName, sandSpitWeather: c.sandSpitWeather, seedSowerField: c.seedSowerField, selfDamage: c.selfDamage, shellBellHealAmount: c.shellBellHealAmount, statusCureBerryItemName: c.statusCureBerryItemName, stolenItemName: c.stolenItemName, substituteBroke: c.substituteBroke, terrainSeedMessages: c.terrainSeedMessages, toxicDebrisAbilityName: c.toxicDebrisAbilityName, wanderingSpiritSwapped: c.wanderingSpiritSwapped, syncOnDefender: c.syncOnDefender, reactionStatusCuredItemName: c.reactionStatusCuredItemName, reactionStatusCuredSource: c.reactionStatusCuredSource, beakBlastBurnedAttacker: c.beakBlastBurnedAttacker };
+  return { abilityDamageAbilityName: c.abilityDamageAbilityName, lostTypeAfterUse: c.lostTypeAfterUse, abilityDamageToAttacker: c.abilityDamageToAttacker, abilityDisableAbilityName: c.abilityDisableAbilityName, abilityDisabledMoveName: c.abilityDisabledMoveName, abilityInflictedStatusAbilityName: c.abilityInflictedStatusAbilityName, abilityInflictedStatusOnAttacker: c.abilityInflictedStatusOnAttacker, abilityInflictedVolatileAbilityName: c.abilityInflictedVolatileAbilityName, abilityInflictedVolatileOnAttacker: c.abilityInflictedVolatileOnAttacker, abilityLoweredAttackerStats: c.abilityLoweredAttackerStats, abilityLoweredAttackerDropCount: c.abilityLoweredAttackerDropCount, abilityLoweredAttackerStatsAbilityName: c.abilityLoweredAttackerStatsAbilityName, abilityLoweredDefenderStats: c.abilityLoweredDefenderStats, abilityRaisedDefenderStats: c.abilityRaisedDefenderStats, abilityRaisedDefenderStatsAbilityName: c.abilityRaisedDefenderStatsAbilityName, angerPointAbilityName: c.angerPointAbilityName, angerPointMaxedAbilityName: c.angerPointMaxedAbilityName, angerPointRaisedSpa: c.angerPointRaisedSpa, berryReducedDamageItemName: c.berryReducedDamageItemName, canceledTargetChargeMoveName: c.canceledTargetChargeMoveName, cheekPouchHeal: c.cheekPouchHeal, counterDamage: c.counterDamage, counterFailed: c.counterFailed, crashDamage: c.crashDamage, damage: c.damage, damagePercent: c.damagePercent, destinyBondTriggered: c.destinyBondTriggered, disguiseRecoilDamage: c.disguiseRecoilDamage, drainHealAmount: c.drainHealAmount, endeavorDamage: c.endeavorDamage, enduredAbilityName: c.enduredAbilityName, enduredItemName: c.enduredItemName, enduredProtectMoveName: c.enduredProtectMoveName, followUpHitDamage: c.followUpHitDamage, hitCount: c.hitCount, hitNegatedByAbilityName: c.hitNegatedByAbilityName, hitSubstitute: c.hitSubstitute, illusionBrokenSpeciesId: c.illusionBrokenSpeciesId, isCritical: c.isCritical, isDamaging: c.isDamaging, itemRecoilDamage: c.itemRecoilDamage, itemRecoilItemName: c.itemRecoilItemName, liquidOozeAbilityName: c.liquidOozeAbilityName, liquidOozeDamage: c.liquidOozeDamage, mummifiedAttackerAbilityName: c.mummifiedAttackerAbilityName, perHitLog: c.perHitLog, pickpocketAbilityName: c.pickpocketAbilityName, pickpocketStolenItemName: c.pickpocketStolenItemName, recoilDamage: c.recoilDamage, rockyHelmetDamage: c.rockyHelmetDamage, rockyHelmetItemName: c.rockyHelmetItemName, sandSpitWeather: c.sandSpitWeather, seedSowerField: c.seedSowerField, selfDamage: c.selfDamage, shellBellHealAmount: c.shellBellHealAmount, statusCureBerryItemName: c.statusCureBerryItemName, stolenItemName: c.stolenItemName, substituteBroke: c.substituteBroke, terrainSeedMessages: c.terrainSeedMessages, toxicDebrisAbilityName: c.toxicDebrisAbilityName, wanderingSpiritSwapped: c.wanderingSpiritSwapped, syncOnDefender: c.syncOnDefender, reactionStatusCuredItemName: c.reactionStatusCuredItemName, reactionStatusCuredSource: c.reactionStatusCuredSource, beakBlastBurnedAttacker: c.beakBlastBurnedAttacker };
 }
 
 export function resolveHitAndApplyDamage(input: HitResolutionInput) {
