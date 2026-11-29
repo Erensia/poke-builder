@@ -42,6 +42,7 @@ interface PreHitCtx {
   noTargetDeferred: boolean;
   /** 8.3 D3-fix-60: PP를 이미 냈는가(payMovePp는 멱등) / 난동 이어 쓰기 여부(행동방해 판정이 상태를 바꾸기 전에 정한다) */
   ppPaid: boolean;
+  firstTurnOnlyFailed: boolean;
   continuingRampage: boolean;
   attackerHasEarlyBird: boolean;
   attackerAbility: Ability | undefined;
@@ -308,9 +309,7 @@ function checkUsageGates(c: PreHitCtx) {
   // 판정보다 먼저 확인한다 — 조건 자체를 못 채우면 애초에 시도조차 안 한 것으로 취급.
   // 속이기: 이 포켓몬이 등장한 뒤 처음 행동을 개시하는 턴에만 성공한다(리드의 1턴, 교체·유턴
   // 으로 나온 뒤 첫 행동 턴 등). 배틀 전체의 턴 번호가 아니라 파이터별 등장 후 행동 여부로 본다.
-  if (c.move.usageCondition === "first-turn-only" && c.attacker.hasActedSinceSwitchIn) {
-    return { value: c.blocked("usageCondition") };
-  }
+  c.firstTurnOnlyFailed = c.move.usageCondition === "first-turn-only" && !!c.attacker.hasActedSinceSwitchIn;
   // resolveAction이 이 파이터에 대해 돌았다는 건 이번 턴에 자기 행동을 개시했다는 뜻 —
   // 이후 usageCondition 실패로 막히거나 마비·풀죽음으로 못 움직여도 속이기 창은 소진된 것.
   c.attacker.hasActedSinceSwitchIn = true;
@@ -318,6 +317,16 @@ function checkUsageGates(c: PreHitCtx) {
   // 자기 대상·필드 기술(칼춤·스텔스록 등)은 그대로 실행된다. 세부 판정은 noTargetGate(8.3 D3-fix-56).
   // 8.3 D3-fix-59: 판정은 행동방해 판정(BeforeMove) 뒤로 미룬다(checkActionBlockers). 뒤 게이트는 Showdown에서 모두 대상 확인 뒤(TryMove·onTry)라 건너뛴다(R1).
   if (noTargetApplies(c, false)) { c.noTargetDeferred = true; return undefined; }
+}
+
+/**
+ * 8.3 D3-fix-61 (E8-53) 기술 자신의 사용 조건 게이트(아이언롤러·비장의무기·기습·폴터가이스트·습기 등, Showdown TryMove·onTry) — 행동방해 판정(BeforeMove)과 PP 차감 뒤,
+ * 여왕의위엄(TryMove) 뒤·사이코필드(TryHit) 앞에서 checkActionBlockers가 부른다. 막히면 PP는 이미 낸 채(PP_PAYING_BLOCKS)다.
+ * 코골기·잠꼬대("잠들어 있어야 한다")도 같은 onTry라 풀죽음·혼란·마비 뒤에 실패한다(N1).
+ */
+function checkMoveTryGates(c: PreHitCtx) {
+  if (c.move.usageCondition === "sleep-only" && c.attacker.status.condition !== "sleep") return { value: c.blocked("usageCondition") };
+  if (c.firstTurnOnlyFailed) return { value: c.blocked("usageCondition") };
   // 아이언롤러: 활성화된 필드가 하나도 없으면 실패한다(본가 규칙)
   if (c.move.usageCondition === "field-required" && !c.state.field) {
     return { value: c.blocked("usageCondition") };
@@ -402,12 +411,9 @@ function checkActionBlockers(c: PreHitCtx) {
   if (c.attacker.status.condition === "freeze" && c.move.thawsUserOnUse) {
     c.attacker.status = { ...NO_STATUS_CONDITION };
     c.selfCuredStatus = "freeze";
-  } else if (c.move.usageCondition === "sleep-only") {
-    if (c.attacker.status.condition !== "sleep") return { value: c.blocked("usageCondition") };
+  } else if (c.move.usageCondition === "sleep-only" && c.attacker.status.condition === "sleep") {
     const wakeCheck = checkStatusActionBlock(c.attacker.status, c.random, c.attackerHasEarlyBird);
     c.attacker.status = wakeCheck.nextState;
-    // 이 판정으로 잠에서 깼다면 이번 턴은 이미 깬 상태이므로 사용 조건이 깨진 것으로 처리한다.
-    if (c.attacker.status.condition !== "sleep") return { value: c.blocked("usageCondition") };
   } else {
     const statusCheck = checkStatusActionBlock(c.attacker.status, c.random, c.attackerHasEarlyBird);
     c.attacker.status = statusCheck.nextState;
@@ -513,6 +519,9 @@ function checkActionBlockers(c: PreHitCtx) {
     return noTargetGate(c, false);
   }
 
+  // PP(deductPP)와 폼 변화(ModifyMove)는 Showdown에서 TryMove 앞이다 — 여왕의위엄·사이코필드·게이트로 막힌 턴에도 PP가 나가고 킬가르도 폼이 바뀐다(8.3 D3-fix-60·61 N2).
+  payMovePp(c);
+  applyStanceChange(c, c.move);
   // 4) 여왕의위엄·테일아머 → 사이코필드: 우선도 +1 이상인 기술이 "상대를 겨냥"하면 그 기술 자체가 실패한다.
   // Showdown은 BeforeMove가 전부 끝난 뒤 TryMove(여왕의위엄) → TryHit(사이코필드) 순서라 혼란·헤롱헤롱·마비 뒤, 여왕의위엄이 사이코필드보다 먼저다(8.3 D3-fix-17).
   // 짓궂은마음으로 변화기 우선도가 올라간 경우도 반영해야 해서 원본 우선도가 아니라 특성
@@ -528,6 +537,10 @@ function checkActionBlockers(c: PreHitCtx) {
     isOpponentTargetingMove(c.move)
   ) {
     return { value: c.blocked("queenlyMajesty") };
+  }
+  {
+    const g = checkMoveTryGates(c);
+    if (g) return g;
   }
 
   if (isPriorityMoveBlockedByField(c.state.field, effectivePriorityForBlock, c.move, isGrounded(c.state, c.defender, c.defenderAbility))) {
@@ -1426,21 +1439,18 @@ export function resolvePreHitEffects(
   }
   setupAbilityBindings(c);
   c.ppPaid = false;
+  c.firstTurnOnlyFailed = false;
   prepareBlocked(c);
   {
     const r = checkUsageGates(c);
-    if (r) {
-      // 사용 조건 실패도 ModifyMove 뒤라 폼은 바뀐다(반동 턴은 BeforeMove라 제외). 상태이상과 겹치는 턴의 순서 차이는 알려진 한계(설계서 §3-1)
-      if (!c.recharging) applyStanceChange(c, c.move);
-      return { ...r.value, stanceChange: c.stanceChange };
-    }
+    if (r) return r.value;
   }
   {
     const r = checkActionBlockers(c);
     if (r) return r.value;
   }
-  payMovePp(c); // 행동방해 판정(BeforeMove)을 통과했다 — 8.3 D3-fix-60: PP는 여기서 낸다(멱등)
-  applyStanceChange(c, c.move); // 차지 1턴째(조기 반환)도 폼이 바뀐다. 호출 기술(잠꼬대 등)은 변화기라 여기선 유지
+  payMovePp(c);
+  applyStanceChange(c, c.move);
   {
     const r = handleChargeAndCopyMoves(c);
     if (r) return r.value;
