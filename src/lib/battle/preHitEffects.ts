@@ -40,6 +40,9 @@ interface PreHitCtx {
   releasingCharge: boolean;
   /** 8.3 D3-fix-59: 대상 없음 판정을 행동방해 판정(BeforeMove) 뒤로 미뤘다 — 사용 조건 게이트가 켜고 checkActionBlockers가 실행한다 */
   noTargetDeferred: boolean;
+  /** 8.3 D3-fix-60: PP를 이미 냈는가(payMovePp는 멱등) / 난동 이어 쓰기 여부(행동방해 판정이 상태를 바꾸기 전에 정한다) */
+  ppPaid: boolean;
+  continuingRampage: boolean;
   attackerHasEarlyBird: boolean;
   attackerAbility: Ability | undefined;
   defenderAbility: Ability | undefined;
@@ -177,14 +180,17 @@ function payPressure(c: PreHitCtx, slotMoveId: string, targetMove: Move) {
   if (c.attacker.remainingPp[slotMoveId] !== before) c.pressureExtraPpAbilityName = c.defenderAbility!.name;
 }
 
-/** PP 소모(난동·반동 턴 예외)와 프레셔 */
+/** PP를 지급해야 하는 막힘 사유 — Showdown에서 PP 차감(runMove 339행) 뒤인 TryMove·TryHit 단계(8.3 D3-fix-60). 그 밖의 사유는 BeforeMove라 PP를 깎지 않는다 */
+const PP_PAYING_BLOCKS: ReadonlySet<ActionBlockReason> = new Set(["usageCondition", "queenlyMajesty", "psychicFieldPriority"]);
+
+/**
+ * PP 소모(난동·반동 턴 예외)와 프레셔 — 8.3 D3-fix-60부터 행동방해 판정(BeforeMove)을 통과한 뒤에 부른다(Showdown `deductPP`는 BeforeMove 뒤).
+ * 멱등이라 정상 경로(checkActionBlockers 통과 직후)와 PP_PAYING_BLOCKS 사유의 `c.blocked`가 모두 불러도 한 번만 낸다.
+ */
 function payMovePp(c: PreHitCtx) {
-
-  // PP 소모는 행동 여부와 무관하게 발생(단, 차지 기술 2턴째는 위에서 이미 스킵 처리)
-
-  // 난동(ver.1.9): 이어 쓰는 턴은 PP를 쓰지 않는다(첫 턴만). 반동 턴(ver.1.9 A1)도 움직이지 않으니 PP 없음
-  const continuingRampage = c.attacker.volatile.active.rampage?.moveId === c.move.id;
-  c.recharging = hasVolatile(c.attacker.volatile, "recharge");
+  if (c.ppPaid) return;
+  c.ppPaid = true;
+  const continuingRampage = c.continuingRampage;
   if (!c.releasingCharge && !continuingRampage && !c.recharging && c.attacker.remainingPp[c.move.id] !== undefined) {
     const ppBefore = c.attacker.remainingPp[c.move.id];
     c.attacker.remainingPp[c.move.id] = Math.max(0, ppBefore - 1);
@@ -211,12 +217,23 @@ function payMovePp(c: PreHitCtx) {
   // 프레셔: 상대(defender)가 이 특성이면 이 기술이 상대를 겨냥할 때 PP를 1 더 깎는다(Showdown `pressureTargets` — 자기·자기편 진영·아군 대상은 0).
   // 판정은 pressureExtraPp(면제 표시·저주 규칙). 과사열매 재판정 없이 단순 차감만 한다. 호출 계열(잠꼬대·흉내쟁이)은 호출된 기술 기준이라 아래에서 따로 차감한다.
   if (!c.releasingCharge && !continuingRampage && !c.recharging) payPressure(c, c.move.id, c.move);
+}
 
+/**
+ * 행동 로그 생성기(`c.blocked`)와 반동 턴·난동 이어 쓰기 판정 — 사용 조건 게이트 앞에서 한 번 준비한다. PP는 여기서 내지 않는다(8.3 D3-fix-60).
+ * PP_PAYING_BLOCKS 사유는 로그를 만들기 전에 PP를 낸다(로그에 싣는 과사열매·프레셔 기록이 차감 뒤 값이어야 한다).
+ */
+function prepareBlocked(c: PreHitCtx) {
+  // 난동(ver.1.9): 이어 쓰는 턴은 PP를 쓰지 않는다(첫 턴만). 반동 턴(ver.1.9 A1)도 움직이지 않으니 PP 없음
+  c.continuingRampage = c.attacker.volatile.active.rampage?.moveId === c.move.id;
+  c.recharging = hasVolatile(c.attacker.volatile, "recharge");
   c.blocked = (
     reason: ActionBlockReason,
     selfDamage = 0,
     extra?: Partial<ActionLogEntry>,
-  ): ActionLogEntry => ({
+  ): ActionLogEntry => {
+    if (PP_PAYING_BLOCKS.has(reason)) payMovePp(c);
+    return {
     actor: c.actorKey,
     actorPokemonId: c.actorPokemonId,
     defenderPokemonId: c.defenderPokemonId,
@@ -237,7 +254,8 @@ function payMovePp(c: PreHitCtx) {
     stanceChange: c.stanceChange,
     pressureExtraPpAbilityName: c.pressureExtraPpAbilityName,
     ...extra,
-  });
+    };
+  };
 }
 
 /**
@@ -1407,7 +1425,8 @@ export function resolvePreHitEffects(
     c.attacker.chargingMoveId = undefined;
   }
   setupAbilityBindings(c);
-  payMovePp(c);
+  c.ppPaid = false;
+  prepareBlocked(c);
   {
     const r = checkUsageGates(c);
     if (r) {
@@ -1420,6 +1439,7 @@ export function resolvePreHitEffects(
     const r = checkActionBlockers(c);
     if (r) return r.value;
   }
+  payMovePp(c); // 행동방해 판정(BeforeMove)을 통과했다 — 8.3 D3-fix-60: PP는 여기서 낸다(멱등)
   applyStanceChange(c, c.move); // 차지 1턴째(조기 반환)도 폼이 바뀐다. 호출 기술(잠꼬대 등)은 변화기라 여기선 유지
   {
     const r = handleChargeAndCopyMoves(c);
