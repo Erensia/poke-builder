@@ -1,0 +1,56 @@
+// fix-64 설계서 검수 사전 확인(2026-11-30): 짓궂은마음 변화기의 악 타입 면역 — 호출형 기술(잠꼬대·따라하기)·대상 유형별. 사용: node fix64-prankster-probe.cjs <showdown-build.cjs로 만든 출력 폴더>
+const PS = process.argv[2];
+const { Battle, Teams } = require(PS + '/dist/sim');
+const set = (sp, ab, moves) => `${sp}\nAbility: ${ab}\nLevel: 50\n${moves.map((m) => '- ' + m).join('\n')}`;
+function run(id, a, d, turns, prep) {
+  const b = new Battle({ formatid: 'gen9championsbssregmc', seed: [1, 2, 3, 4] });
+  b.setPlayer('p1', { name: 'p1', team: Teams.import([set(...a), set('Snorlax', 'Thick Fat', ['Splash'])].join('\n\n')) });
+  b.setPlayer('p2', { name: 'p2', team: Teams.import([set(...d), set('Snorlax', 'Thick Fat', ['Splash'])].join('\n\n')) });
+  if (b.requestState === 'teampreview') b.makeChoices('default', 'default');
+  b.randomizer = (x) => x; b.randomChance = (n, m) => !(n === 1 && (m === 24 || m === 8 || m === 2));
+  if (prep) prep(b);
+  const n0 = b.log.length;
+  for (const [c1, c2] of turns) b.makeChoices(c1, c2);
+  const lines = b.log.slice(n0).filter((l) => /^\|(move|-immune|-damage|-status|-start|cant|-fail|-activate)/.test(l)).join(' / ');
+  console.log(id.padEnd(22), 'D.hp', b.p2.active[0].hp + '/' + b.p2.active[0].maxhp, 'D.status', b.p2.active[0].status || '-', '|', lines);
+}
+const W = (ab, mv) => ['Whimsicott', ab, mv];
+const L = ['Liepard', 'Limber', ['Splash', 'Will-O-Wisp']];
+const sleep = (b) => b.p1.active[0].setStatus('slp');
+run('sleeptalk→taunt(PR)', W('Prankster', ['Sleep Talk', 'Taunt']), L, [['move 1', 'move 1']], sleep);
+run('sleeptalk→tackle(PR)', W('Prankster', ['Sleep Talk', 'Tackle']), L, [['move 1', 'move 1']], sleep);
+run('sleeptalk→tackle(ctl)', W('Chlorophyll', ['Sleep Talk', 'Tackle']), L, [['move 1', 'move 1']], sleep);
+run('sleeptalk→taunt(ctl)', W('Chlorophyll', ['Sleep Talk', 'Taunt']), L, [['move 1', 'move 1']], sleep);
+run('copycat→wisp(PR)', W('Prankster', ['Copycat', 'Splash']), ['Snorlax', 'Thick Fat', ['Will-O-Wisp']], [['move 2', 'move 1'], ['move 1', 'move 1']]);
+run('copycat→wisp,dark(PR)', W('Prankster', ['Copycat', 'Splash']), ['Liepard', 'Limber', ['Will-O-Wisp']], [['move 2', 'move 1'], ['move 1', 'move 1']]);
+run('direct wisp(PR)', W('Prankster', ['Will-O-Wisp']), L, [['move 1', 'move 1']]);
+run('roar(PR)', W('Prankster', ['Roar']), L, [['move 1', 'move 1']]);
+run('topsyturvy(PR)', W('Prankster', ['Topsy-Turvy']), L, [['move 1', 'move 1']]);
+run('spikes(PR)', W('Prankster', ['Spikes']), L, [['move 1', 'move 1']]);
+// 대상 유형별(무효: 포켓몬 대상 / 통과: 자기·필드·설치·전체)
+run("Psych Up", W("Prankster",["Psych Up"]), L, [["move 1","move 1"]]);
+run("Guard Swap", W("Prankster",["Guard Swap"]), L, [["move 1","move 1"]]);
+run("Transform", W("Prankster",["Transform"]), L, [["move 1","move 1"]]);
+run("Haze", W("Prankster",["Haze"]), L, [["move 1","move 1"]]);
+run("Perish Song", W("Prankster",["Perish Song"]), L, [["move 1","move 1"]]);
+run("Sweet Scent", W("Prankster",["Sweet Scent"]), L, [["move 1","move 1"]]);
+run("Stealth Rock", W("Prankster",["Stealth Rock"]), L, [["move 1","move 1"]]);
+run("Toxic Spikes", W("Prankster",["Toxic Spikes"]), L, [["move 1","move 1"]]);
+run("Tailwind", W("Prankster",["Tailwind"]), L, [["move 1","move 1"]]);
+run("Trick Room", W("Prankster",["Trick Room"]), L, [["move 1","move 1"]]);
+run("Whirlwind", W("Prankster",["Whirlwind"]), L, [["move 1","move 1"]]);
+run("Swagger", W("Prankster",["Swagger"]), L, [["move 1","move 1"]]);
+run("Leech Seed", W("Prankster",["Leech Seed"]), L, [["move 1","move 1"]]);
+run("Encore", W("Prankster",["Encore"]), L, [["move 1","move 1"]]);
+run("Disable", W("Prankster",["Disable"]), L, [["move 1","move 1"]]);
+run("Thunder Wave", W("Prankster",["Thunder Wave"]), L, [["move 1","move 1"]]);
+run("Yawn", W("Prankster",["Yawn"]), L, [["move 1","move 1"]]);
+run("Gastro Acid", W("Prankster",["Gastro Acid"]), L, [["move 1","move 1"]]);
+run("Trick", W("Prankster",["Trick"]), L, [["move 1","move 1"]]);
+run("Reflect", W("Prankster",["Reflect"]), L, [["move 1","move 1"]]);
+run("Rain Dance", W("Prankster",["Rain Dance"]), L, [["move 1","move 1"]]);
+run("Sunny Day", W("Prankster",["Sunny Day"]), L, [["move 1","move 1"]]);
+run("Heal Pulse", W("Prankster",["Heal Pulse"]), L, [["move 1","move 1"]]);
+run("Skill Swap", W("Prankster",["Skill Swap"]), L, [["move 1","move 1"]]);
+run("Foresight", W("Prankster",["Foresight"]), L, [["move 1","move 1"]]);
+run("Hypnosis", W("Prankster",["Hypnosis"]), L, [["move 1","move 1"]]);
