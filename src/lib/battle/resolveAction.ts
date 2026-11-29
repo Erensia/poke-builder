@@ -18,7 +18,7 @@ import { type Ability } from "@/types/ability";
 import { type AccuracyEvasionKey, type BattleStatKey } from "@/types/battleStats";
 import { type BattleFighterState } from "@/lib/battle/state";
 import { type FlingEffectResult, type HitAbilityEvent, type SynchronizeReflectLog } from "@/types/battle";
-import { reflectSynchronize } from "./synchronize";
+import { cureStatusWithBerry, reflectSynchronize } from "./synchronize";
 import { type Item } from "@/types/item";
 import { type StatusCondition, type VolatileCondition } from "@/types/status";
 import { type WeatherKind } from "@/types/weather";
@@ -251,10 +251,11 @@ interface ActionCtx {
   teaTimeFailed: boolean;
   flungItem: Item | undefined;
   flingEffect: FlingEffectResult | undefined;
-  /** 접촉/피격 반응(hitTrigger)으로 공격측에 걸린 상태이상 — mirrored 단계가 abilityInflictedStatusOnAttacker를 덮기 전의 값(8.3 D3-fix-53) */
-  hitTriggerStatusOnAttacker: StatusCondition | null | undefined;
   /** 공격측 싱크로가 방어측에게 되돌린 기록 */
   syncOnDefender: SynchronizeReflectLog | undefined;
+  /** 8.3 D3-fix-58: 반응·부리캐논·토치카 상태이상을 공격측 회복 열매가 치료한 열매 이름·출처 */
+  reactionStatusCuredItemName: string | undefined;
+  reactionStatusCuredSource: SynchronizeReflectLog["source"] | undefined;
   /** 방어측 싱크로·내던지기로 공격측에 복사된 상태이상을 공격측 회복 열매가 치료한 열매 이름 */
   syncAttackerCuredItemName: string | undefined;
   perishSongStarted: boolean;
@@ -323,7 +324,6 @@ function resolveMirroredPhase(c: ActionCtx) {
   c.syncAttackerCuredItemName = mirrorResult.syncAttackerCuredItemName;
   c.statusInflictFailed = mirrorResult.statusInflictFailed;
   c.statusBlocked = mirrorResult.statusBlocked;
-  c.beakBlastBurnedAttacker = mirrorResult.beakBlastBurnedAttacker;
   c.curedStatus = mirrorResult.curedStatus;
   c.curedStatusTarget = mirrorResult.curedStatusTarget;
   c.inflictedVolatile = mirrorResult.inflictedVolatile;
@@ -416,17 +416,15 @@ function applySynchronizeReflections(c: ActionCtx) {
     const r = reflectSynchronize(c.state, c.attackerAbility, status, { fighter: c.defender, key: c.defenderKey, ability: c.defenderAbility, item: c.defenderItem, berriesBlocked: c.defenderBerriesBlocked });
     return r && { status: r.status, abilityName: c.attackerAbility!.name, source, curedItemName: r.curedItemName };
   };
-  if (c.hitTriggerStatusOnAttacker) {
-    const sync = toDefender(c.hitTriggerStatusOnAttacker, "hitTrigger");
-    if (sync) {
-      c.syncOnDefender = sync;
-      // 다단히트: 상태이상이 걸린 그 타의 이벤트에 붙인다
-      const ev = c.perHitLog?.find((h) => h.abilityEvent?.statusOnAttacker)?.abilityEvent;
-      if (ev) ev.sync = sync;
+  // 접촉 반응·부리캐논의 복사와 열매 치료는 걸린 그 타 안(hitResolution)에서 끝났다(8.3 D3-fix-58). 토치카는 한 번만 걸리므로 여기서 복사 → 치료한다.
+  if (c.protectContactInflictedStatus) {
+    c.syncOnDefender ??= toDefender(c.protectContactInflictedStatus, "protect");
+    const cured = cureStatusWithBerry(c.attacker, c.protectContactInflictedStatus, c.attackerItem, c.attackerBerriesBlocked);
+    if (cured) {
+      c.reactionStatusCuredItemName = cured;
+      c.reactionStatusCuredSource = "protect";
     }
   }
-  if (c.beakBlastBurnedAttacker) c.syncOnDefender ??= toDefender("burn", "beakBlast");
-  if (c.protectContactInflictedStatus) c.syncOnDefender ??= toDefender(c.protectContactInflictedStatus, "protect");
   if (c.flingEffect?.status) {
     const r = reflectSynchronize(c.state, c.defenderAbility, c.flingEffect.status, { fighter: c.attacker, key: c.actorKey, ability: c.attackerAbility, item: c.attackerItem, berriesBlocked: c.attackerBerriesBlocked });
     if (r) {
@@ -906,6 +904,8 @@ function collectResult(c: ActionCtx) {
     abilityInflictedStatusAbilityName: c.abilityInflictedStatusAbilityName,
     synchronizedOnDefender: c.syncOnDefender,
     synchronizedAttackerCuredItemName: c.syncAttackerCuredItemName,
+    reactionStatusCuredItemName: c.reactionStatusCuredItemName,
+    reactionStatusCuredSource: c.reactionStatusCuredSource,
     abilityInflictedVolatileOnAttacker: c.abilityInflictedVolatileOnAttacker,
     abilityInflictedVolatileAbilityName: c.abilityInflictedVolatileAbilityName,
     abilityDamageToAttacker: c.abilityDamageToAttacker || undefined,
@@ -1077,7 +1077,7 @@ export function resolveAction(
   }
 
   const _d0 = resolveHitAndApplyDamage({
-    state: c.state, defenderKey: c.defenderKey, move: c.move, selectedMove: move, effectiveMove: c.effectiveMove, random: c.random, attacker: c.attacker, defender: c.defender, attackerAbility: c.attackerAbility, defenderAbility: c.defenderAbility, attackerItem: c.attackerItem, defenderItem: c.defenderItem, typeEffectiveness: c.typeEffectiveness, blockedByProtect: c.blockedByProtect, blockedBySubstitute: c.blockedBySubstitute, unseenFistPiercing, hitChance, perHitChance, evadedByCharge, defenderHideType, gemMultiplier, ownMoveTypeBoostMultiplier, rivalryMultiplier, sheerForceAbilityName: c.sheerForceAbilityName, defenderBerriesBlocked: c.defenderBerriesBlocked, abilityOffenseMultiplier, statOffenseMultiplier, abilityDefenseMultiplier, finalDefenseMultiplier, stabMultiplier
+    state: c.state, defenderKey: c.defenderKey, move: c.move, selectedMove: move, effectiveMove: c.effectiveMove, random: c.random, attacker: c.attacker, defender: c.defender, attackerAbility: c.attackerAbility, defenderAbility: c.defenderAbility, attackerItem: c.attackerItem, defenderItem: c.defenderItem, typeEffectiveness: c.typeEffectiveness, blockedByProtect: c.blockedByProtect, blockedBySubstitute: c.blockedBySubstitute, unseenFistPiercing, hitChance, perHitChance, evadedByCharge, defenderHideType, gemMultiplier, ownMoveTypeBoostMultiplier, rivalryMultiplier, sheerForceAbilityName: c.sheerForceAbilityName, defenderBerriesBlocked: c.defenderBerriesBlocked, attackerBerriesBlocked: c.attackerBerriesBlocked, defenderMove: c.defenderMove, movesSecond: c.movesSecond, abilityOffenseMultiplier, statOffenseMultiplier, abilityDefenseMultiplier, finalDefenseMultiplier, stabMultiplier
   });
   c.abilityDamageAbilityName = _d0.abilityDamageAbilityName;
   c.abilityDamageToAttacker = _d0.abilityDamageToAttacker;
@@ -1085,7 +1085,10 @@ export function resolveAction(
   c.abilityDisabledMoveName = _d0.abilityDisabledMoveName;
   c.abilityInflictedStatusAbilityName = _d0.abilityInflictedStatusAbilityName;
   c.abilityInflictedStatusOnAttacker = _d0.abilityInflictedStatusOnAttacker;
-  c.hitTriggerStatusOnAttacker = _d0.abilityInflictedStatusOnAttacker;
+  c.syncOnDefender = _d0.syncOnDefender;
+  c.reactionStatusCuredItemName = _d0.reactionStatusCuredItemName;
+  c.reactionStatusCuredSource = _d0.reactionStatusCuredSource;
+  c.beakBlastBurnedAttacker = _d0.beakBlastBurnedAttacker;
   c.abilityInflictedVolatileAbilityName = _d0.abilityInflictedVolatileAbilityName;
   c.abilityInflictedVolatileOnAttacker = _d0.abilityInflictedVolatileOnAttacker;
   c.abilityLoweredAttackerStats = _d0.abilityLoweredAttackerStats;

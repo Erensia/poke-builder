@@ -88,6 +88,8 @@ export interface HitAbilityEvent {
   statusOnAttacker?: StatusConditionState["condition"];
   /** statusOnAttacker를 공격측 싱크로가 방어측에게 되돌렸으면 그 기록(8.3 D3-fix-53) */
   sync?: SynchronizeReflectLog;
+  /** statusOnAttacker를 공격측 회복 열매가 그 타 안에서 즉시 치료했으면 그 열매 이름(8.3 D3-fix-58) */
+  curedItemName?: string;
   volatileOnAttacker?: VolatileCondition;
   /** 까칠한피부·철가시·유폭·내용물분출 등으로 공격자가 이 타에 입은 데미지 합 */
   damageToAttacker?: number;
@@ -487,6 +489,9 @@ export interface ActionLogEntry {
   abilityInflictedStatusOnAttacker?: StatusConditionState["condition"];
   /** 공격측 싱크로가 방어측 효과(접촉 반응·부리캐논·토치카)로 걸린 상태이상을 방어측에게 되돌렸으면 그 기록(8.3 D3-fix-53) */
   synchronizedOnDefender?: SynchronizeReflectLog;
+  /** 접촉 반응·부리캐논·토치카로 공격측에 걸린 상태이상을 공격측 회복 열매가 즉시 치료했으면 그 열매 이름과 출처(8.3 D3-fix-58). 다단히트는 걸린 그 타에서 치료된다 */
+  reactionStatusCuredItemName?: string;
+  reactionStatusCuredSource?: SynchronizeReflectLog["source"];
   /** 방어측 싱크로(또는 내던지기)로 공격측에 복사된 상태이상을 공격측 회복 열매가 즉시 치료했으면 그 열매 이름(8.3 D3-fix-53) */
   synchronizedAttackerCuredItemName?: string;
   /** abilityInflictedStatusOnAttacker를 건 특성 이름 */

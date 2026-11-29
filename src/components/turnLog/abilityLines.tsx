@@ -222,6 +222,8 @@ export function hitAbilityEventLines(
   if (ev.sync) {
     for (const line of synchronizeLines(ev.sync, actorName, defenderName)) push(line);
   }
+  // 8.3 D3-fix-58: 공격측 회복 열매가 그 타 안에서 반응 상태이상을 치료했다(다단히트면 다음 타 줄보다 먼저)
+  if (ev.curedItemName && ev.statusOnAttacker) push(syncCureLine(ev.curedItemName, ev.statusOnAttacker, actorName));
   if (ev.volatileOnAttacker) {
     push(abilityVolatileLine(ev.abilityName, ev.volatileOnAttacker, actorName, defenderName));
   }

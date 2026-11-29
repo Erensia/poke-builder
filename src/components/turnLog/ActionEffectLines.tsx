@@ -328,6 +328,11 @@ export function ActionEffectLines({
             {line}
           </div>
         ))}
+      {!action.blockedReason && !action.hits && action.reactionStatusCuredSource === "hitTrigger" && action.reactionStatusCuredItemName && action.abilityInflictedStatusOnAttacker && (
+        <div className="battle-turn-line is-muted">
+          {syncCureLine(action.reactionStatusCuredItemName, action.abilityInflictedStatusOnAttacker, actorName)}
+        </div>
+      )}
       {!action.blockedReason && !action.hits && action.synchronizedAttackerCuredItemName && action.abilityInflictedStatusOnAttacker && (
         <div className="battle-turn-line is-muted">
           {syncCureLine(action.synchronizedAttackerCuredItemName, action.abilityInflictedStatusOnAttacker, actorName)}
@@ -581,6 +586,9 @@ export function ActionEffectLines({
             {line}
           </div>
         ))}
+      {!action.blockedReason && action.reactionStatusCuredSource === "beakBlast" && action.reactionStatusCuredItemName && (
+        <div className="battle-turn-line is-muted">{syncCureLine(action.reactionStatusCuredItemName, "burn", actorName)}</div>
+      )}
       {/* 토치카 — 접촉기를 막고 공격자를 독으로 */}
       {!action.blockedReason && action.protectContactInflictedStatus === "poison" && (
         <div className="battle-turn-line is-muted">
@@ -594,6 +602,9 @@ export function ActionEffectLines({
             {line}
           </div>
         ))}
+      {!action.blockedReason && action.reactionStatusCuredSource === "protect" && action.reactionStatusCuredItemName && (
+        <div className="battle-turn-line is-muted">{syncCureLine(action.reactionStatusCuredItemName, "poison", actorName)}</div>
+      )}
       {/* 발끈 — HP 절반 이하가 되어 방어측 특수공격 상승 */}
       {!action.blockedReason && action.angerPointRaisedSpa && (
         <div className="battle-turn-line is-muted">
