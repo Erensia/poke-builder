@@ -194,6 +194,9 @@ export function runTurn(
   // 승부굳히기(ver.1.9): 이번 턴이 시작된 시점의 HP — 대상이 이번 턴 이미 데미지를 입었는지(출처 무관) 판정
   state.a.hpAtTurnStart = state.a.currentHp;
   state.b.hpAtTurnStart = state.b.currentHp;
+  // 트집(8.3 D3-fix-62): 턴 시작에 이미 걸려 있던 트집만 이번 행동을 막는다(같은 턴에 건 트집은 상대가 이미 고른 기술을 막지 않는다)
+  state.a.tormentedAtTurnStart = hasVolatile(state.a.volatile, "torment");
+  state.b.tormentedAtTurnStart = hasVolatile(state.b.volatile, "torment");
 
   // 기분파(캐스퐁): 턴 시작 시점의 유효 날씨(날씨부정 반영)에 맞춰 타입을 다시 맞춘다.
   applyForecastForm(state.a, activeWeather(state));
