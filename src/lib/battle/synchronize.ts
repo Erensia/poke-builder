@@ -40,10 +40,17 @@ export function reflectSynchronize(
   const next = inflictStatus(target.status, status);
   if (next.condition === target.status.condition) return undefined;
   target.status = next;
-  if (!targetBerriesBlocked && getStatusCureBerryResult(targetItem, status, target.itemConsumed ?? false)) {
-    target.status = { ...NO_STATUS_CONDITION };
-    consumeItem(target);
-    return { status, curedItemName: targetItem!.name };
-  }
-  return { status };
+  const curedItemName = cureStatusWithBerry(target, status, targetItem, targetBerriesBlocked);
+  return curedItemName ? { status, curedItemName } : { status };
+}
+
+/**
+ * 8.3 D3-fix-58 (E8-50) 방금 걸린 주 상태이상을 회복 열매(리샘열매 등)가 즉시 치료하고 소모한다. 치료했으면 열매 이름.
+ * 열매 차단(긴장감 등)·이미 소모·다른 상태이상용 열매면 아무 일도 없다. 싱크로 복사와 공격측 반응·부리캐논·토치카가 같이 쓴다.
+ */
+export function cureStatusWithBerry(fighter: BattleFighterState, status: StatusCondition, item: Item | undefined, berriesBlocked: boolean): string | undefined {
+  if (berriesBlocked || !getStatusCureBerryResult(item, status, fighter.itemConsumed ?? false)) return undefined;
+  fighter.status = { ...NO_STATUS_CONDITION };
+  consumeItem(fighter);
+  return item!.name;
 }
