@@ -1,0 +1,254 @@
+diff --git a/src/lib/abilityModifiers.ts b/src/lib/abilityModifiers.ts
+index b96455d..2efc279 100644
+--- a/src/lib/abilityModifiers.ts
++++ b/src/lib/abilityModifiers.ts
+@@ -116,14 +116,17 @@ export function resolveAbilityDefense(
+   defenderHpIsFull = true,
+   defenderHasStatusCondition = false,
+   field?: FieldKind,
+-): { multiplier: number; finalMultiplier: number } {
+-  const result = { multiplier: 1, finalMultiplier: 1 };
++): { multiplier: number; finalMultiplier: number; attackStatShare: number; powerShare: number } {
++  const result = { multiplier: 1, finalMultiplier: 1, attackStatShare: 1, powerShare: 1 };
+   if (!ability?.modifiers) return result;
+   for (const modifier of ability.modifiers) {
+     if (modifier.scope !== "defense") continue;
+-    if (!conditionMatches(modifier.condition, move, { defenderHpIsFull, defenderHasStatusCondition, field })) continue;
++    const psy = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env.PSY === "1" && move.hitsDefensiveStat === "def" && modifier.condition?.moveCategoryIn?.includes("physical") ? { ...move, category: "physical" as const } : move;
++    if (!conditionMatches(modifier.condition, psy, { defenderHpIsFull, defenderHasStatusCondition, field })) continue;
+     result.multiplier *= modifier.multiplier;
+     if (modifier.stage === "final") result.finalMultiplier *= modifier.multiplier;
++    if (modifier.stage === "attackStat") result.attackStatShare *= modifier.multiplier;
++    if (modifier.stage === "power") result.powerShare *= modifier.multiplier;
+   }
+   return result;
+ }
+diff --git a/src/lib/battle/ai/hitsToKill.ts b/src/lib/battle/ai/hitsToKill.ts
+index f1e6b1f..d670432 100644
+--- a/src/lib/battle/ai/hitsToKill.ts
++++ b/src/lib/battle/ai/hitsToKill.ts
+@@ -56,8 +56,9 @@ function hitDist(
+   for (let k = 0; k < DAMAGE_ROLL_STEP_COUNT; k++) {
+     const roll = (DAMAGE_ROLL_MIN_PERCENT + k) / 100;
+     const first = isFirstUse && hitIndex === 0;
+-    if (p < 1) add(integerHitDamage(parts, power, defenseStat, roll, first, parts.firstHitFinalMultiplier ?? 1), (1 - p) / DAMAGE_ROLL_STEP_COUNT);
+-    if (p > 0) add(integerHitDamage(crit!, crit!.hitPowers[hitIndex], defenseStat, roll, first, crit!.firstHitFinalMultiplier ?? 1), p / DAMAGE_ROLL_STEP_COUNT);
++    const bp = parts.hitBondMultipliers ? { ...parts, bondMultiplier: parts.hitBondMultipliers[hitIndex] } : parts; // [검수]
++    if (p < 1) add(integerHitDamage(bp, power, defenseStat, roll, first, parts.firstHitFinalMultiplier ?? 1), (1 - p) / DAMAGE_ROLL_STEP_COUNT);
++    if (p > 0) add(integerHitDamage(crit!.hitBondMultipliers ? { ...crit!, bondMultiplier: crit!.hitBondMultipliers[hitIndex] } : crit!, crit!.hitPowers[hitIndex], defenseStat, roll, first, crit!.firstHitFinalMultiplier ?? 1), p / DAMAGE_ROLL_STEP_COUNT);
+   }
+   return out;
+ }
+diff --git a/src/lib/battle/hitResolution.ts b/src/lib/battle/hitResolution.ts
+index ac72aeb..6454209 100644
+--- a/src/lib/battle/hitResolution.ts
++++ b/src/lib/battle/hitResolution.ts
+@@ -13,7 +13,7 @@ import { getItem, getMove } from "@/lib/data";
+ import { applyStageDelta } from "@/lib/statStages";
+ import { hitTriggerMatchesMove } from "@/lib/abilityHitTriggers";
+ import { critChance } from "@/lib/accuracyCrit";
+-import { defenseChangeWhenHpNotFull } from "@/lib/abilityModifiers";
++import { defenseChangeWhenHpNotFull, resolveAbilityDefense } from "@/lib/abilityModifiers";
+ import { burnDamageMultiplier, ignoresBurnAttackPenalty, statusedAttackBoost, inflictStatus, isImmuneToStatus } from "@/lib/statusConditions";
+ import { hasVolatile, inflictVolatile } from "@/lib/volatileConditions";
+ import { DAMAGE_ROLL_MIN_PERCENT, DAMAGE_ROLL_STEP_COUNT, chain4096, roundHalfDown } from "@/lib/damageFormula";
+@@ -153,7 +153,7 @@ interface HitCtx {
+   seedSowerField: FieldKind | undefined;
+   terrainSeedMessages: string[];
+   hidingBypassMultiplier: number;
+-  resolveHit: (hitMove: Move, hpFullEffectLost?: boolean) => { damage: number; isCritical: boolean; };
++  resolveHit: (hitMove: Move, hpFullEffectLost?: boolean, followUp?: boolean) => { damage: number; isCritical: boolean; };
+   enduredItemName: string | undefined;
+   enduredAbilityName: string | undefined;
+   enduredProtectMoveName: string | undefined;
+@@ -262,7 +262,10 @@ function defineResolveHit(c: HitCtx) {
+    * 급소를 타수마다 따로 굴린다(사용자 확인) — highCritRatio/alwaysCrit는 항상 원본 기술
+    * (effectiveMove) 기준으로 판정하고, hitMove는 트리플악셀처럼 타수별 위력만 다를 때 쓴다.
+    */
+-  c.resolveHit = function resolveHit(hitMove: Move, hpFullEffectLost = false): { damage: number; isCritical: boolean } {
++  c.resolveHit = function resolveHit(hitMove: Move, hpFullEffectLost = false, followUp = false): { damage: number; isCritical: boolean } {
++    // [검수 fix-70] 방어측 몫(공격 스탯·위력 단계)
++    const ds = resolveAbilityDefense(c.defenderAbility, c.effectiveMove, true, c.defender.status.condition !== null, c.state.field);
++    const PB = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env.PB_MODE ?? "cur";
+     // 멀티스케일류(풀피일 때만 듣는 방어 특성)는 첫 타만 듣는다. 방어 배율은 행동 시작(풀피) 기준으로 한 번 계산돼 있으므로,
+     // 풀피로 시작했는데 이번 타 전에 HP가 깎였으면(hpFullEffectLost) 그 몫을 뺀다.
+     const hpLost = hpFullEffectLost
+@@ -365,8 +368,11 @@ function defineResolveHit(c: HitCtx) {
+         c.rivalryMultiplier,
+         hustleMultiplier,
+         overlordMultiplier,
++        1 / ds.powerShare,
++        followUp && PB === "design" ? 0.25 : 1,
+       ),
+-      attackStatMultiplier: c.statOffenseMultiplier,
++      attackStatMultiplier: chain4096("other", c.statOffenseMultiplier, 1 / ds.attackStatShare),
++      bondMultiplier: followUp && PB === "fix" ? 0.25 : 1,
+       weatherMultiplier,
+       fieldMultiplier,
+       itemMultiplier: chain4096("power", itemMultiplier, c.gemMultiplier),
+@@ -378,7 +384,7 @@ function defineResolveHit(c: HitCtx) {
+       defenderStages: defenderStagesForDamage,
+       // 방어 스탯 단계 배율(두꺼운지방 등). 하드록·필터는 최종 단계라 뺀다(2.4 B3).
+       bulkMultiplier:
+-        (abilityDefenseMultiplier / finalDefenseMultiplier) *
++        (abilityDefenseMultiplier / finalDefenseMultiplier / ds.attackStatShare / ds.powerShare) *
+         // 모래바람 바위 특방·눈 얼음 방어 1.5배(날씨 무효 특성이면 activeWeather가 없음)
+         getWeatherDefenseMultiplier(activeWeather(c.state), c.defender.types, defenseStat),
+       // 화상(×0.5)은 상성 직후 별도 단계다(8.3 D3-fix-6, Showdown modifyDamage).
+@@ -1031,8 +1037,9 @@ function resolveCountersAndFollowUp(c: HitCtx) {
+     c.effectiveMove.power !== null &&
+     c.attackerAbility?.followUpHitPowerMultiplier
+   ) {
+-    const followUpMove = { ...c.effectiveMove, power: Math.round(c.effectiveMove.power * c.attackerAbility.followUpHitPowerMultiplier) };
+-    const followUpResult = c.resolveHit(followUpMove);
++    const PB = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env.PB_MODE ?? "cur";
++    const followUpMove = PB === "cur" ? { ...c.effectiveMove, power: Math.round(c.effectiveMove.power * c.attackerAbility.followUpHitPowerMultiplier) } : c.effectiveMove;
++    const followUpResult = c.resolveHit(followUpMove, (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env.MS2 === "1" && c.defender.currentHp + c.damage >= c.defender.maxHp && c.defender.currentHp < c.defender.maxHp, PB !== "cur");
+     c.followUpHitDamage = followUpResult.damage;
+     c.damage += c.followUpHitDamage;
+     c.damagePercent = c.damage / c.defender.realStats.hp;
+diff --git a/src/lib/battlePower.ts b/src/lib/battlePower.ts
+index 639cf70..6f56391 100644
+--- a/src/lib/battlePower.ts
++++ b/src/lib/battlePower.ts
+@@ -395,6 +395,8 @@ interface DamageOptions {
+   burnMultiplier?: number;
+   /** 0.85~1.00 사이 데미지 난수. 생략하면 1.00(최고값)으로 계산 — 최저/평균을 보고 싶으면 명시적으로 넘긴다 */
+   randomRoll?: number;
++  /** [검수] 부자유친 둘째 타 기본 피해 배율 */
++  bondMultiplier?: number;
+ }
+ 
+ interface DamageResult {
+@@ -435,6 +437,7 @@ export function computeDamage(
+     isCritical = false,
+     burnMultiplier = 1,
+     randomRoll = MAX_DAMAGE_ROLL,
++    bondMultiplier = 1,
+   } = options;
+ 
+   // 공격/방어 스탯 축은 카테고리 기본값 + 특수 로직 플래그(바디프레스=offensiveStatOverride,
+@@ -452,7 +455,7 @@ export function computeDamage(
+   const defenseMultiplier = rankStageMultiplier(isCritical ? Math.min(0, defenseStage) : defenseStage);
+ 
+   // 공격 스탯 단계 특성(맹화류·선파워 ×1.5)은 랭크까지 내린 스탯에 곱해 다시 내린다(2.5 사용자 사례: 129×1.5=193.5 → 193)
+-  const attackStat = Math.floor(rawAttackStat * attackMultiplier + 1e-9) * attackStatMultiplier;
++  const attackStat = modify4096(Math.floor(rawAttackStat * attackMultiplier + 1e-9), attackStatMultiplier);
+ 
+   const stab = move.type && attackerTypes.includes(move.type) ? stabMultiplier : 1;
+ 
+@@ -471,6 +474,7 @@ export function computeDamage(
+       typeEffectiveness,
+       burnMultiplier,
+       finalMultiplier,
++      bondMultiplier,
+     },
+     move.power,
+     rawDefenseStat,
+diff --git a/src/lib/damageFormula.ts b/src/lib/damageFormula.ts
+index 3abbdf4..0064207 100644
+--- a/src/lib/damageFormula.ts
++++ b/src/lib/damageFormula.ts
+@@ -88,6 +88,10 @@ export interface DamageParts {
+   burnMultiplier?: number;
+   /** 첫 타에만 추가로 곱하는 최종 보정(반감 열매는 첫 타에서 소모). 생략하면 1 */
+   firstHitFinalMultiplier?: number;
++  /** [검수] 기본 피해(+2 뒤) 배율 — 부자유친 둘째 타 */
++  bondMultiplier?: number;
++  /** [검수] 타별 bondMultiplier */
++  hitBondMultipliers?: number[];
+ }
+ 
+ /** 한 타의 정수 데미지. roll은 0.85~1.00(1% 단위면 정수 %로 내린다). 타입 면역이면 0, 아니면 최소 1 */
+@@ -104,6 +108,7 @@ export function integerHitDamage(
+   const attack = fl(p.attackTerm);
+   const defense = Math.max(1, modify4096(fl(defenseRealStat * p.defenseRankMultiplier), p.bulkMultiplier));
+   let d = fl(fl((LEVEL_50_TERM * boostedPower * attack) / defense) / 50) + 2;
++  if (p.bondMultiplier !== undefined && p.bondMultiplier !== 1) d = modify4096(d, p.bondMultiplier);
+   if (p.weatherMultiplier !== 1) d = modify4096(d, p.weatherMultiplier);
+   if (p.critMultiplier !== 1) d = fl(d * p.critMultiplier);
+   const pct = roll * 100;
+@@ -120,7 +125,7 @@ export function integerHitDamage(
+ /** 모든 타가 같은 난수라고 보고 합친 총 데미지(다단히트 포함). 외부 계산기 표기와 같은 방식 */
+ export function integerTotalDamage(parts: DamageParts, defenseRealStat: number, roll: number): number {
+   return parts.hitPowers.reduce(
+-    (sum, power, i) => sum + integerHitDamage(parts, power, defenseRealStat, roll, i === 0, parts.firstHitFinalMultiplier ?? 1),
++    (sum, power, i) => sum + integerHitDamage(parts.hitBondMultipliers ? { ...parts, bondMultiplier: parts.hitBondMultipliers[i] } : parts, power, defenseRealStat, roll, i === 0, parts.firstHitFinalMultiplier ?? 1),
+     0,
+   );
+ }
+@@ -155,7 +160,7 @@ function singleUseDistribution(parts: DamageParts, defenseRealStat: number, isFi
+     const next = new Map<number, number>();
+     for (let k = 0; k < DAMAGE_ROLL_STEP_COUNT; k++) {
+       const d = integerHitDamage(
+-        parts, power, defenseRealStat, (DAMAGE_ROLL_MIN_PERCENT + k) / 100,
++        parts.hitBondMultipliers ? { ...parts, bondMultiplier: parts.hitBondMultipliers[i] } : parts, power, defenseRealStat, (DAMAGE_ROLL_MIN_PERCENT + k) / 100,
+         isFirstUse && i === 0, parts.firstHitFinalMultiplier ?? 1,
+       );
+       for (const [sum, p] of dist) next.set(sum + d, (next.get(sum + d) ?? 0) + p / DAMAGE_ROLL_STEP_COUNT);
+diff --git a/src/lib/matchupEvaluator.ts b/src/lib/matchupEvaluator.ts
+index 9856508..67aa01d 100644
+--- a/src/lib/matchupEvaluator.ts
++++ b/src/lib/matchupEvaluator.ts
+@@ -14,8 +14,8 @@ import { computeSpeedWithEffects } from "./speedStat";
+ import { getWeatherDamageMultiplier, getWeatherDefenseMultiplier, applyWeatherBall, solarPowerHalved } from "./weatherEffects";
+ import { applyFieldPulse, getFieldPowerMultiplier, getFieldDamageMultiplier } from "./fieldEffects";
+ import { resolveMoveContext } from "./moveContext";
+-import { koChanceByUses, chain4096, DAMAGE_ROLL_STEP_COUNT, type DamageParts } from "./damageFormula";
+-import { defenseChangeWhenHpNotFull, powerConditionedOffenseMultiplier, resolveEffectiveDefenderAbility } from "./abilityModifiers";
++import { koChanceByUses, chain4096, modify4096, DAMAGE_ROLL_STEP_COUNT, type DamageParts } from "./damageFormula";
++import { defenseChangeWhenHpNotFull, powerConditionedOffenseMultiplier, resolveEffectiveDefenderAbility, resolveAbilityDefense } from "./abilityModifiers";
+ import { NEUTRAL_STAGES, type StatStages } from "../types/battleStats";
+ import {
+   computeOffensePower,
+@@ -666,7 +666,8 @@ function buildDamageParts(c: SlotMatchupCtx) {
+     if (c.move.minHits !== undefined && c.move.maxHits !== undefined && c.multiHitCount) {
+       return Array<number>(Math.max(c.move.minHits, Math.min(c.move.maxHits, c.multiHitCount))).fill(unitPower);
+     }
+-    if (c.effectiveMoveFinal.power !== c.effectiveMoveWithHits.power) return [unitPower, c.effectiveMoveFinal.power! - unitPower];
++    const PB = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env.PB_MODE ?? "cur";
++    if (c.effectiveMoveFinal.power !== c.effectiveMoveWithHits.power) return PB === "cur" ? [unitPower, c.effectiveMoveFinal.power! - unitPower] : PB === "design" ? [unitPower, modify4096(unitPower, 0.25, "power")] : [unitPower, unitPower];
+     return [unitPower];
+   })();
+   const attackTerm = computeAttackTerm(
+@@ -686,12 +687,15 @@ function buildDamageParts(c: SlotMatchupCtx) {
+       : { multiplier: 1, finalMultiplier: 1 };
+   // 맹화류·선파워는 공격 스탯 단계 — 직접 지정한 특성 배율이 있으면 그 값 전체를 위력 단계로 본다
+   const abilityStatMultiplier = c.manualAbilityMultiplier === undefined ? c.statOffenseMultiplier : 1;
++  const ds = useAutoDefense ? resolveAbilityDefense(c.defenderAbility, c.effectiveMove, c.defenderHpIsFull !== false, !!c.defenderHasStatusCondition, c.field) : { attackStatShare: 1, powerShare: 1 };
++  const bondSplit = ((globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env.PB_MODE ?? "cur") === "fix" && hitPowers.length === 2 && c.effectiveMoveFinal.power !== c.effectiveMoveWithHits.power;
+   const itemBaseMultiplier = c.itemMultiplier ?? getItemBasePowerMultiplier(c.attackerItem, c.effectiveMove);
+   const itemFinalMultiplier = c.itemMultiplier !== undefined ? 1 : getItemFinalMultiplier(c.attackerItem, c.typeEffectiveness, 1);
+   c.damageParts = hitPowers.length > 0 && attackTerm > 0
+       ? {
+           hitPowers,
+-          attackTerm: Math.floor(attackTerm + 1e-9) * abilityStatMultiplier,
++          attackTerm: modify4096(Math.floor(attackTerm + 1e-9), chain4096("other", abilityStatMultiplier, 1 / ds.attackStatShare)),
++          ...(bondSplit ? { hitBondMultipliers: [1, 0.25] } : {}),
+           defenseKey: c.defenseKey,
+           defenseRankMultiplier: rankStageMultiplier(c.bulkDefenderStages[c.defenseKey]),
+           baseMultiplier: chain4096(
+@@ -702,8 +706,9 @@ function buildDamageParts(c: SlotMatchupCtx) {
+             c.extraOffenseMultiplier,
+             itemBaseMultiplier,
+             c.manualFieldMultiplier ?? c.autoFieldDamageMultiplier,
++            1 / ds.powerShare,
+           ),
+-          bulkMultiplier: c.manualBulkMultiplier ?? (c.abilityDefense / c.finalDefenseMultiplier) * c.weatherDefenseMultiplier,
++          bulkMultiplier: c.manualBulkMultiplier ?? (c.abilityDefense / c.finalDefenseMultiplier / ds.attackStatShare / ds.powerShare) * c.weatherDefenseMultiplier,
+           weatherMultiplier: c.manualWeatherMultiplier ?? c.autoWeatherDamageMultiplier,
+           critMultiplier: c.criticalApplies ? CRITICAL_DAMAGE_MULTIPLIER : 1,
+           stabMultiplier: c.effectiveMoveFinal.type && c.attackTypesForStab.includes(c.effectiveMoveFinal.type) ? c.stabMultiplier : 1,
+diff --git a/src/types/ability.ts b/src/types/ability.ts
+index 84faf85..088b8bd 100644
+--- a/src/types/ability.ts
++++ b/src/types/ability.ts
+@@ -73,7 +73,7 @@ interface AbilityModifier {
+    *  - "attackStat"(offense): 공격 스탯에 곱해 내림 — 맹화·급류·심록·벌레의알림·선파워
+    *  - "final"(defense): 최종 데미지에 곱함(내림 쪽 반올림) — 멀티스케일·복슬복슬·펑크록·파동의방호
+    */
+-  stage?: "attackStat" | "final";
++  stage?: "attackStat" | "final" | "power";
+ }
+ 
+ /**
