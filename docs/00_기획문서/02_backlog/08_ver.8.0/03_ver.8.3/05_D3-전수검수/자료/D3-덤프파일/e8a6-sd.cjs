@@ -1,7 +1,7 @@
 // Showdown 쪽 실행기 — node e8a6-sd.cjs <빌드폴더> ; stdout = JSON {fp:{기술:지문}, res:{장면id: 턴별 관측}}
 const PS = process.argv[2];
 const { Battle, Teams, Dex } = require(PS + '/dist/sim');
-const { S } = require('./e8a6-scen.cjs');
+const { S } = require(process.env.SCEN || './e8a6-scen.cjs');
 const setStr = (m) => `${m.sp[1]}${m.item ? ' @ ' + m.item[1] : ''}\nAbility: ${m.ab[1]}\nLevel: 50\n${m.moves.map((x) => '- ' + x[1]).join('\n')}`;
 const fp = {};
 for (const sc of S) for (const side of [sc.a, sc.d]) for (const m of side) for (const mv of m.moves) {
@@ -16,6 +16,7 @@ for (const sc of S) {
   b.setPlayer('p2', { name: 'p2', team: Teams.import(sc.d.map(setStr).join('\n\n')) });
   if (b.requestState === 'teampreview') b.makeChoices('default', 'default');
   b.randomizer = (d) => d; b.randomChance = (n, m) => !(n === 1 && (m === 24 || m === 8 || m === 2));
+  if (sc.dhp) b.p2.active[0].sethp(Math.floor(b.p2.active[0].maxhp * sc.dhp));
   if (sc.terrain) b.field.setTerrain(sc.terrain[1], b.p1.active[0]);
   if (sc.a[0].asleep) b.p1.active[0].setStatus('slp');
   if (sc.a[0].half) b.p1.active[0].sethp(Math.floor(b.p1.active[0].maxhp / 2));
@@ -29,7 +30,7 @@ for (const sc of S) {
       const A2 = b.p1.active[0], D2 = b.p2.active[0];
       const bo = {}; for (const k of ['atk', 'def', 'spa', 'spd', 'spe', 'accuracy', 'evasion']) if (D2.boosts[k]) bo[k] = D2.boosts[k];
       const ao = {}; for (const k of ['atk', 'def', 'spa', 'spd', 'spe', 'accuracy', 'evasion']) if (A2.boosts[k]) ao[k] = A2.boosts[k];
-      turns.push({ dName: D2.species.name, dLost: dn === D2.species.name ? d0 - D2.hp : null, dHp: D2.hp, aLost: a0 - A2.hp, dStatus: D2.status || null, aStatus: A2.status && sc.a[0].asleep ? 'slp-or-other' : (A2.status || null), dBoosts: bo, aBoosts: ao, dHaz: hz(b.p2), aHaz: hz(b.p1), gravity: !!b.field.pseudoWeather.gravity, terrain: b.field.terrain || null, dVol: Object.keys(D2.volatiles).filter((v) => !['mustrecharge'].includes(v)).sort() });
+      turns.push({ dName: D2.species.name, dLost: dn === D2.species.name ? d0 - D2.hp : null, dHp: D2.hp, aLost: a0 - A2.hp, dStatus: D2.status || null, aStatus: A2.status && sc.a[0].asleep ? 'slp-or-other' : (A2.status || null), dBoosts: bo, aBoosts: ao, aItem: A2.item || null, dItem: D2.item || null, dVolN: Object.keys(D2.volatiles).filter((v) => !['mustrecharge'].includes(v)).length, dHaz: hz(b.p2), aHaz: hz(b.p1), gravity: !!b.field.pseudoWeather.gravity, terrain: b.field.terrain || null, dVol: Object.keys(D2.volatiles).filter((v) => !['mustrecharge'].includes(v)).sort() });
     }
   } catch (e) { turns.push({ err: String(e.message).slice(0, 100) }); }
   res[sc.id] = turns;

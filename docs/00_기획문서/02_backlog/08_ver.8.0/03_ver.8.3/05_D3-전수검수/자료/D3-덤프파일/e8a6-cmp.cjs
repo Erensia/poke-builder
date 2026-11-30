@@ -1,8 +1,10 @@
 // node e8a6-cmp.cjs sd.json en.json — 지문 불일치 + 장면별 차이만 출력
 const fs = require("fs");
 const sd = JSON.parse(fs.readFileSync(process.argv[2], "utf8")), en = JSON.parse(fs.readFileSync(process.argv[3], "utf8"));
-const norm = (v) => (v === 'fnt' ? null : v === 'psn' ? 'poison' : v === 'tox' ? 'toxic' : v === 'brn' ? 'burn' : v === 'par' ? 'paralysis' : v);
-const clean = (t) => { const { dVol, terrain, ...r } = t; return { ...r, dStatus: norm(r.dStatus), aStatus: norm(r.aStatus), terrain: !!terrain }; };
+const norm = (v) => (v === 'fnt' ? null : v === 'slp' ? 'sleep' : v === 'psn' ? 'poison' : v === 'tox' ? 'toxic' : v === 'brn' ? 'burn' : v === 'par' ? 'paralysis' : v);
+const clean = (t) => { const { dVol, terrain, dVolN, ...r } = t; return { ...r, dStatus: norm(r.dStatus), aStatus: norm(r.aStatus), terrain: !!terrain, dVolN: dVolN > 0 }; };
+if ((en.fp.__missing || []).length) console.log("!! 엔진에 없는 이름:", en.fp.__missing.join(", "));
+delete en.fp.__missing; delete sd.fp.__missing;
 console.log("== 지문 대조(타입·위력·명중·우선도·분류)");
 let bad = 0;
 for (const [k, a] of Object.entries(sd.fp)) {
@@ -25,7 +27,7 @@ for (const id of Object.keys(sd.res)) {
   const ts = [];
   for (let i = 0; i < Math.max(A.length, B.length); i++) {
     const x = A[i] || {}, y = B[i] || {};
-    const keys = ["dName", "dLost", "aLost", "dStatus", "dBoosts", "aBoosts", "dHaz", "aHaz", "gravity", "terrain", "err"];
+    const keys = ["aItem", "dItem", "dName", "dLost", "aLost", "dStatus", "dBoosts", "aBoosts", "dHaz", "aHaz", "gravity", "terrain", "dVolN", "err"];
     const d = keys.filter((k) => JSON.stringify(x[k]) !== JSON.stringify(y[k]) && !(k === "dName"));
     if (d.length) ts.push(`턴${i + 1}: ` + d.map((k) => `${k} SD ${JSON.stringify(x[k])} / EN ${JSON.stringify(y[k])}`).join("; "));
   }
