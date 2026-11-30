@@ -19,7 +19,7 @@ import { resolveMoveContext } from "@/lib/moveContext";
 import { DAMAGE_ROLL_MIN_PERCENT, DAMAGE_ROLL_STEP_COUNT } from "@/lib/damageFormula";
 import { WEIGHT_MOVE_FALLBACK_POWER, absoluteWeightPowerValue, computeDamage, shellSideArmCategory, positiveStagesPowerValue, reversalPowerFromHp, targetHpRatioPowerValue, userHpScaledPowerValue, faintedAllyPowerValue, rivalryDamageMultiplier, weightRatioPowerValue } from "@/lib/battlePower";
 import { applyWeatherBall, solarPowerHalved } from "@/lib/weatherEffects";
-import { applyFieldPulse, getFieldPowerMultiplier, isMagicBounceReflectable, isOpponentTargetingMove, isPriorityMoveBlockedByField, isStatusBlockedByField, needsLivingTarget, opponentEffectBlockers } from "@/lib/fieldEffects";
+import { applyFieldPulse, getFieldPowerMultiplier, isMagicBounceReflectable, isOpponentTargetingMove, isPriorityMoveBlockedByField, isStatusBlockedByField, opponentEffectBlockers, targetsFoePokemon } from "@/lib/fieldEffects";
 import { computeBattleHitChance, toxicNeverMisses } from "./hitChance";
 import { CONFUSION_SELF_HIT_MOVE, STRUGGLE_MOVE, abilityOf, activeWeather, consumeItem, contraryDelta, hasSheerForceSecondaryEffect, isFainted, isHealingMove, isItemRemovable, opponentKey, sideOf, statusImmunitiesOf, type BattleFighterState, type BattleState } from "./state";
 
@@ -66,6 +66,10 @@ interface PreHitCtx {
   blockedByGoodAsGold: boolean;
   blockedBySubstitute: boolean;
   blockedByPowderImmunity: boolean;
+  /** 짓궂은마음으로 우선도가 붙은 변화기를 쓴 행동인가 — 잠꼬대·흉내쟁이가 c.move를 덮어쓰기 전의 원래 기술로 정한다(Showdown 476행 이어받기, 8.3 D3-fix-64) */
+  pranksterBoosted?: boolean;
+  /** 짓궂은마음 면역: 이 행동이 악 타입 상대에게 통째로 무효다(명중·피해·부가효과·자기 효과 전부 없음) */
+  blockedByPrankster?: boolean;
   unseenFistPiercing: boolean;
   blockedByProtect: boolean;
   blockedByProtectMoveName: string | undefined;
@@ -279,13 +283,12 @@ function applyStanceChange(c: PreHitCtx, move: Move) {
  * "대상 없음"(먼저 움직인 상대가 이번 턴 반동·교체 직후 설치물로 이미 쓰러짐) 판정 — 8.3 D3-fix-56(E8-51 a~e·R-i·R-g).
  * 살아 있는 대상이 필요한 기술에 더해 고스트 저주·록온·문어굳히기도 실패한다. 미래예지(쓰러진 자리에 예약)는 예외, 차지 기술의 준비 턴도 성공한다
  * (`final`이면 준비를 생략하고 곧장 발사하는 경우·호출 기술 확정 뒤라 예외 없음). 자폭류는 실패해도 사용자가 기절한다(습기 사용자 제외 — Showdown `TryMove`).
- * `needsLivingTarget`은 타입 흡수 판정(moveContext)도 써서 함수 안이 아니라 여기서 조건을 덧붙인다.
+ * `needsLivingTarget`은 타입 흡수 판정(moveContext)도 써서 그대로 두고, 고스트 저주·록온·문어굳히기를 더한 `targetsFoePokemon`(짓궂은마음 면역과 공용, fix-64)을 쓴다.
  */
 function noTargetApplies(c: PreHitCtx, final: boolean): boolean {
   if (!isFainted(c.defender) || c.move.delayedAttackTurns) return false;
   if (!final && c.move.chargeTurn && !c.releasingCharge) return false;
-  return !!(needsLivingTarget(c.move) || (c.move.setsCurse && c.attacker.types.includes("고스트")) ||
-    c.move.inflictsVolatile?.some((v) => v.volatile === "lockOn") || c.move.octolock);
+  return targetsFoePokemon(c.move, c.attacker);
 }
 
 function noTargetGate(c: PreHitCtx, final: boolean, extra?: Partial<ActionLogEntry>) {
@@ -647,6 +650,8 @@ function handleChargeAndCopyMoves(c: PreHitCtx) {
   // (본가와 동일). 이 아래로는 move가 그 대신 나간 기술을 가리키므로, 특성 배율/자속/타입상성/
   // 우선도 등 이후의 모든 판정이 자동으로 그 기술 기준으로 이뤄진다.
 
+  // 짓궂은마음 표식은 호출 기술로 덮어쓰기 전에 저장한다 — 잠꼬대(변화기)가 부른 공격기도 표식을 이어받는다(Showdown 476행).
+  c.pranksterBoosted = !!c.attackerAbility?.statusMovePriorityBoost && c.move.category === "status";
   if (c.move.callsRandomLearnedMove) {
     const candidates = Object.keys(c.attacker.remainingPp)
       .map((id) => getMove(id))
@@ -783,6 +788,11 @@ function checkDefenderImmunities(c: PreHitCtx) {
     c.blockedBySubstitute = false;
     c.opponentEffectsBlocked = false;
   }
+  // 짓궂은마음 면역(8.3 D3-fix-64, E8-56): Showdown hit step은 TryHit(방어류·황금몸·가루·방음·방탄·매직미러) → 타입 면역 → 짓궂은마음 → 명중 → 대타다.
+  // 그래서 위 차단과 반사가 성립했으면 뺀다(반사된 기술은 표식이 꺼지고, 악·매직미러 상대는 반사가 먼저). 대타는 뒤 단계라 넣지 않는다.
+  // 타입 면역·흡수가 먼저인 경우는 상성이 확정된 resolveDynamicMoveType 끝에서 되돌린다. 차단은 rollHit 앞(resolvePreHitEffects)에서 기술 전체 실패로 처리한다.
+  c.blockedByPrankster = !!c.pranksterBoosted && !blockedOtherThanSubstitute && !c.bouncedByMagicMirror &&
+    targetsFoePokemon(c.move, c.attacker) && c.defender.types.includes("악");
 }
 
 /** 레이징불·셸암즈·웨더볼·필드 조건부 타입/위력, 변화한 타입 반영 */
@@ -861,6 +871,8 @@ function resolveDynamicMoveType(c: PreHitCtx) {
   if (c.absorbedByDefenderAbility) c.opponentEffectsBlocked = true;
   // 8.3 B8: 타입 면역을 존중하는 변화기(전기자석파)는 상성 무효이면 효과가 막힌다(변화기는 보통 면역을 무시). opponentEffectsBlocked는 상성 배율 확정 전에 계산돼 여기서 보탠다.
   if (c.move.respectsTypeImmunity && c.typeEffectiveness === 0) c.opponentEffectsBlocked = true;
+  // 짓궂은마음 면역(fix-64): 타입 면역(땅 타입에 전기자석파 등)·흡수 특성이 먼저다 — 그때는 짓궂은마음 면역으로 치지 않는다.
+  if (c.absorbedByDefenderAbility || (c.typeEffectiveness === 0 && (c.move.respectsTypeImmunity || c.move.category !== "status"))) c.blockedByPrankster = false;
 }
 
 /** 우격다짐·기사회생·분화·자이로볼·내던지기·성묘·집단구타·일격기 등 가변 위력 */
@@ -1454,6 +1466,8 @@ export function resolvePreHitEffects(
   }
   applyConditionalPower(c);
   recordUsageEffects(c);
+  // 짓궂은마음 면역: 기술 전체가 무효 — 명중 굴림·피해·부가효과·자기 효과(추억의선물 기절·록온·저주 HP)·강제 교체·설치물 제거까지 일어나지 않는다. PP는 이미 냈고 실패로 친다.
+  if (c.blockedByPrankster) return c.blocked("pranksterImmune", 0, { sleepTalkCalledMoveName: c.sleepTalkCalledMoveName, copycatCalledMoveName: c.copycatCalledMoveName });
   {
     const r = rollHit(c);
     if (r) return r.value;
