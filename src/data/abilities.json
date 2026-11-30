@@ -119,6 +119,7 @@
       {
         "scope": "defense",
         "multiplier": 2,
+        "stage": "attackStat",
         "condition": {
           "moveTypeIn": [
             "불꽃",
@@ -512,7 +513,7 @@
         "scope": "defense",
         "multiplier": 1.5,
         "condition": {
-          "moveCategoryIn": ["physical"],
+          "defenseStatIs": "def",
           "defenderHasStatusCondition": true
         }
       }
@@ -655,11 +656,13 @@
       {
         "scope": "defense",
         "multiplier": 2,
+      "stage": "attackStat",
         "condition": { "moveTypeIn": ["불꽃"] }
       },
       {
         "scope": "offense",
         "multiplier": 2,
+      "stage": "attackStat",
         "condition": { "moveTypeIn": ["물"] }
       }
     ],
@@ -1125,6 +1128,7 @@
       {
         "scope": "defense",
         "multiplier": 0.8,
+        "stage": "power",
         "condition": {
           "moveTypeIn": [
             "불꽃"
@@ -1243,9 +1247,7 @@
         "scope": "defense",
         "multiplier": 2,
         "condition": {
-          "moveCategoryIn": [
-            "physical"
-          ]
+          "defenseStatIs": "def"
         }
       }
     ]
@@ -1465,6 +1467,7 @@
       {
         "scope": "defense",
         "multiplier": 2,
+        "stage": "attackStat",
         "condition": {
           "moveTypeIn": [
             "고스트"
@@ -1557,6 +1560,7 @@
       {
         "scope": "defense",
         "multiplier": 2,
+        "stage": "attackStat",
         "condition": {
           "moveTypeIn": [
             "불꽃"
@@ -1784,7 +1788,7 @@
       {
         "scope": "defense",
         "multiplier": 1.5,
-        "condition": { "fieldIs": "그래스필드", "moveCategoryIn": ["physical"] }
+        "condition": { "fieldIs": "그래스필드", "defenseStatIs": "def" }
       }
     ]
   },

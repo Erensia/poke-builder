@@ -395,6 +395,8 @@ interface DamageOptions {
   burnMultiplier?: number;
   /** 0.85~1.00 사이 데미지 난수. 생략하면 1.00(최고값)으로 계산 — 최저/평균을 보고 싶으면 명시적으로 넘긴다 */
   randomRoll?: number;
+  /** 기본 피해(+2 직후) 배율 — 부자유친 둘째 타 ×0.25 */
+  bondMultiplier?: number;
 }
 
 interface DamageResult {
@@ -435,6 +437,7 @@ export function computeDamage(
     isCritical = false,
     burnMultiplier = 1,
     randomRoll = MAX_DAMAGE_ROLL,
+    bondMultiplier = 1,
   } = options;
 
   // 공격/방어 스탯 축은 카테고리 기본값 + 특수 로직 플래그(바디프레스=offensiveStatOverride,
@@ -452,7 +455,7 @@ export function computeDamage(
   const defenseMultiplier = rankStageMultiplier(isCritical ? Math.min(0, defenseStage) : defenseStage);
 
   // 공격 스탯 단계 특성(맹화류·선파워 ×1.5)은 랭크까지 내린 스탯에 곱해 다시 내린다(2.5 사용자 사례: 129×1.5=193.5 → 193)
-  const attackStat = Math.floor(rawAttackStat * attackMultiplier + 1e-9) * attackStatMultiplier;
+  const attackStat = modify4096(Math.floor(rawAttackStat * attackMultiplier + 1e-9), attackStatMultiplier);
 
   const stab = move.type && attackerTypes.includes(move.type) ? stabMultiplier : 1;
 
@@ -471,6 +474,7 @@ export function computeDamage(
       typeEffectiveness,
       burnMultiplier,
       finalMultiplier,
+      bondMultiplier,
     },
     move.power,
     rawDefenseStat,
