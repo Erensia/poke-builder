@@ -88,6 +88,15 @@ export interface DamageParts {
   burnMultiplier?: number;
   /** 첫 타에만 추가로 곱하는 최종 보정(반감 열매는 첫 타에서 소모). 생략하면 1 */
   firstHitFinalMultiplier?: number;
+  /** 기본 피해(+2 직후, 날씨 앞)에 곱하는 배율 — 부자유친 둘째 타 ×0.25(Showdown modifyDamage). 생략하면 1 */
+  bondMultiplier?: number;
+  /** 타별 bondMultiplier(부자유친 [1, 0.25]). 있으면 타 번호로 골라 bondMultiplier를 덮는다 */
+  hitBondMultipliers?: number[];
+}
+
+/** 타 번호에 맞는 bondMultiplier를 채운 조각 — 타별 배열이 없으면 그대로 */
+export function partsForHit<T extends { bondMultiplier?: number; hitBondMultipliers?: number[] }>(p: T, hitIndex: number): T {
+  return p.hitBondMultipliers ? { ...p, bondMultiplier: p.hitBondMultipliers[hitIndex] ?? 1 } : p;
 }
 
 /** 한 타의 정수 데미지. roll은 0.85~1.00(1% 단위면 정수 %로 내린다). 타입 면역이면 0, 아니면 최소 1 */
@@ -104,6 +113,7 @@ export function integerHitDamage(
   const attack = fl(p.attackTerm);
   const defense = Math.max(1, modify4096(fl(defenseRealStat * p.defenseRankMultiplier), p.bulkMultiplier));
   let d = fl(fl((LEVEL_50_TERM * boostedPower * attack) / defense) / 50) + 2;
+  if (p.bondMultiplier !== undefined && p.bondMultiplier !== 1) d = modify4096(d, p.bondMultiplier);
   if (p.weatherMultiplier !== 1) d = modify4096(d, p.weatherMultiplier);
   if (p.critMultiplier !== 1) d = fl(d * p.critMultiplier);
   const pct = roll * 100;
@@ -120,7 +130,7 @@ export function integerHitDamage(
 /** 모든 타가 같은 난수라고 보고 합친 총 데미지(다단히트 포함). 외부 계산기 표기와 같은 방식 */
 export function integerTotalDamage(parts: DamageParts, defenseRealStat: number, roll: number): number {
   return parts.hitPowers.reduce(
-    (sum, power, i) => sum + integerHitDamage(parts, power, defenseRealStat, roll, i === 0, parts.firstHitFinalMultiplier ?? 1),
+    (sum, power, i) => sum + integerHitDamage(partsForHit(parts, i), power, defenseRealStat, roll, i === 0, parts.firstHitFinalMultiplier ?? 1),
     0,
   );
 }
@@ -155,7 +165,7 @@ function singleUseDistribution(parts: DamageParts, defenseRealStat: number, isFi
     const next = new Map<number, number>();
     for (let k = 0; k < DAMAGE_ROLL_STEP_COUNT; k++) {
       const d = integerHitDamage(
-        parts, power, defenseRealStat, (DAMAGE_ROLL_MIN_PERCENT + k) / 100,
+        partsForHit(parts, i), power, defenseRealStat, (DAMAGE_ROLL_MIN_PERCENT + k) / 100,
         isFirstUse && i === 0, parts.firstHitFinalMultiplier ?? 1,
       );
       for (const [sum, p] of dist) next.set(sum + d, (next.get(sum + d) ?? 0) + p / DAMAGE_ROLL_STEP_COUNT);

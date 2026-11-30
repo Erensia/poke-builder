@@ -29,6 +29,9 @@ function conditionMatches(condition: AbilityModifierCondition | undefined, move:
   if (condition.moveCategoryIn !== undefined) {
     if (!move.category || !condition.moveCategoryIn.includes(move.category)) return false;
   }
+  if (condition.defenseStatIs !== undefined) {
+    if ((move.hitsDefensiveStat ?? (move.category === "physical" ? "def" : "spd")) !== condition.defenseStatIs) return false;
+  }
   if (condition.weatherIs !== undefined) {
     if (weather !== condition.weatherIs) return false;
   }
@@ -106,7 +109,9 @@ export function powerConditionedOffenseMultiplier(ability: Ability | undefined, 
 
 /**
  * 방어측 특성이 (이 기술로 맞을 때) 주는 내구력 배율을 계산한다. multiplier는 전체, finalMultiplier는 그중 최종 데미지 단계에
- * 곱하는 몫(멀티스케일·복슬복슬·펑크록·파동의방호, stage "final") — 나머지는 방어 스탯 단계(두꺼운지방 등).
+ * 곱하는 몫(멀티스케일·복슬복슬·펑크록·파동의방호, stage "final") — 나머지는 방어 스탯 단계.
+ * attackStatShare(두꺼운지방·수포·내열·정화의소금)·powerShare(건조피부)는 multiplier 중 계산을 상대 공격 스탯·위력으로 옮기는 몫이다
+ * (8.3 D3-fix-70 — Showdown 단계). 방어 스탯 단계에는 multiplier / finalMultiplier / attackStatShare / powerShare를 곱한다.
  * defenderHpIsFull(멀티스케일용)은 안 넘기면 true(풀피)로 간주한다 — 매치업 페이지는 "현재 HP"
  * 개념이 없는 1턴 스냅샷이라 항상 풀피 취급, 배틀 시뮬레이터만 실제 HP를 넘겨준다.
  */
@@ -116,14 +121,16 @@ export function resolveAbilityDefense(
   defenderHpIsFull = true,
   defenderHasStatusCondition = false,
   field?: FieldKind,
-): { multiplier: number; finalMultiplier: number } {
-  const result = { multiplier: 1, finalMultiplier: 1 };
+): { multiplier: number; finalMultiplier: number; attackStatShare: number; powerShare: number } {
+  const result = { multiplier: 1, finalMultiplier: 1, attackStatShare: 1, powerShare: 1 };
   if (!ability?.modifiers) return result;
   for (const modifier of ability.modifiers) {
     if (modifier.scope !== "defense") continue;
     if (!conditionMatches(modifier.condition, move, { defenderHpIsFull, defenderHasStatusCondition, field })) continue;
     result.multiplier *= modifier.multiplier;
     if (modifier.stage === "final") result.finalMultiplier *= modifier.multiplier;
+    if (modifier.stage === "attackStat") result.attackStatShare *= modifier.multiplier;
+    if (modifier.stage === "power") result.powerShare *= modifier.multiplier;
   }
   return result;
 }

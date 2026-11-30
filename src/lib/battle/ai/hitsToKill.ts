@@ -1,4 +1,4 @@
-import { DAMAGE_ROLL_MIN_PERCENT, DAMAGE_ROLL_STEP_COUNT, integerHitDamage, type DamageParts } from "@/lib/damageFormula";
+import { DAMAGE_ROLL_MIN_PERCENT, DAMAGE_ROLL_STEP_COUNT, integerHitDamage, partsForHit, type DamageParts } from "@/lib/damageFormula";
 import type { HitsEstimate, WorstCase } from "./types";
 
 /**
@@ -56,8 +56,8 @@ function hitDist(
   for (let k = 0; k < DAMAGE_ROLL_STEP_COUNT; k++) {
     const roll = (DAMAGE_ROLL_MIN_PERCENT + k) / 100;
     const first = isFirstUse && hitIndex === 0;
-    if (p < 1) add(integerHitDamage(parts, power, defenseStat, roll, first, parts.firstHitFinalMultiplier ?? 1), (1 - p) / DAMAGE_ROLL_STEP_COUNT);
-    if (p > 0) add(integerHitDamage(crit!, crit!.hitPowers[hitIndex], defenseStat, roll, first, crit!.firstHitFinalMultiplier ?? 1), p / DAMAGE_ROLL_STEP_COUNT);
+    if (p < 1) add(integerHitDamage(partsForHit(parts, hitIndex), power, defenseStat, roll, first, parts.firstHitFinalMultiplier ?? 1), (1 - p) / DAMAGE_ROLL_STEP_COUNT);
+    if (p > 0) add(integerHitDamage(partsForHit(crit!, hitIndex), crit!.hitPowers[hitIndex], defenseStat, roll, first, crit!.firstHitFinalMultiplier ?? 1), p / DAMAGE_ROLL_STEP_COUNT);
   }
   return out;
 }

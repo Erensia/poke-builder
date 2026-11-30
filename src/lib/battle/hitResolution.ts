@@ -13,7 +13,7 @@ import { getItem, getMove } from "@/lib/data";
 import { applyStageDelta } from "@/lib/statStages";
 import { hitTriggerMatchesMove } from "@/lib/abilityHitTriggers";
 import { critChance } from "@/lib/accuracyCrit";
-import { defenseChangeWhenHpNotFull } from "@/lib/abilityModifiers";
+import { defenseChangeWhenHpNotFull, resolveAbilityDefense } from "@/lib/abilityModifiers";
 import { burnDamageMultiplier, ignoresBurnAttackPenalty, statusedAttackBoost, inflictStatus, isImmuneToStatus } from "@/lib/statusConditions";
 import { hasVolatile, inflictVolatile } from "@/lib/volatileConditions";
 import { DAMAGE_ROLL_MIN_PERCENT, DAMAGE_ROLL_STEP_COUNT, chain4096, roundHalfDown } from "@/lib/damageFormula";
@@ -153,7 +153,7 @@ interface HitCtx {
   seedSowerField: FieldKind | undefined;
   terrainSeedMessages: string[];
   hidingBypassMultiplier: number;
-  resolveHit: (hitMove: Move, hpFullEffectLost?: boolean) => { damage: number; isCritical: boolean; };
+  resolveHit: (hitMove: Move, hpFullEffectLost?: boolean, followUp?: boolean) => { damage: number; isCritical: boolean; };
   enduredItemName: string | undefined;
   enduredAbilityName: string | undefined;
   enduredProtectMoveName: string | undefined;
@@ -262,7 +262,10 @@ function defineResolveHit(c: HitCtx) {
    * 급소를 타수마다 따로 굴린다(사용자 확인) — highCritRatio/alwaysCrit는 항상 원본 기술
    * (effectiveMove) 기준으로 판정하고, hitMove는 트리플악셀처럼 타수별 위력만 다를 때 쓴다.
    */
-  c.resolveHit = function resolveHit(hitMove: Move, hpFullEffectLost = false): { damage: number; isCritical: boolean } {
+  c.resolveHit = function resolveHit(hitMove: Move, hpFullEffectLost = false, followUp = false): { damage: number; isCritical: boolean } {
+    // 방어 특성의 계산 단계 몫(8.3 D3-fix-70): 공격 스탯(두꺼운지방류 ×0.5)·위력(건조피부 ×1.25)은 방어 스탯이 아니라 그 단계에서 곱한다.
+    // 이 몫은 HP·상태 조건이 없는 특성뿐이라 기술·필드만으로 다시 구해도 행동 시작 때의 값과 같다.
+    const defenseShares = resolveAbilityDefense(c.defenderAbility, c.effectiveMove, true, c.defender.status.condition !== null, c.state.field);
     // 멀티스케일류(풀피일 때만 듣는 방어 특성)는 첫 타만 듣는다. 방어 배율은 행동 시작(풀피) 기준으로 한 번 계산돼 있으므로,
     // 풀피로 시작했는데 이번 타 전에 HP가 깎였으면(hpFullEffectLost) 그 몫을 뺀다.
     const hpLost = hpFullEffectLost
@@ -365,8 +368,11 @@ function defineResolveHit(c: HitCtx) {
         c.rivalryMultiplier,
         hustleMultiplier,
         overlordMultiplier,
+        1 / defenseShares.powerShare,
       ),
-      attackStatMultiplier: c.statOffenseMultiplier,
+      attackStatMultiplier: chain4096("other", c.statOffenseMultiplier, 1 / defenseShares.attackStatShare),
+      // 부자유친 둘째 타: 위력이 아니라 기본 피해(+2 직후)에 ×0.25 (Showdown modifyDamage)
+      bondMultiplier: followUp ? c.attackerAbility?.followUpHitPowerMultiplier : undefined,
       weatherMultiplier,
       fieldMultiplier,
       itemMultiplier: chain4096("power", itemMultiplier, c.gemMultiplier),
@@ -378,7 +384,7 @@ function defineResolveHit(c: HitCtx) {
       defenderStages: defenderStagesForDamage,
       // 방어 스탯 단계 배율(두꺼운지방 등). 하드록·필터는 최종 단계라 뺀다(2.4 B3).
       bulkMultiplier:
-        (abilityDefenseMultiplier / finalDefenseMultiplier) *
+        (abilityDefenseMultiplier / finalDefenseMultiplier / defenseShares.attackStatShare / defenseShares.powerShare) *
         // 모래바람 바위 특방·눈 얼음 방어 1.5배(날씨 무효 특성이면 activeWeather가 없음)
         getWeatherDefenseMultiplier(activeWeather(c.state), c.defender.types, defenseStat),
       // 화상(×0.5)은 상성 직후 별도 단계다(8.3 D3-fix-6, Showdown modifyDamage).
@@ -1031,8 +1037,9 @@ function resolveCountersAndFollowUp(c: HitCtx) {
     c.effectiveMove.power !== null &&
     c.attackerAbility?.followUpHitPowerMultiplier
   ) {
-    const followUpMove = { ...c.effectiveMove, power: Math.round(c.effectiveMove.power * c.attackerAbility.followUpHitPowerMultiplier) };
-    const followUpResult = c.resolveHit(followUpMove);
+    // 둘째 타 위력은 그대로(×0.25는 기본 피해 단계). 풀피 조건 방어 특성(멀티스케일)은 첫 타로 HP가 깎이면 듣지 않는다(R3).
+    const startedAtFullHp = c.defender.currentHp + c.damage >= c.defender.maxHp;
+    const followUpResult = c.resolveHit(c.effectiveMove, startedAtFullHp && c.defender.currentHp < c.defender.maxHp, true);
     c.followUpHitDamage = followUpResult.damage;
     c.damage += c.followUpHitDamage;
     c.damagePercent = c.damage / c.defender.realStats.hp;

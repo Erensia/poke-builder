@@ -23,6 +23,8 @@ export interface AbilityModifierCondition {
    * 특성이라 방어 스탯이 관여하는 물리 데미지에만 영향을 준다. 특수 데미지는 특방을 쓰므로 무관).
    */
   moveCategoryIn?: MoveCategory[];
+  /** 방어자가 이 기술로 읽는 방어 스탯이 이것일 때만(퍼코트·이상한비늘·풀모피 — Showdown은 분류가 아니라 읽는 축으로 ModifyDef를 돌린다: 사이코쇼크도 걸린다) */
+  defenseStatIs?: "def" | "spd";
   /** 이 날씨일 때만 (모래의힘: 모래바람) */
   weatherIs?: WeatherKind;
   /**
@@ -72,8 +74,10 @@ interface AbilityModifier {
    * 데미지 공식에서 곱해지는 단계(2.5 사용자 사례로 확정). 생략하면 offense=위력 단계, defense=방어 스탯 단계.
    *  - "attackStat"(offense): 공격 스탯에 곱해 내림 — 맹화·급류·심록·벌레의알림·선파워
    *  - "final"(defense): 최종 데미지에 곱함(내림 쪽 반올림) — 멀티스케일·복슬복슬·펑크록·파동의방호
+   *  - "attackStat"(defense): 내구력 배율은 그대로 두고 계산만 상대 공격 스탯 ×1/배율로 — 두꺼운지방·수포·내열·정화의소금(Showdown onSourceModifyAtk)
+   *  - "power"(defense): 계산만 상대 기술 위력 ×1/배율로 — 건조피부(Showdown onSourceBasePower)
    */
-  stage?: "attackStat" | "final";
+  stage?: "attackStat" | "final" | "power";
 }
 
 /**

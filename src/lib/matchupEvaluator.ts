@@ -14,8 +14,8 @@ import { computeSpeedWithEffects } from "./speedStat";
 import { getWeatherDamageMultiplier, getWeatherDefenseMultiplier, applyWeatherBall, solarPowerHalved } from "./weatherEffects";
 import { applyFieldPulse, getFieldPowerMultiplier, getFieldDamageMultiplier } from "./fieldEffects";
 import { resolveMoveContext } from "./moveContext";
-import { koChanceByUses, chain4096, DAMAGE_ROLL_STEP_COUNT, type DamageParts } from "./damageFormula";
-import { defenseChangeWhenHpNotFull, powerConditionedOffenseMultiplier, resolveEffectiveDefenderAbility } from "./abilityModifiers";
+import { koChanceByUses, chain4096, modify4096, DAMAGE_ROLL_STEP_COUNT, type DamageParts } from "./damageFormula";
+import { defenseChangeWhenHpNotFull, powerConditionedOffenseMultiplier, resolveEffectiveDefenderAbility, resolveAbilityDefense } from "./abilityModifiers";
 import { NEUTRAL_STAGES, type StatStages } from "../types/battleStats";
 import {
   computeOffensePower,
@@ -666,9 +666,10 @@ function buildDamageParts(c: SlotMatchupCtx) {
     if (c.move.minHits !== undefined && c.move.maxHits !== undefined && c.multiHitCount) {
       return Array<number>(Math.max(c.move.minHits, Math.min(c.move.maxHits, c.multiHitCount))).fill(unitPower);
     }
-    if (c.effectiveMoveFinal.power !== c.effectiveMoveWithHits.power) return [unitPower, c.effectiveMoveFinal.power! - unitPower];
+    if (c.effectiveMoveFinal.power !== c.effectiveMoveWithHits.power) return [unitPower, unitPower]; // 부자유친: 둘째 타 위력은 그대로, ×0.25는 기본 피해 단계(hitBondMultipliers)
     return [unitPower];
   })();
+  const followUpHit = hitPowers.length === 2 && c.effectiveMoveFinal.power !== c.effectiveMoveWithHits.power;
   const attackTerm = computeAttackTerm(
     c.attackerRealStats,
     c.effectiveMoveFinal,
@@ -686,12 +687,15 @@ function buildDamageParts(c: SlotMatchupCtx) {
       : { multiplier: 1, finalMultiplier: 1 };
   // 맹화류·선파워는 공격 스탯 단계 — 직접 지정한 특성 배율이 있으면 그 값 전체를 위력 단계로 본다
   const abilityStatMultiplier = c.manualAbilityMultiplier === undefined ? c.statOffenseMultiplier : 1;
+  // 방어 특성의 계산 단계 몫(8.3 D3-fix-70): 두꺼운지방류는 상대 공격 스탯 ×0.5, 건조피부는 상대 위력 ×1.25 — 방어 스탯이 아니라 그 단계에서 곱한다
+  const defenseShares = useAutoDefense ? resolveAbilityDefense(c.defenderAbility, c.effectiveMove, c.defenderHpIsFull !== false, !!c.defenderHasStatusCondition, c.field) : { attackStatShare: 1, powerShare: 1 };
   const itemBaseMultiplier = c.itemMultiplier ?? getItemBasePowerMultiplier(c.attackerItem, c.effectiveMove);
   const itemFinalMultiplier = c.itemMultiplier !== undefined ? 1 : getItemFinalMultiplier(c.attackerItem, c.typeEffectiveness, 1);
   c.damageParts = hitPowers.length > 0 && attackTerm > 0
       ? {
           hitPowers,
-          attackTerm: Math.floor(attackTerm + 1e-9) * abilityStatMultiplier,
+          attackTerm: modify4096(Math.floor(attackTerm + 1e-9), chain4096("other", abilityStatMultiplier, 1 / defenseShares.attackStatShare)),
+          ...(followUpHit ? { hitBondMultipliers: [1, c.attackerAbility!.followUpHitPowerMultiplier!] } : {}),
           defenseKey: c.defenseKey,
           defenseRankMultiplier: rankStageMultiplier(c.bulkDefenderStages[c.defenseKey]),
           baseMultiplier: chain4096(
@@ -702,8 +706,9 @@ function buildDamageParts(c: SlotMatchupCtx) {
             c.extraOffenseMultiplier,
             itemBaseMultiplier,
             c.manualFieldMultiplier ?? c.autoFieldDamageMultiplier,
+            1 / defenseShares.powerShare,
           ),
-          bulkMultiplier: c.manualBulkMultiplier ?? (c.abilityDefense / c.finalDefenseMultiplier) * c.weatherDefenseMultiplier,
+          bulkMultiplier: c.manualBulkMultiplier ?? (c.abilityDefense / c.finalDefenseMultiplier / defenseShares.attackStatShare / defenseShares.powerShare) * c.weatherDefenseMultiplier,
           weatherMultiplier: c.manualWeatherMultiplier ?? c.autoWeatherDamageMultiplier,
           critMultiplier: c.criticalApplies ? CRITICAL_DAMAGE_MULTIPLIER : 1,
           stabMultiplier: c.effectiveMoveFinal.type && c.attackTypesForStab.includes(c.effectiveMoveFinal.type) ? c.stabMultiplier : 1,
