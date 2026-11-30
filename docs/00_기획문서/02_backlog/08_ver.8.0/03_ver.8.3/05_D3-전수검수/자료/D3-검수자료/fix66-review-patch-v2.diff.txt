@@ -1,0 +1,91 @@
+diff --git a/src/lib/battle/grounding.ts b/src/lib/battle/grounding.ts
+index a04134a..f0676fd 100644
+--- a/src/lib/battle/grounding.ts
++++ b/src/lib/battle/grounding.ts
+@@ -1,6 +1,7 @@
+ import { type Ability } from "@/types/ability";
+ import { abilityOf, type BattleFighterState, type BattleState } from "./state";
+ import { effectiveHeldItem } from "./turnOrderInputs";
++import { hasVolatile } from "@/lib/volatileConditions";
+ 
+ /**
+  * 트랙 M4: 이 포켓몬이 지금 "땅에 있는지"(본가 접지 판정). 땅 기술 면역·설치물·필드 효과(위력 보정·회복·상태이상 면역·
+@@ -19,7 +20,7 @@ export function isGrounded(
+ ): boolean {
+   const ability = resolvedAbility.length > 0 ? resolvedAbility[0] : abilityOf(fighter);
+   const item = effectiveHeldItem(fighter, state);
+-  if (state.gravityTurnsRemaining !== undefined || fighter.smackedDown || item?.groundsHolder) return true;
++  if (state.gravityTurnsRemaining !== undefined || hasVolatile(fighter.volatile, "ingrain") || fighter.smackedDown || item?.groundsHolder) return true;
+   if (fighter.types.includes("비행")) return false;
+   if (ability?.grantsImmunityToTypes?.includes("땅")) return false;
+   if (item?.grantsGroundImmunity) return false;
+diff --git a/src/lib/battle/preHitEffects.ts b/src/lib/battle/preHitEffects.ts
+index a10e9b9..3117947 100644
+--- a/src/lib/battle/preHitEffects.ts
++++ b/src/lib/battle/preHitEffects.ts
+@@ -68,6 +68,7 @@ interface PreHitCtx {
+   blockedByPowderImmunity: boolean;
+   /** 짓궂은마음으로 우선도가 붙은 변화기를 쓴 행동인가 — 잠꼬대·흉내쟁이가 c.move를 덮어쓰기 전의 원래 기술로 정한다(Showdown 476행 이어받기, 8.3 D3-fix-64) */
+   pranksterBoosted?: boolean;
++  callerBlockPriority?: number;
+   /** 짓궂은마음 면역: 이 행동이 악 타입 상대에게 통째로 무효다(명중·피해·부가효과·자기 효과 전부 없음) */
+   blockedByPrankster?: boolean;
+   unseenFistPiercing: boolean;
+@@ -536,25 +537,26 @@ function checkActionBlockers(c: PreHitCtx) {
+   // 변화기는 우선도가 올라가 있어도 막히지 않는다(isOpponentTargetingMove가 그 축을 가른다).
+   const effectivePriorityForBlock =
+     c.move.priority + getAbilityPriorityBoost(c.move, c.attackerAbility, c.attacker.currentHp === c.attacker.maxHp);
+-  // 여왕의위엄·테일아머: 방어측이 이 특성이면 상대의 우선도 +1↑ 공격 기술이 자신을 겨냥할 때 실패한다.
+-  // 사이코필드 차단과 같은 축(isOpponentTargetingMove) — 순풍·방어 같은 자기/필드 기술은 제외.
+-  if (
+-    c.defenderAbility?.blocksOpponentPriorityMoves &&
+-    effectivePriorityForBlock >= 1 &&
+-    isOpponentTargetingMove(c.move)
+-  ) {
++  c.callerBlockPriority = effectivePriorityForBlock;
++  if (c.defenderAbility?.blocksOpponentPriorityMoves && effectivePriorityForBlock >= 1 && isOpponentTargetingMove(c.move)) {
+     return { value: c.blocked("queenlyMajesty") };
+   }
+   {
+     const g = checkMoveTryGates(c);
+     if (g) return g;
+   }
+-
+   if (isPriorityMoveBlockedByField(c.state.field, effectivePriorityForBlock, c.move, isGrounded(c.state, c.defender, c.defenderAbility))) {
+     return { value: c.blocked("psychicFieldPriority") };
+   }
+ }
+ 
++/** REVIEW-PATCH: 호출 기술 재판정 — 부른 쪽 우선도로 여왕의위엄 → 사이코필드 */
++function priorityBlockReason(c: PreHitCtx, priority: number): ActionBlockReason | null {
++  if (c.defenderAbility?.blocksOpponentPriorityMoves && priority >= 1 && isOpponentTargetingMove(c.move)) return "queenlyMajesty";
++  if (isPriorityMoveBlockedByField(c.state.field, priority, c.move, isGrounded(c.state, c.defender, c.defenderAbility))) return "psychicFieldPriority";
++  return null;
++}
++
+ /** 차지 1턴째·잠꼬대·흉내쟁이·서투름 도구 무효 */
+ function handleChargeAndCopyMoves(c: PreHitCtx) {
+ 
+@@ -687,6 +689,8 @@ function handleChargeAndCopyMoves(c: PreHitCtx) {
+   if (c.sleepTalkCalledMoveName || c.copycatCalledMoveName) {
+     const r = noTargetGate(c, true, { sleepTalkCalledMoveName: c.sleepTalkCalledMoveName, copycatCalledMoveName: c.copycatCalledMoveName });
+     if (r) return r;
++    const reason = priorityBlockReason(c, c.callerBlockPriority ?? 0);
++    if (reason) return { value: c.blocked(reason, 0, { sleepTalkCalledMoveName: c.sleepTalkCalledMoveName, copycatCalledMoveName: c.copycatCalledMoveName }) };
+   }
+ 
+   bindItems(c);
+diff --git a/src/lib/battle/switching.ts b/src/lib/battle/switching.ts
+index 0b148df..b7b1e21 100644
+--- a/src/lib/battle/switching.ts
++++ b/src/lib/battle/switching.ts
+@@ -38,7 +38,8 @@ export function isTrappedFromSwitching(fighter: BattleFighterState, state?: Batt
+     hasVolatile(fighter.volatile, "octolock") ||
+     hasVolatile(fighter.volatile, "jawLock") ||
+     hasVolatile(fighter.volatile, "meanLook") ||
+-    hasVolatile(fighter.volatile, "noRetreat")
++    hasVolatile(fighter.volatile, "noRetreat") ||
++    hasVolatile(fighter.volatile, "ingrain")
+   );
+ }
+ 
