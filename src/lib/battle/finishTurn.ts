@@ -788,6 +788,7 @@ function applyHarvestRestore(ctx: EndOfTurnFighterContext): void {
   if (random() * 100 < (inSun ? sunChance : chance)) {
     fighter.currentItemId = fighter.consumedBerryId;
     fighter.itemConsumed = false;
+    fighter.lastConsumedItemId = undefined; // R2: Showdown 수확은 lastItem = '' — 안 비우면 픽업이 같은 열매를 또 줍는다
     endOfTurn.push({
       actor: key,
       damage: 0,
@@ -796,6 +797,20 @@ function applyHarvestRestore(ctx: EndOfTurnFighterContext): void {
       harvestRestoredBerryName: getItem(fighter.consumedBerryId)?.name ?? fighter.consumedBerryId,
     });
   }
+}
+
+/** 픽업(8.3 D3-fix-69, E8-65): 빈손이면 이번 턴 상대가 쓴 도구를 줍는다. 싱글은 후보가 상대 하나라 난수를 쓰지 않는다. */
+function applyPickup(ctx: EndOfTurnFighterContext): void {
+  const { state, key, fighter, fighterAbility, endOfTurn } = ctx;
+  if (!fighterAbility?.picksUpItem || fighter.currentItemId || isFainted(fighter)) return;
+  const foe = state[key === "a" ? "b" : "a"];
+  const id = foe.lastConsumedItemId;
+  if (!id || !foe.usedItemThisTurn || isFainted(foe)) return;
+  fighter.currentItemId = id;
+  fighter.itemConsumed = false;
+  foe.lastConsumedItemId = undefined;
+  if (foe.consumedBerryId === id) foe.consumedBerryId = undefined; // 수확과 lastItem 공유 정합
+  endOfTurn.push({ actor: key, damage: 0, remainingHp: fighter.currentHp, fainted: false, pickupItemName: getItem(id)?.name ?? id });
 }
 
 /**
@@ -955,6 +970,7 @@ const EOT_HANDLERS: readonly EotHandler[] = [
   { order: 28, sub: 2, run: applySpeedBoostAbility },
   { order: 28, sub: 2, run: applyMoodyRandomStages },
   { order: 28, sub: 2, run: applyHarvestRestore },
+  { order: 28, sub: 2, run: applyPickup },
   { order: 28, sub: 2, run: applyCudChew },
   { order: 29, run: applyHungerSwitchToggle },
   { order: 29, sub: 1, run: applyWhiteHerbRestore },

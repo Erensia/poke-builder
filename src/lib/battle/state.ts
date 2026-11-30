@@ -280,6 +280,8 @@ export interface BattleFighterState {
   consumedBerryId?: string;
   /** 리사이클(트랙 M1): 이번 배틀에서 마지막으로 소모한 도구 id(나무열매만이 아니라 전부) */
   lastConsumedItemId?: string;
+  /** 이번 턴에 지닌 쪽이 도구를 썼다(Showdown `usedItemThisTurn`) — 픽업이 읽고, 턴 시작(1턴 제외)·교체로 물러날 때 꺼진다 */
+  usedItemThisTurn?: boolean;
   /**
    * 볼주머니: consumeItem이 나무열매 소비를 감지해 추가 회복을 적용했을 때 그 회복량을 잠깐
    * 담아 둔다. resolveAction 반환 시(액션 중 소비) 또는 턴 종료 처리 시(EOT 소비) 로그로 옮기고 지운다.
@@ -782,8 +784,10 @@ export function isItemRemovable(fighter: BattleFighterState, ability: Ability | 
   return !!fighter.currentItemId && getItem(fighter.currentItemId)?.category !== "mega-stone" && !ability?.preventsItemLoss;
 }
 
-export function consumeItem(fighter: BattleFighterState): void {
+/** `usedByHolder=false`: 풍선 터짐 — Showdown은 `lastItem`·`usedItemThisTurn`을 안 켠다(픽업이 못 줍는다) */
+export function consumeItem(fighter: BattleFighterState, usedByHolder = true): void {
   const consumedId = fighter.currentItemId;
+  if (consumedId && usedByHolder) fighter.usedItemThisTurn = true;
   fighter.itemConsumed = true;
   fighter.currentItemId = null;
   if (consumedId) fighter.lastConsumedItemId = consumedId;

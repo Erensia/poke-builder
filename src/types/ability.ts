@@ -661,6 +661,8 @@ export interface Ability {
    * 도구를 지녔거나 소비한 나무열매 기록이 없으면 아무 일도 없다.
    */
   restoresBerryEndOfTurn?: { chance: number; sunChance: number };
+  /** 픽업(Pickup): 턴 종료 때 빈손이면 그 턴에 상대가 쓴(`usedItemThisTurn`) 도구를 줍는다(8.3 D3-fix-69) */
+  picksUpItem?: boolean;
   /**
    * 아로마베일(Aroma Veil): 자신을 겨냥한 "마음을 옭아매는" 변화기의 효과를 받지 않는다 —
    * 헤롱헤롱(attract)·도발(taunt)·기술봉인(disable)·앙코르(encore). (본가의 트집·회복봉인은 이

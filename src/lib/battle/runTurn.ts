@@ -188,6 +188,7 @@ export function runTurn(
   // 미러코트/카운터/앙갚음/메탈버스트용 — 이번 턴 받은 카테고리별 데미지 누적기를 0으로 초기화한다(F-1).
   state.a.damageTakenThisTurn = { physical: 0, special: 0 };
   state.b.damageTakenThisTurn = { physical: 0, special: 0 };
+  if (state.turnNumber !== 1) state.a.usedItemThisTurn = state.b.usedItemThisTurn = false; // Showdown `turn !== 1` — 배틀 시작 소비(시드 등)는 1턴 말에 줍힌다
   // 질투의불꽃용 — 이번 턴이 시작된 시점의 랭크를 스냅샷해 둔다(턴 중 랭크가 올랐는지 판정).
   state.a.statStagesAtTurnStart = { ...state.a.stages };
   state.b.statStagesAtTurnStart = { ...state.b.stages };
