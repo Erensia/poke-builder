@@ -25,6 +25,7 @@ try {
     const turns = [];
     try {
       st = state.createBattleState({ a: { slots: A.map((m) => m.slot), movesList: A.map((m) => m.moves) }, b: { slots: D.map((m) => m.slot), movesList: D.map((m) => m.moves) } });
+      if (sc.terrain) { st.field = sc.terrain[0]; st.fieldTurnsRemaining = 5; }
       if (A[0].asleep) st.a.status = { condition: "sleep", sleepTurnsRemaining: 3 };
       if (A[0].half) st.a.currentHp = Math.floor(st.a.maxHp / 2);
       for (const [ac, dc] of sc.plan) {

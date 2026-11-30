@@ -62,4 +62,16 @@ add("arm-self-protect", M(FARI, ARMOR, [PROT]), arm(), [[0, 0]]); // 자기 대�
 add("arm-user-sub", sc([SUB]), arm(), [[0, 0]]);
 add("arm-sleeptalk-mach", Object.assign(sc([SLEEPTALK, MACH]), { asleep: true }), arm(), [[0, 0]]);
 add("arm-prankster-sleeptalk-tackle", Object.assign(M(WHIM, PRANK, [SLEEPTALK, mv("드래곤클로", "Dragon Claw")]), { asleep: true }), arm(), [[0, 0]]);
+// ── fix-66 사전 확인(E8-62·63 범위)
+const CLAW = mv("드래곤클로", "Dragon Claw"), COPY = mv("흉내쟁이", "Copycat"), BALLOON = ["풍선", "Air Balloon"];
+add("e63-prankster-copycat", M(WHIM, PRANK, [CLAW, COPY]), arm([QUICK]), [[0, 0], [1, 0]]);
+add("e63-copycat-ctl", M(WHIM, ["엽록소", "Chlorophyll"], [CLAW, COPY]), arm([QUICK]), [[0, 0], [1, 0]]);
+add("e63-prankster-sleeptalk-psyfield", Object.assign(M(WHIM, PRANK, [SLEEPTALK, CLAW]), { asleep: true }), M(SNOR, THICK, [SPL]), [[0, 0]], { terrain: ["사이코필드", "psychicterrain"] });
+add("e63-sleeptalk-psyfield-ctl", Object.assign(M(WHIM, ["엽록소", "Chlorophyll"], [SLEEPTALK, CLAW]), { asleep: true }), M(SNOR, THICK, [SPL]), [[0, 0]], { terrain: ["사이코필드", "psychicterrain"] });
+add("e63-prankster-sleeptalk-psyfield-air", Object.assign(M(WHIM, PRANK, [SLEEPTALK, CLAW]), { asleep: true }), M(ROT, LEV, [SPL]), [[0, 0]], { terrain: ["사이코필드", "psychicterrain"] });
+add("e62-ingrain-balloon", gar([EQ]), M(SNOR, THICK, [INGR], BALLOON), [[0, 0], [0, 0]]);
+add("e62-balloon-noingrain", gar([EQ]), M(SNOR, THICK, [SPL], BALLOON), [[0, 0]]);
+add("e62-ingrain-flying", gar([EQ]), M(TALON, ["불꽃몸", "Flame Body"], [INGR]), [[0, 0], [0, 0]]);
+add("e62-flying-noingrain", gar([EQ]), M(TALON, ["불꽃몸", "Flame Body"], [SPL]), [[0, 0]]);
+add("e62-ingrain-hazard-web", [M(GAR, ROUGH, [WEB, EQ]), M(SNOR, THICK, [SPL])], M(SNOR, THICK, [INGR]), [[0, 0], [1, 0]]);
 module.exports = { S };
