@@ -188,6 +188,20 @@ export function needsLivingTarget(move: Move): boolean {
 }
 
 /**
+ * "상대 포켓몬을 겨냥하는 기술인가" — 짓궂은마음 악 타입 면역(8.3 D3-fix-64)과 "대상 없음" 판정(fix-56 `noTargetApplies`)이 같이 쓴다.
+ * `needsLivingTarget`에 더해 고스트 저주(사용자가 고스트일 때만 상대 대상)·록온·문어굳히기를 포함한다. 설치기·필드·자기·전체 대상(멸망의노래·흑안개)은 포함하지 않는다.
+ * Showdown 대조(검수 `fix64-xcheck`): 엔진 변화기 전부에서 일치 169·과차단 0·누락은 싱글에서 실패하는 순서미루기·당신먼저·지휘·데코레이션뿐.
+ */
+export function targetsFoePokemon(move: Move, attacker: { types: PokemonType[] }): boolean {
+  return (
+    needsLivingTarget(move) ||
+    (!!move.setsCurse && attacker.types.includes("고스트")) ||
+    !!move.inflictsVolatile?.some((v) => v.volatile === "lockOn") ||
+    !!move.octolock
+  );
+}
+
+/**
  * 사이코필드: 우선도 +1 이상인 기술이 상대를 노리면 그 기술 자체가 실패한다. 짓궂은마음처럼
  * 특성으로 우선도가 올라간 변화기라도, 그 기술 자체가 상대를 겨냥하지 않으면(순풍·리플렉터·
  * 빛의장막 등 자신/필드 전역 효과) 막히지 않는다(사용자 확인 — Phase 5 §4-3에서 우선도만 보고

@@ -15,6 +15,7 @@ const FAILED_BLOCK_REASONS: ReadonlySet<ActionBlockReason> = new Set<ActionBlock
   "confusion",
   "psychicFieldPriority",
   "queenlyMajesty",
+  "pranksterImmune",
   "usageCondition",
   "moveRestricted",
 ]);

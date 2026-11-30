@@ -81,6 +81,15 @@ export function ActionMainLineHead({ action, actorName, defenderName, headDamage
         ` — 자기자신을 공격했다! (${actorHp(action.selfDamage)} 데미지)`}
       {action.blockedReason === "attract" && " — 헤롱헤롱에 빠져 행동 불가"}
       {action.blockedReason === "psychicFieldPriority" && psychicFieldBlockedLine(action.actor, defenderName)}
+      {/* 짓궂은마음으로 우선도가 붙은 변화기가 악 타입에게 통째로 무효(8.3 D3-fix-64) — 가루 면역 줄과 같은 어순 */}
+      {action.blockedReason === "pranksterImmune" && (
+        <>
+          {" — "}
+          {defenderName}
+          {eunNeun(defenderName)} 악타입이라 {action.move.name}
+          {eunNeun(action.move.name)} 통하지 않는다!
+        </>
+      )}
       {action.blockedReason === "queenlyMajesty" && (
         <>
           {" — "}

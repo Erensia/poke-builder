@@ -62,6 +62,7 @@ export type ActionBlockReason =
   | "attract"
   | "psychicFieldPriority"
   | "queenlyMajesty"
+  | "pranksterImmune"
   | "usageCondition"
   | "moveRestricted";
 
