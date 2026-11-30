@@ -1,4 +1,4 @@
-// E8 ⑥·E8-b 엔진 쪽 실행기(일회용). 장면 파일과 같은 폴더(자료/D3-덤프파일)에서 .mjs로 복사해 `node`로 실행(`SCEN=./e8b5-scen.cjs`·`E8TABLE=<대응표 경로>`) — vite 경로는 이 PC 기준이라 바꿔 쓴다. 출력 JSON을 e8a6-cmp.cjs <sd.json> <en.json>에 넣는다.
+// E8 ⑥·E8-b 엔진 쪽 실행기(일회용). 장면 파일과 같은 폴더(자료/D3-덤프파일)에서 .mjs로 복사해 `node`로 실행(`SCEN=./e8b6-scen.cjs`·`E8TABLE=<대응표 경로>`) — vite 경로는 이 PC 기준이라 바꿔 쓴다. 출력 JSON을 e8a6-cmp.cjs <sd.json> <en.json>에 넣는다.
 // 엔진 쪽 실행기 — node e8a6-en.mjs ; stdout = JSON {fp, res}
 import { createServer } from "file:///C:/Users/kyongmin.kim/Documents/side-project/node_modules/vite/dist/node/index.js";
 import { createRequire } from "module";
@@ -41,12 +41,12 @@ try {
       if (A[0].half) st.a.currentHp = Math.floor(st.a.maxHp / 2);
       for (const [ac, dc] of sc.plan) {
         const a0 = st.a.currentHp, d0 = st.b.currentHp, dn = st.b.slot.pokemonId;
-        const aCmd = typeof ac === "number" ? { kind: "move", move: A[0].moves[ac] } : { kind: "switch", toIndex: 1 };
+        const aCmd = typeof ac === "number" ? { kind: "move", move: A[st.sideA ? st.sideA.activeIndex : 0].moves[ac] } : { kind: "switch", toIndex: st.sideA.activeIndex === 0 ? 1 : 0 };
         const dCmd = dc === "s1" ? { kind: "switch", toIndex: 1 } : { kind: "move", move: D[st.sideB ? st.sideB.activeIndex : 0].moves[dc] };
         const o = rt.runTurn(st, aCmd, dCmd, () => (sc.rnd ?? 0.999));
         st = o.nextState ?? o.partialResult;
         const stg = (f) => nz({ atk: f.stages.atk, def: f.stages.def, spa: f.stages.spa, spd: f.stages.spd, spe: f.stages.spe, accuracy: f.accuracyStages.accuracy, evasion: f.accuracyStages.evasion });
-        turns.push({ dName: st.b.slot.pokemonId, dLost: dn === st.b.slot.pokemonId ? d0 - st.b.currentHp : null, dHp: st.b.currentHp, aLost: a0 - st.a.currentHp, dStatus: st.b.status.condition, aStatus: st.a.status.condition, dBoosts: stg(st.b), aBoosts: stg(st.a), aAbChanged: (st.a.effectiveAbilityId ?? null) !== (A[0].slot.ability ?? null) && st.a.slot.pokemonId === A[0].slot.pokemonId, dAbChanged: (st.b.effectiveAbilityId ?? null) !== (st.b.slot.ability ?? null), aItem: st.a.currentItemId ?? null, dItem: st.b.currentItemId ?? null, dVolN: Object.keys(st.b.volatile?.active ?? {}).length, dHaz: hz(st.sideB.hazards), aHaz: hz(st.sideA.hazards), gravity: st.gravityTurnsRemaining !== undefined, terrain: st.field ?? null });
+        turns.push({ dName: st.b.slot.pokemonId, dLost: dn === st.b.slot.pokemonId ? d0 - st.b.currentHp : null, dHp: st.b.currentHp, aLost: a0 - st.a.currentHp, dStatus: st.b.status.condition, aStatus: st.a.status.condition, dBoosts: stg(st.b), aBoosts: stg(st.a), aTypes: [...st.a.types].sort().join(','), dTypes: [...st.b.types].sort().join(','), aTrans: !!st.a.transformed, aAbChanged: (st.a.effectiveAbilityId ?? null) !== (A[0].slot.ability ?? null) && st.a.slot.pokemonId === A[0].slot.pokemonId, dAbChanged: (st.b.effectiveAbilityId ?? null) !== (st.b.slot.ability ?? null), aItem: st.a.currentItemId ?? null, dItem: st.b.currentItemId ?? null, dVolN: Object.keys(st.b.volatile?.active ?? {}).length, dHaz: hz(st.sideB.hazards), aHaz: hz(st.sideA.hazards), gravity: st.gravityTurnsRemaining !== undefined, terrain: st.field ?? null });
       }
     } catch (e) { turns.push({ err: String(e.message).slice(0, 100) }); }
     res[sc.id] = turns;
