@@ -4,7 +4,7 @@ import { getItem, getMove } from "@/lib/data";
 import { NO_STATUS_CONDITION, type StatusCondition } from "@/types/status";
 import { applyMoveStatChanges, applyStageDelta } from "@/lib/statStages";
 import { resolveEffectiveDefenderAbility } from "@/lib/abilityModifiers";
-import { isConfusionBlockedByField, isMagicBounceReflectable, isOpponentTargetingMove, isStatusBlockedByField, substituteBlocksMove } from "@/lib/fieldEffects";
+import { isConfusionBlockedByField, isMagicBounceReflectable, isOpponentTargetingMove, isStatusBlockedByField, powderBlocks, substituteBlocksMove } from "@/lib/fieldEffects";
 import { inflictStatus, isImmuneToStatus } from "@/lib/statusConditions";
 import { FIELD_DURATION } from "@/lib/fieldEffects";
 import { hasVolatile, inflictVolatile } from "@/lib/volatileConditions";
@@ -446,7 +446,7 @@ export function effectMoveFails(state: BattleState, key: FighterKey, move: Move)
   const classification = move.classification ?? [];
   if (targetAbility?.blocksOpponentStatusMoveEffects) return true;
   if (substituteBlocksMove(move, userAbility, target)) return true;
-  if (classification.includes("가루") && target.types.includes("풀")) return true;
+  if (powderBlocks(move, target.types, targetAbility)) return true;
   if (targetAbility?.blocksSound && classification.includes("소리")) return true;
   if (move.inflictsStatus?.length && !statusToInflict(state, key, move)) return true;
   if (kind === "leechSeed" || kind === "confuse" || kind === "attract" || kind === "yawn") {

@@ -67,6 +67,7 @@ interface ActionCtx {
   blockedByProtectMoveName: string | undefined;
   soundproofBlockedByAbilityName: string | undefined;
   bulletproofBlockedByAbilityName: string | undefined;
+  powderBlockedByAbilityName: string | undefined;
   opponentEffectsBlocked: boolean;
   bouncedByMagicMirror: boolean;
   shellSideArmCategory: "physical" | "special" | undefined;
@@ -713,8 +714,12 @@ function finalizeAction(c: ActionCtx) {
   // 대타에 통째로 막힘: 상대를 겨냥한 기술인데 대타를 실제로 깎지도(hitSubstitute) 못했으면
   // (= 변화기이거나 데미지 0), 본체엔 아무 일도 안 일어난 것이라 "실패" 문구를 낸다.
   // 매직미러로 반사된 기술은 원래 사용자의 대타가 막은 경우(bounceBlockedBySubstitute)도 같은 문구를 쓴다(8.3 D3-fix-45).
-  c.blockedBySubstituteMoveName = (c.blockedBySubstitute || !!c.bounceUserBlock?.substitute) && !c.hitSubstitute && isOpponentTargetingMove(c.effectiveMove) ? c.effectiveMove.name : undefined;
-  c.powderBlockedMoveName = c.blockedByPowderImmunity || c.bounceUserBlock?.powder ? c.effectiveMove.name : undefined;
+  // 방어류(TryHit 우선도 3)가 먼저, 가루 면역·방진은 대타보다 먼저다(Showdown) — 겹치면 앞 단계 줄만 낸다(8.3 D3-fix-68 R2)
+  const powderBlocked = (c.blockedByPowderImmunity && !c.blockedByProtect) || !!c.bounceUserBlock?.powder;
+  c.blockedBySubstituteMoveName = (c.blockedBySubstitute || !!c.bounceUserBlock?.substitute) && !c.hitSubstitute && !powderBlocked && isOpponentTargetingMove(c.effectiveMove) ? c.effectiveMove.name : undefined;
+  const powderAbility = c.blockedByPowderImmunity ? c.powderBlockedByAbilityName : c.bounceUserBlock?.powderAbilityName;
+  c.powderBlockedByAbilityName = powderBlocked ? powderAbility : undefined;
+  c.powderBlockedMoveName = powderBlocked && !powderAbility ? c.effectiveMove.name : undefined; // 특성 이름이 있으면 풀 줄을 비운다(두 줄 방지)
 
   // 볼주머니: 이번 행동 중 consumeItem이 나무열매 소비로 쌓아둔 추가 회복량을 로그로 옮기고 지운다.
   c.cheekPouchHeal += (c.attacker.pendingCheekPouchHeal ?? 0) + (c.defender.pendingCheekPouchHeal ?? 0);
@@ -770,6 +775,7 @@ function collectResult(c: ActionCtx) {
     selfWokeBeforeMove: c.selfWokeBeforeMove,
     blockedBySubstituteMoveName: c.blockedBySubstituteMoveName,
     powderBlockedMoveName: c.powderBlockedMoveName,
+    powderBlockedByAbilityName: c.powderBlockedByAbilityName,
     setField: c.fieldSetFailed ? undefined : c.effectiveMove.setsField,
     terrainSeedMessages: c.terrainSeedMessages.length ? c.terrainSeedMessages : undefined,
     fieldSetFailed: c.fieldSetFailed,
@@ -1042,6 +1048,7 @@ export function resolveAction(
   c.blockedByProtectMoveName = c.pre.blockedByProtectMoveName;
   c.soundproofBlockedByAbilityName = c.pre.soundproofBlockedByAbilityName;
   c.bulletproofBlockedByAbilityName = c.pre.bulletproofBlockedByAbilityName;
+  c.powderBlockedByAbilityName = c.pre.powderBlockedByAbilityName;
   c.opponentEffectsBlocked = c.pre.opponentEffectsBlocked;
   c.bouncedByMagicMirror = c.pre.bouncedByMagicMirror;
   c.shellSideArmCategory = c.pre.shellSideArmCategory;

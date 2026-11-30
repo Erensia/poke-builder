@@ -743,6 +743,12 @@ export function ActionEffectLines({
           {eunNeun(action.blockedBySubstituteMoveName)} 실패했다!
         </div>
       )}
+      {/* 방진 상대에게 가루 기술을 썼을 때(풀 타입이 막았으면 아래 풀타입 줄만) */}
+      {!action.blockedReason && action.powderBlockedByAbilityName && (
+        <div className="battle-turn-line is-muted">
+          {defenderName}의 {action.powderBlockedByAbilityName}! 가루 기술은 통하지 않는다!
+        </div>
+      )}
       {/* 가루/포자 기술을 풀타입 상대에게 썼을 때 */}
       {!action.blockedReason && action.powderBlockedMoveName && (
         <div className="battle-turn-line is-muted">

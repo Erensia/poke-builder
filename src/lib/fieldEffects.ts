@@ -123,11 +123,23 @@ export function substituteBlocksMove(
   );
 }
 
+/** 상대를 겨냥하는 가루 기술인가 — 분노가루는 자기 대상이라 제외한다(Showdown: target self, 8.3 D3-fix-68 R1) */
+function powderMove(move: Move): boolean {
+  return (move.classification ?? []).includes("가루") && isOpponentTargetingMove(move);
+}
+
+/** 가루 면역(풀 타입·방진) 공용 판정 — 직접·반사·AI·상대 모델이 같은 규칙을 읽는다(8.3 D3-fix-68) */
+export function powderBlocks(move: Move, targetTypes: PokemonType[], targetAbility: Ability | undefined): boolean {
+  return powderMove(move) && (targetTypes.includes("풀") || !!targetAbility?.immuneToPowder);
+}
+
 /** `opponentEffectBlockers`의 결과 — 방어측이 이 기술의 상대 방향 효과를 막는 사유별 판정 */
 export interface OpponentEffectBlockers {
   goldBodyAbilityName?: string;
   substitute: boolean;
   powder: boolean;
+  /** 풀 타입이 아니고 방진이 막았을 때만(풀 타입이면 풀 줄만 — 8.3 D3-fix-68) */
+  powderAbilityName?: string;
   soundproofAbilityName?: string;
   bulletproofAbilityName?: string;
   /** 위 사유 중 하나라도 있는가 */
@@ -148,7 +160,8 @@ export function opponentEffectBlockers(
   const classification = move.classification ?? [];
   const goldBodyAbilityName = move.category === "status" && targetAbility?.blocksOpponentStatusMoveEffects ? targetAbility.name : undefined;
   const substitute = substituteBlocksMove(move, userAbility, target);
-  const powder = classification.includes("가루") && target.types.includes("풀");
+  const powderAbilityName = powderMove(move) && !target.types.includes("풀") && targetAbility?.immuneToPowder ? targetAbility.name : undefined;
+  const powder = powderBlocks(move, target.types, targetAbility);
   const soundproofAbilityName = targetAbility?.blocksSound && classification.includes("소리") ? targetAbility.name : undefined;
   const bulletproofAbilityName =
     targetAbility?.blocksBallBomb && (move.tags ?? []).some((t) => t === "구슬" || t === "폭탄") ? targetAbility.name : undefined;
@@ -156,6 +169,7 @@ export function opponentEffectBlockers(
     goldBodyAbilityName,
     substitute,
     powder,
+    powderAbilityName,
     soundproofAbilityName,
     bulletproofAbilityName,
     any: !!goldBodyAbilityName || substitute || powder || !!soundproofAbilityName || !!bulletproofAbilityName,

@@ -40,6 +40,7 @@ export function actionFailed(action: ActionLogEntry): boolean {
     action.goodAsGoldBlockedByAbilityName ||
     action.mentalMoveBlockedByAbilityName ||
     action.powderBlockedMoveName ||
+    action.powderBlockedByAbilityName ||
     action.ohkoBlockedByAbilityName ||
     action.ohkoImmune ||
     action.leechSeedBlockedByGrass ||
