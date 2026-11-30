@@ -1,0 +1,92 @@
+diff --git a/src/data/pokemon.json b/src/data/pokemon.json
+index ff7fc5d0..a9e9b601 100644
+--- a/src/data/pokemon.json
++++ b/src/data/pokemon.json
+@@ -20205,6 +20205,7 @@
+     ],
+     "genderCategory": "both",
+     "weightKg": 60.2,
++    "heroForm": { "baseStats": { "hp": 100, "atk": 160, "def": 97, "spa": 106, "spd": 87, "spe": 100 }, "weightKg": 97.4 },
+     "learnset": [
+       "간지르기",
+       "객기",
+diff --git a/src/lib/battle/ai/moveDamage.ts b/src/lib/battle/ai/moveDamage.ts
+index 52720bab..ed219b9a 100644
+--- a/src/lib/battle/ai/moveDamage.ts
++++ b/src/lib/battle/ai/moveDamage.ts
+@@ -61,7 +61,7 @@ interface MoveHitContext {
+ function runtimeOf(fighter: BattleFighterState, types?: PokemonType[], state?: BattleState): RuntimeCombatant {
+   const pokemon = getPokemon(fighter.slot.pokemonId);
+   // 슬롯에 메가스톤이 있으면 getEffectiveForm이 메가폼으로 계산하므로, 아직 메가진화 전이면 무시한다.
+-  const weightKg = pokemon ? getEffectiveForm(pokemon, fighter.slot, { ignoreMega: !fighter.hasMegaEvolved }).weightKg : undefined;
++  const weightKg = pokemon ? (fighter.heroForm ? pokemon.heroForm?.weightKg : undefined) ?? getEffectiveForm(pokemon, fighter.slot, { ignoreMega: !fighter.hasMegaEvolved }).weightKg : undefined;
+   const stats = fighter.realStats;
+   return {
+     types: types ?? fighter.types,
+diff --git a/src/lib/battle/preHitEffects.ts b/src/lib/battle/preHitEffects.ts
+index 45e1ff2e..1cf09a37 100644
+--- a/src/lib/battle/preHitEffects.ts
++++ b/src/lib/battle/preHitEffects.ts
+@@ -1011,7 +1011,7 @@ function applyConditionalPower(c: PreHitCtx) {
+   const weightOf = (fighter: BattleFighterState): number | undefined => {
+     const pk = getPokemon(fighter.slot.pokemonId);
+     const baseKg = pk
+-      ? getEffectiveForm(pk, fighter.slot, { ignoreMega: !fighter.hasMegaEvolved }).weightKg
++      ? (fighter.heroForm ? pk.heroForm?.weightKg : undefined) ?? getEffectiveForm(pk, fighter.slot, { ignoreMega: !fighter.hasMegaEvolved }).weightKg
+       : undefined;
+     if (baseKg === undefined) return undefined;
+     // 헤비메탈(2)·라이트메탈(0.5): 자신의 몸무게에 배율을 곱한다.
+diff --git a/src/lib/battle/state.ts b/src/lib/battle/state.ts
+index 9bd01408..ee24d81f 100644
+--- a/src/lib/battle/state.ts
++++ b/src/lib/battle/state.ts
+@@ -225,6 +225,8 @@ export interface BattleFighterState {
+   stanceChangeForms?: StanceChangeForms;
+   /** stanceChangeForms가 있을 때만 의미 있음. 등장 시 항상 "shield"로 시작한다 */
+   currentStanceForm?: "shield" | "blade";
++  heroForm?: boolean;
++  heroMessagePending?: boolean;
+   /**
+    * 대타출동으로 세운 대타의 남은 HP. undefined면 대타가 없는 상태. 대타가 있는 동안 상대
+    * 기술의 데미지는(소리 계열 제외) 이 값에서 깎이고 실제 currentHp는 건드리지 않으며,
+diff --git a/src/lib/battle/switching.ts b/src/lib/battle/switching.ts
+index e542c09a..24dd46f3 100644
+--- a/src/lib/battle/switching.ts
++++ b/src/lib/battle/switching.ts
+@@ -525,6 +525,12 @@ export function performSwitch(
+     if (outAbility?.curesStatusOnSwitchOut && outgoing.status.condition) {
+       outgoing.status = { ...NO_STATUS_CONDITION };
+     }
++    const hero = getPokemon(outgoing.slot.pokemonId)?.heroForm;
++    if (hero && !outgoing.heroForm && !outgoing.transformed && outgoing.effectiveAbilityId === "마이티체인지") {
++      outgoing.realStats = { ...computeRealStats(hero.baseStats, outgoing.slot.points, outgoing.slot.nature), hp: outgoing.realStats.hp };
++      outgoing.heroForm = true;
++      outgoing.heroMessagePending = true;
++    }
+   }
+ 
+   // ── 물러나는 포켓몬: 슬롯 종속 상태 초기화 ──
+@@ -659,6 +665,10 @@ export function runEntryEffects(state: BattleState, key: FighterKey, log: string
+   const hits = applyEntryHazardsOnSwitchIn(state, key, log);
+   // 3. 등장 특성 — 위협·가뭄류·필드·트레이스. 설치물로 이미 기절했으면 스킵된다(내부에서 isFainted 가드).
+   applyEntryAbilityOnSwitchIn(state, key, log);
++  if (incoming.heroMessagePending && !isFainted(incoming)) {
++    incoming.heroMessagePending = undefined;
++    log.push(`${getPokemon(incoming.slot.pokemonId)?.name ?? "포켓몬"}의 마이티체인지!`);
++  }
+   // 4. 풍선 — 지니고 등장하면 공중에 떠있다는 안내를 낸다.
+   const balloonMsg = balloonEntryAnnouncement(incoming);
+   if (balloonMsg) log.push(balloonMsg);
+diff --git a/src/types/pokemon.ts b/src/types/pokemon.ts
+index f7978807..94402dfb 100644
+--- a/src/types/pokemon.ts
++++ b/src/types/pokemon.ts
+@@ -150,6 +150,8 @@ export interface Pokemon {
+   megaEvolutions?: MegaEvolution[];
+   /** 킬가르도(배틀스위치)처럼 배틀 중 기술 카테고리에 따라 폼이 바뀌는 포켓몬만 채운다 */
+   stanceChangeForms?: StanceChangeForms;
++  /** REVIEW71 돌핀맨 히어로폼 */
++  heroForm?: { baseStats: BaseStats; weightKg?: number };
+   /** 본가 기준 성별 분포 카테고리. 헤롱헤롱(매혹)·헤롱헤롱바디 판정에 쓴다 */
+   genderCategory: PokemonGenderCategory;
+   /**
