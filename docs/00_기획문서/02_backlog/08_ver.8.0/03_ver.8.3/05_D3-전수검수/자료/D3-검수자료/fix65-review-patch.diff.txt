@@ -1,0 +1,120 @@
+# fix-65 검수 임시 패치(v1 = A+B+C, 검수 후 되돌림). 기준: poke-builder dev c998431. 검수서 R1~R5 참고.
+diff --git a/src/lib/abilityModifiers.ts b/src/lib/abilityModifiers.ts
+index 4a2cadd..3f287e2 100644
+--- a/src/lib/abilityModifiers.ts
++++ b/src/lib/abilityModifiers.ts
+@@ -80,6 +80,7 @@ export function resolveAbilityOffense(
+ 
+   for (const modifier of ability.modifiers) {
+     if (modifier.scope !== "offense") continue;
++    if (modifier.overrideMoveType && (move.weatherBall || move.fieldPulse)) continue; // fix65-review B
+     if (!conditionMatches(modifier.condition, move, { weather, attackerHpFraction })) continue;
+     result.multiplier *= modifier.multiplier;
+     if (modifier.stage === "attackStat") result.statMultiplier *= modifier.multiplier;
+@@ -88,6 +89,16 @@ export function resolveAbilityOffense(
+   return result;
+ }
+ 
++/** fix65-review A: 위력 조건(테크니션) 배율만 — power로 판정 */
++export function powerConditionedOffenseMultiplier(ability: Ability | undefined, power: number | null): number {
++  let m = 1;
++  for (const mod of ability?.modifiers ?? []) {
++    const cap = mod.scope === "offense" ? mod.condition?.movePowerAtMost : undefined;
++    if (cap !== undefined && power !== null && power <= cap) m *= mod.multiplier;
++  }
++  return m;
++}
++
+ /**
+  * 방어측 특성이 (이 기술로 맞을 때) 주는 내구력 배율을 계산한다. multiplier는 전체, finalMultiplier는 그중 최종 데미지 단계에
+  * 곱하는 몫(멀티스케일·복슬복슬·펑크록·파동의방호, stage "final") — 나머지는 방어 스탯 단계(두꺼운지방 등).
+diff --git a/src/lib/battle/hitChance.ts b/src/lib/battle/hitChance.ts
+index ba17dac..741e60c 100644
+--- a/src/lib/battle/hitChance.ts
++++ b/src/lib/battle/hitChance.ts
+@@ -65,11 +65,13 @@ export function computeBattleHitChance(input: BattleHitChanceInput): number | nu
+       .map(accuracyNumerator),
+     ...getItemAccuracyFactors(attackerItem, defenderItem, attackerMovesSecond).map(accuracyNumerator),
+   ];
+-  const effectiveDefenderEvasion = attackerAbility?.ignoresOpponentEvasionBoost
++  // fix65-review C: 천진 사용자는 상대 회피 랭크를 0으로(음수 포함), 천진 방어자는 사용자 명중 랭크를 0으로(Showdown onAnyModifyBoost)
++  // v1 = 아래 그대로(날카로운눈 min 유지). v2(검수서 R5, 날카로운눈·발광도 음수 회피 무시) = 첫 두 줄을 지우고 셋째 줄 조건만 남긴다.
++  const effectiveDefenderEvasion = attackerAbility?.ignoresOpponentEvasionBoost
+     ? Math.min(defender.accuracyStages.evasion, 0)
+-    : move.ignoresDefenderStatStagesInDamage
++    : move.ignoresDefenderStatStagesInDamage || attackerAbility?.ignoresOpponentStatStagesInDamage || attackerAbility?.ignoresOpponentEvasionBoost
+       ? 0
+       : defender.accuracyStages.evasion;
++  const effectiveAttackerAccuracy = defenderAbility?.ignoresOpponentStatStagesInDamage ? 0 : attacker.accuracyStages.accuracy;
+   const minimizeBonusActive = !!(move.bonusVsMinimize && defender.usedMoveIds?.["작아지기"]);
+   if (attackerAbility?.alwaysHits || defenderAbility?.alwaysHits || minimizeBonusActive || toxicNeverMisses(attacker, move)) return null;
+   // 눈보라(눈)·번개·폭풍(비): 해당 날씨면 필중. 날씨 무효 특성이면 activeWeather가 undefined라 적용되지 않는다.
+@@ -87,5 +89,5 @@ export function computeBattleHitChance(input: BattleHitChanceInput): number | nu
+   const weatherAcc = move.accuracyInWeather;
+   const baseAccuracy = weatherAcc && weatherAcc.weather === activeWeather(state) ? weatherAcc.accuracy : move.accuracy;
+   const compute = input.perHit ? computePerHitChance : computeHitChance;
+-  return compute(baseAccuracy, attacker.accuracyStages.accuracy, effectiveDefenderEvasion, accuracyNumerators);
++  return compute(baseAccuracy, effectiveAttackerAccuracy, effectiveDefenderEvasion, accuracyNumerators);
+ }
+diff --git a/src/lib/battle/preHitEffects.ts b/src/lib/battle/preHitEffects.ts
+index c15a198..f8be4dc 100644
+--- a/src/lib/battle/preHitEffects.ts
++++ b/src/lib/battle/preHitEffects.ts
+@@ -12,7 +12,7 @@ import { getAbility, getItem, getMove, getPokemon } from "@/lib/data";
+ import { getEffectiveForm } from "@/lib/pokemonForm";
+ import { computeRealStats } from "@/lib/statCalculator";
+ import { applyMoveStatChanges, applyStageDelta } from "@/lib/statStages";
+-import { getAbilityPriorityBoost, resolveEffectiveDefenderAbility } from "@/lib/abilityModifiers";
++import { getAbilityPriorityBoost, resolveEffectiveDefenderAbility , powerConditionedOffenseMultiplier } from "@/lib/abilityModifiers";
+ import { PARALYSIS_ACTION_FAIL_CHANCE, checkStatusActionBlock, inflictStatus, isImmuneToStatus } from "@/lib/statusConditions";
+ import { ATTRACT_ACTION_BLOCK_CHANCE, CONFUSION_SELF_HIT_CHANCE, consumeVolatileTurn, hasVolatile } from "@/lib/volatileConditions";
+ import { resolveMoveContext } from "@/lib/moveContext";
+@@ -860,6 +860,7 @@ function resolveDynamicMoveType(c: PreHitCtx) {
+     field: c.state.field,
+   });
+   c.contextEffectiveMove = _d0.effectiveMove;
++  (c as any).contextBasePower = fieldAdjustedMove.power; // fix65-review A
+   c.abilityOffenseMultiplier = _d0.abilityOffenseMultiplier;
+   c.statOffenseMultiplier = _d0.statOffenseMultiplier;
+   c.abilityDefenseMultiplier = _d0.abilityDefenseMultiplier;
+@@ -1063,6 +1064,12 @@ function applyConditionalPower(c: PreHitCtx) {
+     if (echoed && !called) c.effectiveMove = { ...c.effectiveMove, power: c.effectiveMove.power * 2 };
+   }
+ 
++  // fix65-review A: 테크니션은 basePowerCallback 뒤·onBasePower 앞의 위력으로 판정(Showdown 우선도 30) — 솔라빔 반감 등 이 아래는 넣지 않는다.
++  {
++    const before = powerConditionedOffenseMultiplier(c.attackerAbility, (c as any).contextBasePower ?? null);
++    const after = powerConditionedOffenseMultiplier(c.attackerAbility, c.effectiveMove.power);
++    if (before !== after) c.abilityOffenseMultiplier *= after / before;
++  }
+   // 솔라빔·솔라블레이드: 비·모래바람·눈에서만 위력 절반(날씨 없음·쾌청은 정상). 메가솔라 보유자는 어느 날씨든 정상(8.3 D3-fix-22).
+   if (c.effectiveMove.power !== null && solarPowerHalved(c.effectiveMove, activeWeather(c.state), c.attackerAbility?.treatsOwnWeatherAsSun)) {
+     c.effectiveMove = { ...c.effectiveMove, power: Math.floor(c.effectiveMove.power / 2) };
+diff --git a/src/lib/matchupEvaluator.ts b/src/lib/matchupEvaluator.ts
+index f610722..09f2a65 100644
+--- a/src/lib/matchupEvaluator.ts
++++ b/src/lib/matchupEvaluator.ts
+@@ -14,6 +14,7 @@ import { computeSpeedWithEffects } from "./speedStat";
+ import { getWeatherDamageMultiplier, getWeatherDefenseMultiplier, applyWeatherBall, solarPowerHalved } from "./weatherEffects";
+ import { applyFieldPulse, getFieldPowerMultiplier, getFieldDamageMultiplier } from "./fieldEffects";
+ import { resolveMoveContext } from "./moveContext";
++import { powerConditionedOffenseMultiplier } from "./abilityModifiers";
+ import { koChanceByUses, chain4096, DAMAGE_ROLL_STEP_COUNT, type DamageParts } from "./damageFormula";
+ import { defenseChangeWhenHpNotFull, resolveEffectiveDefenderAbility } from "./abilityModifiers";
+ import { NEUTRAL_STAGES, type StatStages } from "../types/battleStats";
+@@ -470,6 +471,7 @@ function resolveVariablePowerMove(c: SlotMatchupCtx) {
+ 
+   // 솔라빔·솔라블레이드: 비·모래바람·눈에서만 위력 절반(8.3 D3-fix-22). 선택한 날씨를 정확히 알고 있어(§1-7 성장과 같은 근거) 항상 정확히 판정한다.
+   if (variablePowerMove.power !== null && solarPowerHalved(variablePowerMove, c.effectiveWeather, c.attackerAbility?.treatsOwnWeatherAsSun)) {
++    (c as any).preSolarPower = variablePowerMove.power; // fix65-review A'
+     variablePowerMove = { ...variablePowerMove, power: Math.floor(variablePowerMove.power / 2) };
+   }
+ 
+@@ -506,6 +508,7 @@ function computeOffense(c: SlotMatchupCtx) {
+   });
+   c.effectiveMove = _d0.effectiveMove;
+   c.abilityOffenseMultiplier = _d0.abilityOffenseMultiplier;
++  if ((c as any).preSolarPower !== undefined) c.abilityOffenseMultiplier *= powerConditionedOffenseMultiplier(c.attackerAbility, (c as any).preSolarPower) / powerConditionedOffenseMultiplier(c.attackerAbility, c.fieldAdjustedMove.power); // fix65-review A'
+   c.statOffenseMultiplier = _d0.statOffenseMultiplier;
+   c.abilityDefense = _d0.abilityDefenseMultiplier;
+   c.finalDefenseMultiplier = _d0.finalDefenseMultiplier;
