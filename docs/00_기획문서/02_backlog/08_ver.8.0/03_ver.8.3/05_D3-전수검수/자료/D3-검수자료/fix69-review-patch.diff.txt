@@ -1,0 +1,154 @@
+diff --git a/src/components/turnLog/EndOfTurnLines.tsx b/src/components/turnLog/EndOfTurnLines.tsx
+index 20b78415..ab47cdb7 100644
+--- a/src/components/turnLog/EndOfTurnLines.tsx
++++ b/src/components/turnLog/EndOfTurnLines.tsx
+@@ -206,6 +206,11 @@ export function EndOfTurnLine({
+           {turnName(e.actor)}의 {e.abilityWeatherDamageAbilityName}! 데미지 {e.damage}{" "}
+           (남은 HP {e.remainingHp}){e.fainted && " · 기절!"}
+         </>
++      ) : e.pickupItemName ? (
++        <>
++          {turnName(e.actor)}의 픽업! {e.pickupItemName}
++          {eulReul(e.pickupItemName)} 주웠다!
++        </>
+       ) : e.harvestRestoredBerryName ? (
+         <>
+           {turnName(e.actor)}의 수확! {e.harvestRestoredBerryName}
+diff --git a/src/data/abilities.json b/src/data/abilities.json
+index 4eeeee3c..9abb9a02 100644
+--- a/src/data/abilities.json
++++ b/src/data/abilities.json
+@@ -1341,7 +1341,8 @@
+   {
+     "id": "픽업",
+     "name": "픽업",
+-    "description": "배틀이 끝난 뒤 상대가 사용한 도구를 주울 때가 있다."
++    "description": "턴 종료 때 빈손이면 그 턴에 상대가 쓴 도구를 줍는다.",
++    "picksUpItem": true
+   },
+   {
+     "id": "흡반",
+diff --git a/src/lib/battle/finishTurn.ts b/src/lib/battle/finishTurn.ts
+index c934de3a..e519422e 100644
+--- a/src/lib/battle/finishTurn.ts
++++ b/src/lib/battle/finishTurn.ts
+@@ -788,6 +788,7 @@ function applyHarvestRestore(ctx: EndOfTurnFighterContext): void {
+   if (random() * 100 < (inSun ? sunChance : chance)) {
+     fighter.currentItemId = fighter.consumedBerryId;
+     fighter.itemConsumed = false;
++    fighter.lastConsumedItemId = undefined; // R2: Showdown harvest lastItem = ''
+     endOfTurn.push({
+       actor: key,
+       damage: 0,
+@@ -798,6 +799,19 @@ function applyHarvestRestore(ctx: EndOfTurnFighterContext): void {
+   }
+ }
+ 
++function applyPickup(ctx: EndOfTurnFighterContext): void {
++  const { state, key, fighter, fighterAbility, endOfTurn } = ctx;
++  if (!fighterAbility?.picksUpItem || fighter.currentItemId || isFainted(fighter)) return;
++  const foe = state[key === "a" ? "b" : "a"];
++  const id = foe.lastConsumedItemId;
++  if (!id || !foe.usedItemThisTurn || isFainted(foe)) return;
++  fighter.currentItemId = id;
++  fighter.itemConsumed = false;
++  foe.lastConsumedItemId = undefined;
++  if (foe.consumedBerryId === id) foe.consumedBerryId = undefined;
++  endOfTurn.push({ actor: key, damage: 0, remainingHp: fighter.currentHp, fainted: false, pickupItemName: getItem(id)?.name ?? id });
++}
++
+ /**
+  * 되새김질(ver.1.9 A5): 나무열매를 먹은 턴의 다음 턴 끝에 그 열매를 한 번 더 먹는다(consumeItem이 2로 세팅 — 먹은 턴 끝 1, 다음 턴 끝 0).
+  * HP 회복 열매는 HP 조건 없이 회복, 상태이상·혼란 치료 열매는 걸려 있으면 치료, 그 외(반감·과사)는 효과 없음. 긴장감이면 못 먹는다.
+@@ -955,6 +969,7 @@ const EOT_HANDLERS: readonly EotHandler[] = [
+   { order: 28, sub: 2, run: applySpeedBoostAbility },
+   { order: 28, sub: 2, run: applyMoodyRandomStages },
+   { order: 28, sub: 2, run: applyHarvestRestore },
++  { order: 28, sub: 2, run: applyPickup },
+   { order: 28, sub: 2, run: applyCudChew },
+   { order: 29, run: applyHungerSwitchToggle },
+   { order: 29, sub: 1, run: applyWhiteHerbRestore },
+diff --git a/src/lib/battle/mirroredEffects.ts b/src/lib/battle/mirroredEffects.ts
+index e975e0b2..1ead4fef 100644
+--- a/src/lib/battle/mirroredEffects.ts
++++ b/src/lib/battle/mirroredEffects.ts
+@@ -1056,7 +1056,7 @@ function hazardsAndSideEffects(c: MirroredCtx) {
+ 
+   if (c.damage > 0 && c.defenderItem?.grantsGroundImmunity && !c.defender.itemConsumed) {
+     c.balloonPoppedItemName = c.defenderItem.name;
+-    consumeItem(c.defender);
++    consumeItem(c.defender, false);
+   }
+ }
+ 
+diff --git a/src/lib/battle/runTurn.ts b/src/lib/battle/runTurn.ts
+index ca2d2dcb..657fc015 100644
+--- a/src/lib/battle/runTurn.ts
++++ b/src/lib/battle/runTurn.ts
+@@ -188,6 +188,7 @@ export function runTurn(
+   // 미러코트/카운터/앙갚음/메탈버스트용 — 이번 턴 받은 카테고리별 데미지 누적기를 0으로 초기화한다(F-1).
+   state.a.damageTakenThisTurn = { physical: 0, special: 0 };
+   state.b.damageTakenThisTurn = { physical: 0, special: 0 };
++  if (state.turnNumber !== 1) { state.a.usedItemThisTurn = false; state.b.usedItemThisTurn = false; }
+   // 질투의불꽃용 — 이번 턴이 시작된 시점의 랭크를 스냅샷해 둔다(턴 중 랭크가 올랐는지 판정).
+   state.a.statStagesAtTurnStart = { ...state.a.stages };
+   state.b.statStagesAtTurnStart = { ...state.b.stages };
+diff --git a/src/lib/battle/state.ts b/src/lib/battle/state.ts
+index 1e9ec9b6..7b43b85f 100644
+--- a/src/lib/battle/state.ts
++++ b/src/lib/battle/state.ts
+@@ -280,6 +280,7 @@ export interface BattleFighterState {
+   consumedBerryId?: string;
+   /** 리사이클(트랙 M1): 이번 배틀에서 마지막으로 소모한 도구 id(나무열매만이 아니라 전부) */
+   lastConsumedItemId?: string;
++  usedItemThisTurn?: boolean;
+   /**
+    * 볼주머니: consumeItem이 나무열매 소비를 감지해 추가 회복을 적용했을 때 그 회복량을 잠깐
+    * 담아 둔다. resolveAction 반환 시(액션 중 소비) 또는 턴 종료 처리 시(EOT 소비) 로그로 옮기고 지운다.
+@@ -782,8 +783,9 @@ export function isItemRemovable(fighter: BattleFighterState, ability: Ability |
+   return !!fighter.currentItemId && getItem(fighter.currentItemId)?.category !== "mega-stone" && !ability?.preventsItemLoss;
+ }
+ 
+-export function consumeItem(fighter: BattleFighterState): void {
++export function consumeItem(fighter: BattleFighterState, usedByHolder = true): void {
+   const consumedId = fighter.currentItemId;
++  if (consumedId && usedByHolder) fighter.usedItemThisTurn = true;
+   fighter.itemConsumed = true;
+   fighter.currentItemId = null;
+   if (consumedId) fighter.lastConsumedItemId = consumedId;
+diff --git a/src/lib/battle/switching.ts b/src/lib/battle/switching.ts
+index 3d9e4e07..4ff4e4db 100644
+--- a/src/lib/battle/switching.ts
++++ b/src/lib/battle/switching.ts
+@@ -555,6 +555,7 @@ export function performSwitch(
+   outgoing.moveTypeOverrideThisTurn = undefined;
+   outgoing.electroChargedForElectric = undefined;
+   outgoing.damageTakenThisTurn = { physical: 0, special: 0 };
++  outgoing.usedItemThisTurn = undefined; // R1: Showdown switchIn이 물러나는 쪽 usedItemThisTurn=false
+   outgoing.consecutiveLockMoveId = undefined;
+   outgoing.consecutiveLockUntilTurn = undefined;
+   // 곡예(Unburden): 본가는 "도구를 잃은 뒤 교체하기 전까지"만 2배 유지 — 교체로 물러나면 해제(§8).
+diff --git a/src/types/ability.ts b/src/types/ability.ts
+index 1fdd2cdc..946658c0 100644
+--- a/src/types/ability.ts
++++ b/src/types/ability.ts
+@@ -661,6 +661,7 @@ export interface Ability {
+    * 도구를 지녔거나 소비한 나무열매 기록이 없으면 아무 일도 없다.
+    */
+   restoresBerryEndOfTurn?: { chance: number; sunChance: number };
++  picksUpItem?: boolean;
+   /**
+    * 아로마베일(Aroma Veil): 자신을 겨냥한 "마음을 옭아매는" 변화기의 효과를 받지 않는다 —
+    * 헤롱헤롱(attract)·도발(taunt)·기술봉인(disable)·앙코르(encore). (본가의 트집·회복봉인은 이
+diff --git a/src/types/battle.ts b/src/types/battle.ts
+index 9a9eb2ad..0c181dc5 100644
+--- a/src/types/battle.ts
++++ b/src/types/battle.ts
+@@ -762,6 +762,7 @@ export interface EndOfTurnLogEntry {
+   cheekPouchHeal?: number;
+   /** 수확: 턴 종료 시 되돌린 나무열매 이름 */
+   harvestRestoredBerryName?: string;
++  pickupItemName?: string;
+   /** 되새김질(ver.1.9 A5): 턴 종료 시 한 번 더 먹은 나무열매 이름(회복량은 berryHeal, 치료는 abilityCuredStatus) */
+   cudChewBerryName?: string;
+   /** 꼬르륵스위치: 턴 종료 시 바뀐 모양 */
