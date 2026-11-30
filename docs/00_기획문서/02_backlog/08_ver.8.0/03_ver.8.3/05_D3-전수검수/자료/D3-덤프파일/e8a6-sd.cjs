@@ -17,6 +17,7 @@ for (const sc of S) {
   if (b.requestState === 'teampreview') b.makeChoices('default', 'default');
   b.randomizer = (d) => d; b.randomChance = (n, m) => !(n === 1 && (m === 24 || m === 8 || m === 2));
   if (sc.dhp) b.p2.active[0].sethp(Math.floor(b.p2.active[0].maxhp * sc.dhp));
+  if (sc.weather) b.field.setWeather(sc.weather[1], b.p1.active[0]);
   if (sc.terrain) b.field.setTerrain(sc.terrain[1], b.p1.active[0]);
   if (sc.a[0].asleep) b.p1.active[0].setStatus('slp');
   if (sc.a[0].half) b.p1.active[0].sethp(Math.floor(b.p1.active[0].maxhp / 2));
