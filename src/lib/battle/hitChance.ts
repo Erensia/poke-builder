@@ -36,7 +36,8 @@ export function toxicNeverMisses(attacker: BattleFighterState, move: Move): bool
  * 실전 명중 확률(0~1). 반드시 명중하면 null. 실전 엔진(preHitEffects)과 배틀 AI가 같은 계산을 쓴다.
  *  - 배율: 반짝가루(방어측 0.9)·광각렌즈(1.1)·포커스렌즈(후공 시 1.2)·모래숨기/눈숨기(날씨 조건부 0.8)·
  *    갈지자걸음(방어측 혼란 시 0.5)·복안(1.3)·의욕(물리 0.8)을 전부 한 배율로 곱한다.
- *  - 날카로운눈: 상대 회피율 상승분만 무시(마이너스 회피율은 존중). 성스러운칼류는 회피율을 완전히 0으로.
+ *  - 날카로운눈·발광·천진(사용자)·성스러운칼류: 상대 회피 랭크를 음수까지 통째로 0으로 본다(Showdown `ignoreEvasion`·천진 `onAnyModifyBoost`, 8.3 D3-fix-65).
+ *    천진(방어자)은 사용자의 명중 랭크만 0으로 보고 방어자 자신의 회피는 그대로 쓴다. `ignoresOpponentStatStagesInDamage`는 이름과 달리 명중·회피도 포함한다.
  *  - 노가드(어느 한쪽)·플라잉프레스 vs 작아지기 사용 이력: 필중.
  */
 export function computeBattleHitChance(input: BattleHitChanceInput): number | null {
@@ -65,11 +66,11 @@ export function computeBattleHitChance(input: BattleHitChanceInput): number | nu
       .map(accuracyNumerator),
     ...getItemAccuracyFactors(attackerItem, defenderItem, attackerMovesSecond).map(accuracyNumerator),
   ];
-  const effectiveDefenderEvasion = attackerAbility?.ignoresOpponentEvasionBoost
-    ? Math.min(defender.accuracyStages.evasion, 0)
-    : move.ignoresDefenderStatStagesInDamage
+  const effectiveDefenderEvasion =
+    attackerAbility?.ignoresOpponentEvasionBoost || attackerAbility?.ignoresOpponentStatStagesInDamage || move.ignoresDefenderStatStagesInDamage
       ? 0
       : defender.accuracyStages.evasion;
+  const effectiveAttackerAccuracy = defenderAbility?.ignoresOpponentStatStagesInDamage ? 0 : attacker.accuracyStages.accuracy;
   const minimizeBonusActive = !!(move.bonusVsMinimize && defender.usedMoveIds?.["작아지기"]);
   if (attackerAbility?.alwaysHits || defenderAbility?.alwaysHits || minimizeBonusActive || toxicNeverMisses(attacker, move)) return null;
   // 눈보라(눈)·번개·폭풍(비): 해당 날씨면 필중. 날씨 무효 특성이면 activeWeather가 undefined라 적용되지 않는다.
@@ -87,5 +88,5 @@ export function computeBattleHitChance(input: BattleHitChanceInput): number | nu
   const weatherAcc = move.accuracyInWeather;
   const baseAccuracy = weatherAcc && weatherAcc.weather === activeWeather(state) ? weatherAcc.accuracy : move.accuracy;
   const compute = input.perHit ? computePerHitChance : computeHitChance;
-  return compute(baseAccuracy, attacker.accuracyStages.accuracy, effectiveDefenderEvasion, accuracyNumerators);
+  return compute(baseAccuracy, effectiveAttackerAccuracy, effectiveDefenderEvasion, accuracyNumerators);
 }

@@ -12,7 +12,7 @@ import { getAbility, getItem, getMove, getPokemon } from "@/lib/data";
 import { getEffectiveForm } from "@/lib/pokemonForm";
 import { computeRealStats } from "@/lib/statCalculator";
 import { applyMoveStatChanges, applyStageDelta } from "@/lib/statStages";
-import { getAbilityPriorityBoost, resolveEffectiveDefenderAbility } from "@/lib/abilityModifiers";
+import { getAbilityPriorityBoost, powerConditionedOffenseMultiplier, resolveEffectiveDefenderAbility } from "@/lib/abilityModifiers";
 import { PARALYSIS_ACTION_FAIL_CHANCE, checkStatusActionBlock, inflictStatus, isImmuneToStatus } from "@/lib/statusConditions";
 import { ATTRACT_ACTION_BLOCK_CHANCE, CONFUSION_SELF_HIT_CHANCE, consumeVolatileTurn, hasVolatile } from "@/lib/volatileConditions";
 import { resolveMoveContext } from "@/lib/moveContext";
@@ -80,6 +80,8 @@ interface PreHitCtx {
   shellSideArmCategory: "physical" | "special" | undefined;
   contextEffectiveMove: Move;
   abilityOffenseMultiplier: number;
+  /** resolveMoveContext에 넘긴 위력(웨더볼·필드 배율 반영, 위력 변동 전) — 테크니션 배율을 위력 확정 뒤 바로잡는 기준(8.3 D3-fix-65) */
+  contextBasePower?: number | null;
   statOffenseMultiplier: number;
   abilityDefenseMultiplier: number;
   finalDefenseMultiplier: number;
@@ -861,6 +863,7 @@ function resolveDynamicMoveType(c: PreHitCtx) {
   });
   c.contextEffectiveMove = _d0.effectiveMove;
   c.abilityOffenseMultiplier = _d0.abilityOffenseMultiplier;
+  c.contextBasePower = fieldAdjustedMove.power;
   c.statOffenseMultiplier = _d0.statOffenseMultiplier;
   c.abilityDefenseMultiplier = _d0.abilityDefenseMultiplier;
   c.finalDefenseMultiplier = _d0.finalDefenseMultiplier;
@@ -1063,6 +1066,13 @@ function applyConditionalPower(c: PreHitCtx) {
     if (echoed && !called) c.effectiveMove = { ...c.effectiveMove, power: c.effectiveMove.power * 2 };
   }
 
+  // 테크니션(8.3 D3-fix-65, E8-58): Showdown은 basePowerCallback(위력 변동)이 끝난 위력으로 판정하고 기술별 onBasePower(솔라빔 반감 등)는 뒤다.
+  // 특성 배율은 위력 변동 전에 정해졌으므로 여기(돌림노래 뒤·솔라빔 반감 앞)에서 위력 조건 배율만 비율로 바로잡는다.
+  {
+    const before = powerConditionedOffenseMultiplier(c.attackerAbility, c.contextBasePower ?? null);
+    const after = powerConditionedOffenseMultiplier(c.attackerAbility, c.effectiveMove.power);
+    if (before !== after) c.abilityOffenseMultiplier *= after / before;
+  }
   // 솔라빔·솔라블레이드: 비·모래바람·눈에서만 위력 절반(날씨 없음·쾌청은 정상). 메가솔라 보유자는 어느 날씨든 정상(8.3 D3-fix-22).
   if (c.effectiveMove.power !== null && solarPowerHalved(c.effectiveMove, activeWeather(c.state), c.attackerAbility?.treatsOwnWeatherAsSun)) {
     c.effectiveMove = { ...c.effectiveMove, power: Math.floor(c.effectiveMove.power / 2) };

@@ -15,7 +15,7 @@ import { getWeatherDamageMultiplier, getWeatherDefenseMultiplier, applyWeatherBa
 import { applyFieldPulse, getFieldPowerMultiplier, getFieldDamageMultiplier } from "./fieldEffects";
 import { resolveMoveContext } from "./moveContext";
 import { koChanceByUses, chain4096, DAMAGE_ROLL_STEP_COUNT, type DamageParts } from "./damageFormula";
-import { defenseChangeWhenHpNotFull, resolveEffectiveDefenderAbility } from "./abilityModifiers";
+import { defenseChangeWhenHpNotFull, powerConditionedOffenseMultiplier, resolveEffectiveDefenderAbility } from "./abilityModifiers";
 import { NEUTRAL_STAGES, type StatStages } from "../types/battleStats";
 import {
   computeOffensePower,
@@ -262,6 +262,8 @@ interface SlotMatchupCtx {
   defenderItem: Item | undefined;
   resolvedCategory: "physical" | "special";
   fieldAdjustedMove: Move;
+  /** 솔라빔 반감 직전 위력 — 테크니션은 반감보다 먼저 판정한다(Showdown onBasePower 순서, 8.3 D3-fix-65) */
+  preSolarPower?: number;
   effectiveMove: Move;
   abilityOffenseMultiplier: number;
   statOffenseMultiplier: number;
@@ -470,6 +472,7 @@ function resolveVariablePowerMove(c: SlotMatchupCtx) {
 
   // 솔라빔·솔라블레이드: 비·모래바람·눈에서만 위력 절반(8.3 D3-fix-22). 선택한 날씨를 정확히 알고 있어(§1-7 성장과 같은 근거) 항상 정확히 판정한다.
   if (variablePowerMove.power !== null && solarPowerHalved(variablePowerMove, c.effectiveWeather, c.attackerAbility?.treatsOwnWeatherAsSun)) {
+    c.preSolarPower = variablePowerMove.power;
     variablePowerMove = { ...variablePowerMove, power: Math.floor(variablePowerMove.power / 2) };
   }
 
@@ -506,6 +509,10 @@ function computeOffense(c: SlotMatchupCtx) {
   });
   c.effectiveMove = _d0.effectiveMove;
   c.abilityOffenseMultiplier = _d0.abilityOffenseMultiplier;
+  if (c.preSolarPower !== undefined) {
+    c.abilityOffenseMultiplier *=
+      powerConditionedOffenseMultiplier(c.attackerAbility, c.preSolarPower) / powerConditionedOffenseMultiplier(c.attackerAbility, c.fieldAdjustedMove.power);
+  }
   c.statOffenseMultiplier = _d0.statOffenseMultiplier;
   c.abilityDefense = _d0.abilityDefenseMultiplier;
   c.finalDefenseMultiplier = _d0.finalDefenseMultiplier;
@@ -999,7 +1006,9 @@ export function computeSoloOffensePower(
   }
 
   // 솔라빔·솔라블레이드: 비·모래바람·눈에서만 위력 절반 — evaluateSlotMatchup과 동일(8.3 D3-fix-22).
+  let preSolarPower: number | undefined;
   if (variablePowerMove.power !== null && solarPowerHalved(variablePowerMove, effectiveWeather, attackerAbility?.treatsOwnWeatherAsSun)) {
+    preSolarPower = variablePowerMove.power;
     variablePowerMove = { ...variablePowerMove, power: Math.floor(variablePowerMove.power / 2) };
   }
 
@@ -1016,13 +1025,18 @@ export function computeSoloOffensePower(
 
   // 상대 정보(타입/특성/도구)가 없으니 전부 "없음"으로 넘긴다 — abilityOffenseMultiplier·stabMultiplier는
   // 공격측 정보만으로 정해지니 그대로 유효하다.
-  const { effectiveMove, abilityOffenseMultiplier, stabMultiplier } = resolveMoveContext(
+  const { effectiveMove, abilityOffenseMultiplier: contextAbilityOffense, stabMultiplier } = resolveMoveContext(
     attackerAbility,
     fieldAdjustedMove,
     [],
     undefined,
     { weather: effectiveWeather, field, attackerHpFraction: abilityHpFraction ?? attackerHpFraction },
   );
+  // 테크니션은 솔라빔 반감보다 먼저 판정(evaluateSlotMatchup과 같게, 8.3 D3-fix-65)
+  const abilityOffenseMultiplier =
+    preSolarPower === undefined
+      ? contextAbilityOffense
+      : contextAbilityOffense * (powerConditionedOffenseMultiplier(attackerAbility, preSolarPower) / powerConditionedOffenseMultiplier(attackerAbility, fieldAdjustedMove.power));
 
   const effectiveMoveWithHits = (() => {
     if (move.multiHitPowers && multiHitCount) {
