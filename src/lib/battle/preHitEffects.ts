@@ -70,6 +70,8 @@ interface PreHitCtx {
   pranksterBoosted?: boolean;
   /** 짓궂은마음 면역: 이 행동이 악 타입 상대에게 통째로 무효다(명중·피해·부가효과·자기 효과 전부 없음) */
   blockedByPrankster?: boolean;
+  /** 4) 선공 차단에서 정한 실효 우선도(특성 보정 포함) — 잠꼬대·흉내쟁이가 부른 기술을 재판정할 때 부른 쪽 값을 이어받는다(8.3 D3-fix-66 E8-63) */
+  callerBlockPriority?: number;
   unseenFistPiercing: boolean;
   blockedByProtect: boolean;
   blockedByProtectMoveName: string | undefined;
@@ -536,6 +538,7 @@ function checkActionBlockers(c: PreHitCtx) {
   // 변화기는 우선도가 올라가 있어도 막히지 않는다(isOpponentTargetingMove가 그 축을 가른다).
   const effectivePriorityForBlock =
     c.move.priority + getAbilityPriorityBoost(c.move, c.attackerAbility, c.attacker.currentHp === c.attacker.maxHp);
+  c.callerBlockPriority = effectivePriorityForBlock;
   // 여왕의위엄·테일아머: 방어측이 이 특성이면 상대의 우선도 +1↑ 공격 기술이 자신을 겨냥할 때 실패한다.
   // 사이코필드 차단과 같은 축(isOpponentTargetingMove) — 순풍·방어 같은 자기/필드 기술은 제외.
   if (
@@ -553,6 +556,13 @@ function checkActionBlockers(c: PreHitCtx) {
   if (isPriorityMoveBlockedByField(c.state.field, effectivePriorityForBlock, c.move, isGrounded(c.state, c.defender, c.defenderAbility))) {
     return { value: c.blocked("psychicFieldPriority") };
   }
+}
+
+/** 호출 경로 전용 선공 차단 판정(여왕의위엄·테일아머 → 사이코필드) — 부른 기술(c.move)·부른 쪽 우선도 기준. checkMoveTryGates는 호출 기술에 돌지 않는다(설계 §6) */
+function priorityBlockReason(c: PreHitCtx, priority: number): "queenlyMajesty" | "psychicFieldPriority" | null {
+  if (c.defenderAbility?.blocksOpponentPriorityMoves && priority >= 1 && isOpponentTargetingMove(c.move)) return "queenlyMajesty";
+  if (isPriorityMoveBlockedByField(c.state.field, priority, c.move, isGrounded(c.state, c.defender, c.defenderAbility))) return "psychicFieldPriority";
+  return null;
 }
 
 /** 차지 1턴째·잠꼬대·흉내쟁이·서투름 도구 무효 */
@@ -687,6 +697,9 @@ function handleChargeAndCopyMoves(c: PreHitCtx) {
   if (c.sleepTalkCalledMoveName || c.copycatCalledMoveName) {
     const r = noTargetGate(c, true, { sleepTalkCalledMoveName: c.sleepTalkCalledMoveName, copycatCalledMoveName: c.copycatCalledMoveName });
     if (r) return r;
+    // 부른 기술은 부른 쪽 우선도(짓궂은마음 +1 포함)를 이어받는다 — Showdown useMoveInner 474행. 순서는 [notarget] → 여왕의위엄 → 사이코필드(8.3 D3-fix-66 E8-63)
+    const reason = priorityBlockReason(c, c.callerBlockPriority ?? 0);
+    if (reason) return { value: c.blocked(reason, 0, { sleepTalkCalledMoveName: c.sleepTalkCalledMoveName, copycatCalledMoveName: c.copycatCalledMoveName }) };
   }
 
   bindItems(c);
