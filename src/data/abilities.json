@@ -1674,7 +1674,16 @@
   {
     "id": "강철정신",
     "name": "강철정신",
-    "description": "같은 편 포켓몬의 강철타입 기술 위력이 1.5배가 된다."
+    "description": "같은 편 포켓몬의 강철타입 기술 위력이 1.5배가 된다.",
+    "modifiers": [
+      {
+        "scope": "offense",
+        "multiplier": 1.5,
+        "condition": {
+          "moveTypeIn": ["강철"]
+        }
+      }
+    ]
   },
   {
     "id": "그래스메이커",
