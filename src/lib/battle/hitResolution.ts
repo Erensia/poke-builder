@@ -605,7 +605,7 @@ function defineAbilityHitEffect(c: HitCtx) {
     }
     // 포자(ver.1.9 A5): 독·마비·잠듦 중 무작위 하나 — 풀 타입(가루 면역)은 무효
     const randomStatuses = trigger.inflictsRandomStatusOnAttacker;
-    if (randomStatuses?.length && !c.attacker.types.includes("풀")) {
+    if (randomStatuses?.length && !c.attacker.types.includes("풀") && !c.attackerAbility?.immuneToPowder) {
       const pick = randomStatuses[Math.min(randomStatuses.length - 1, Math.floor(c.random() * randomStatuses.length))];
       if (!isImmuneToStatus(pick, c.attacker.types, statusImmunitiesOf(c.attacker, c.attackerAbility, activeWeather(c.state))) && !attackerStatusBlockedByFieldOrSafeguard(c, pick)) {
         const before = c.attacker.status.condition;

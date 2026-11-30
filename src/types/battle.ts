@@ -176,6 +176,8 @@ export interface ActionLogEntry {
   blockedBySubstituteMoveName?: string;
   /** 가루/포자 기술을 풀타입 상대에게 써서 통하지 않았으면 그 기술 이름 */
   powderBlockedMoveName?: string;
+  /** 방진이 가루 기술을 막았을 때 특성 이름(8.3 D3-fix-68) — 풀 타입이 막았으면 powderBlockedMoveName만 */
+  powderBlockedByAbilityName?: string;
   /** 이 행동으로 defender가 쓰러졌으면 true */
   fainted: boolean;
   /** 혼란 자멸로 스스로 쓰러졌으면 true */

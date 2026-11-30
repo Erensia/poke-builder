@@ -4,7 +4,7 @@ import { type HazardState } from "@/types/battle";
 import { getMove } from "@/lib/data";
 import { rankStageMultiplier } from "@/lib/battlePower";
 import { resolveEffectiveDefenderAbility } from "@/lib/abilityModifiers";
-import { isMagicBounceReflectable, isOpponentTargetingMove, substituteBlocksMove } from "@/lib/fieldEffects";
+import { isMagicBounceReflectable, isOpponentTargetingMove, powderBlocks, substituteBlocksMove } from "@/lib/fieldEffects";
 import { hasVolatile } from "@/lib/volatileConditions";
 import { abilityOf, abilityStatusImmunitiesOf, activeWeather, choiceLockedMoveOf, type BattleFighterState, type BattleSide, type BattleState } from "../state";
 import { estimateMoveHits, type MoveHitEstimate } from "./moveDamage";
@@ -101,6 +101,8 @@ function isWastedStatusMove(
   ) {
     return true;
   }
+  // 가루 면역(풀 타입·방진) — 기존 공백(풀 타입도 없었다), 8.3 D3-fix-68
+  if (powderBlocks(move, targetTypes, targetAbility)) return true;
   const poisonsOnly =
     !!move.inflictsStatus?.length &&
     move.inflictsStatus.every((s) => s.status === "poison" || s.status === "badly-poisoned");
