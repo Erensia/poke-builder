@@ -34,7 +34,7 @@ chk() { # 이름 rc파일
 }
 chk test:ai test-ai; chk test:damage test-damage; chk test:inference test-inference
 grep -q "결합 결과 해시 5b779a2f0d80767e" "$W/test-inference.log" && echo "PASS  결합 결과 해시 5b779a2f0d80767e" || { echo "FAIL  결합 결과 해시 변경"; fail=1; }
-grep -q '"hash":"2cd0ca6f835bd7d79e67466060b78209f02e512bc84705b9b59effb9e5315294"' "$W/regress.out" && echo "PASS  regress 200 해시 2cd0ca6f…" || { echo "FAIL  regress 해시 변경: $(tail -1 "$W/regress.out" | cut -c1-200)"; fail=1; }
+grep -q '"hash":"a0c920e4a6d6ffa9c0d60144def6ea9b9972dccd760c548b032704545e93491d"' "$W/regress.out" && echo "PASS  regress 200 해시 a0c920e4…" || { echo "FAIL  regress 해시 변경: $(tail -1 "$W/regress.out" | cut -c1-200)"; fail=1; }
 if [ "$(grep -v "WebSocket server error" "$W/regress20000.out" | tail -1)" = "$(cat "$B/regress20000.out")" ]; then echo "PASS  regress 20000 로그 해시(시드 1~20000 전 턴 로그)"; else echo "FAIL  regress 20000 해시 변경: $(tail -1 "$W/regress20000.out" | cut -c1-200)"; fail=1; fi
 if [ "$(grep -v "WebSocket server error" "$W/matchup.out" | tail -1)" = "$(cat "$B/matchup-hash600k.out")" ]; then echo "PASS  계산 함수 차분 해시(무작위 대결 60만 건)"; else echo "FAIL  계산 함수 차분 해시 변경: $(tail -1 "$W/matchup.out" | cut -c1-200)"; fail=1; fi
 for f in greedy120 status60 h2h40; do

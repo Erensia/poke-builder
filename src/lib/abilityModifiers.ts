@@ -80,12 +80,28 @@ export function resolveAbilityOffense(
 
   for (const modifier of ability.modifiers) {
     if (modifier.scope !== "offense") continue;
+    // -스킨(페어리·프리즈·스카이·드래곤)은 웨더볼·대지의파동을 바꾸지 않고 ×1.2도 없다 — Showdown noModifyType(8.3 D3-fix-65, E8-59). 타입 변환과 ×1.2가 한 modifier라 같이 빠진다.
+    if (modifier.overrideMoveType && (move.weatherBall || move.fieldPulse)) continue;
     if (!conditionMatches(modifier.condition, move, { weather, attackerHpFraction })) continue;
     result.multiplier *= modifier.multiplier;
     if (modifier.stage === "attackStat") result.statMultiplier *= modifier.multiplier;
     if (modifier.overrideMoveType) result.overrideMoveType = modifier.overrideMoveType;
   }
   return result;
+}
+
+/**
+ * 위력 조건(`movePowerAtMost`, 테크니션)이 붙은 공격 배율만 주어진 위력으로 판정해 곱한다(8.3 D3-fix-65, E8-58).
+ * 배틀 엔진은 특성 배율을 위력 확정 전에 계산하므로, 위력이 정해진 뒤 이 값의 비율로 `abilityOffenseMultiplier`를 바로잡는다.
+ * `resolveAbilityOffense`를 통째로 다시 부르면 오라 배율이 빠지고 -스킨 타입 조건이 깨져 쓰지 않는다.
+ */
+export function powerConditionedOffenseMultiplier(ability: Ability | undefined, power: number | null): number {
+  let multiplier = 1;
+  for (const modifier of ability?.modifiers ?? []) {
+    const cap = modifier.scope === "offense" ? modifier.condition?.movePowerAtMost : undefined;
+    if (cap !== undefined && power !== null && power <= cap) multiplier *= modifier.multiplier;
+  }
+  return multiplier;
 }
 
 /**
