@@ -1,0 +1,34 @@
+// node e8a6-cmp.cjs sd.json en.json — 지문 불일치 + 장면별 차이만 출력
+const fs = require("fs");
+const sd = JSON.parse(fs.readFileSync(process.argv[2], "utf8")), en = JSON.parse(fs.readFileSync(process.argv[3], "utf8"));
+const norm = (v) => (v === 'fnt' ? null : v === 'psn' ? 'poison' : v === 'tox' ? 'toxic' : v === 'brn' ? 'burn' : v === 'par' ? 'paralysis' : v);
+const clean = (t) => { const { dVol, terrain, ...r } = t; return { ...r, dStatus: norm(r.dStatus), aStatus: norm(r.aStatus), terrain: !!terrain }; };
+console.log("== 지문 대조(타입·위력·명중·우선도·분류)");
+let bad = 0;
+for (const [k, a] of Object.entries(sd.fp)) {
+  const b = en.fp[k];
+  if (!b || b.missing || a.missing) { console.log("  없음", k, JSON.stringify(a), JSON.stringify(b)); bad++; continue; }
+  const accA = a.acc === true ? 0 : a.acc, accB = b.acc === true ? 0 : b.acc;
+  const catA = a.cat.toLowerCase(), catB = String(b.cat);
+  const diffs = [];
+  if (a.power !== b.power) diffs.push(`위력 ${a.power}/${b.power}`);
+  if (a.pri !== b.pri) diffs.push(`우선도 ${a.pri}/${b.pri}`);
+  if (accA !== accB) diffs.push(`명중 ${a.acc}/${b.acc}`);
+  if (diffs.length) { console.log("  지문 차이", k, a.type, "/", b.type, diffs.join(" ")); bad++; }
+}
+console.log(bad ? `  지문 이상 ${bad}건` : "  전부 일치");
+console.log("== 장면 대조(턴별)");
+let n = 0, diff = 0;
+for (const id of Object.keys(sd.res)) {
+  n++;
+  const A = sd.res[id].map(clean), B = (en.res[id] || []).map(clean);
+  const ts = [];
+  for (let i = 0; i < Math.max(A.length, B.length); i++) {
+    const x = A[i] || {}, y = B[i] || {};
+    const keys = ["dName", "dLost", "aLost", "dStatus", "dBoosts", "aBoosts", "dHaz", "aHaz", "gravity", "terrain", "err"];
+    const d = keys.filter((k) => JSON.stringify(x[k]) !== JSON.stringify(y[k]) && !(k === "dName"));
+    if (d.length) ts.push(`턴${i + 1}: ` + d.map((k) => `${k} SD ${JSON.stringify(x[k])} / EN ${JSON.stringify(y[k])}`).join("; "));
+  }
+  if (ts.length) { diff++; console.log(`✗ ${id}\n   ` + ts.join("\n   ")); } else console.log(`  ${id} 일치 (${A.map((t) => `D−${t.dLost}`).join(" ")})`);
+}
+console.log(`장면 ${n}건 중 불일치 ${diff}건`);
