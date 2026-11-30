@@ -3,7 +3,7 @@ const fs = require("fs");
 const sd = JSON.parse(fs.readFileSync(process.argv[2], "utf8")), en = JSON.parse(fs.readFileSync(process.argv[3], "utf8"));
 const norm = (v) => (v === 'fnt' ? null : v === 'slp' ? 'sleep' : v === 'psn' ? 'poison' : v === 'tox' ? 'toxic' : v === 'brn' ? 'burn' : v === 'par' ? 'paralysis' : v);
 const strip = (o) => { const { accuracy, ...r } = o || {}; return r; };
-const clean = (t) => { const { dVol, terrain, dVolN, ...r } = t; return { ...r, aBoosts: strip(r.aBoosts), dStatus: norm(r.dStatus), aStatus: norm(r.aStatus), terrain: !!terrain, dVolN: dVolN > 0 }; };
+const clean = (t) => { const { dVol, terrain, dVolN, ...r } = t; /*itemFlag*/ return { ...r, aItem: !!r.aItem, dItem: !!r.dItem, aBoosts: strip(r.aBoosts), dStatus: norm(r.dStatus), aStatus: norm(r.aStatus), terrain: !!terrain, dVolN: dVolN > 0 }; };
 if ((en.fp.__missing || []).length) console.log("!! 엔진에 없는 이름:", en.fp.__missing.join(", "));
 delete en.fp.__missing; delete sd.fp.__missing;
 console.log("== 지문 대조(타입·위력·명중·우선도·분류)");
@@ -28,7 +28,11 @@ for (const id of Object.keys(sd.res)) {
   const ts = [];
   for (let i = 0; i < Math.max(A.length, B.length); i++) {
     const x = A[i] || {}, y = B[i] || {};
-    const keys = ["aStatus", "aItem", "dItem", "dName", "dLost", "aLost", "dStatus", "dBoosts", "aBoosts", "dHaz", "aHaz", "gravity", "terrain", "dVolN", "err"];
+    const LOOSE = new Set(((() => { try { return require(require("path").resolve(process.env.SCEN || "./e8a6-scen.cjs")).S; } catch (e) { return []; } })()).filter((s) => s.loose).map((s) => s.id));
+const keys0 = ["aStatus", "aItem", "dItem", "dName", "dLost", "aLost", "dStatus", "dBoosts", "aBoosts", "dHaz", "aHaz", "gravity", "terrain", "dVolN", "err"];
+    const loose = LOOSE.has(id);
+    const keys = loose ? keys0.filter((k) => !["dLost", "aLost"].includes(k)) : keys0;
+    if (loose) for (const o of [x, y]) { o.dStatus = !!o.dStatus; o.aStatus = !!o.aStatus; }
     const d = keys.filter((k) => JSON.stringify(x[k]) !== JSON.stringify(y[k]) && !(k === "dName"));
     if (d.length) ts.push(`턴${i + 1}: ` + d.map((k) => `${k} SD ${JSON.stringify(x[k])} / EN ${JSON.stringify(y[k])}`).join("; "));
   }

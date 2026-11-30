@@ -18,6 +18,7 @@ for (const sc of S) {
   b.randomizer = (d) => d; b.randomChance = (n, m) => !(n === 1 && (m === 24 || m === 8 || m === 2));
   if (sc.dhp) b.p2.active[0].sethp(Math.floor(b.p2.active[0].maxhp * sc.dhp));
   if (sc.weather) b.field.setWeather(sc.weather[1], b.p1.active[0]);
+  if (sc.dstatus) b.p2.active[0].setStatus(sc.dstatus[1]);
   if (sc.terrain) b.field.setTerrain(sc.terrain[1], b.p1.active[0]);
   if (sc.a[0].asleep) b.p1.active[0].setStatus('slp');
   if (sc.a[0].half) b.p1.active[0].sethp(Math.floor(b.p1.active[0].maxhp / 2));
@@ -31,7 +32,7 @@ for (const sc of S) {
       const A2 = b.p1.active[0], D2 = b.p2.active[0];
       const bo = {}; for (const k of ['atk', 'def', 'spa', 'spd', 'spe', 'accuracy', 'evasion']) if (D2.boosts[k]) bo[k] = D2.boosts[k];
       const ao = {}; for (const k of ['atk', 'def', 'spa', 'spd', 'spe', 'accuracy', 'evasion']) if (A2.boosts[k]) ao[k] = A2.boosts[k];
-      turns.push({ dName: D2.species.name, dLost: dn === D2.species.name ? d0 - D2.hp : null, dHp: D2.hp, aLost: a0 - A2.hp, dStatus: D2.status || null, aStatus: A2.status && sc.a[0].asleep ? 'slp-or-other' : (A2.status || null), dBoosts: bo, aBoosts: ao, aItem: A2.item || null, dItem: D2.item || null, dVolN: Object.keys(D2.volatiles).filter((v) => !['mustrecharge'].includes(v)).length, dHaz: hz(b.p2), aHaz: hz(b.p1), gravity: !!b.field.pseudoWeather.gravity, terrain: b.field.terrain || null, dVol: Object.keys(D2.volatiles).filter((v) => !['mustrecharge'].includes(v)).sort() });
+      turns.push({ dName: D2.species.name, dLost: dn === D2.species.name ? d0 - D2.hp : null, dHp: D2.hp, aLost: a0 - A2.hp, dStatus: D2.status || null, aStatus: A2.status && sc.a[0].asleep ? 'slp-or-other' : (A2.status || null), dBoosts: bo, aBoosts: ao, aAbChanged: A2.ability !== A2.baseAbility, dAbChanged: D2.ability !== D2.baseAbility, aItem: A2.item || null, dItem: D2.item || null, dVolN: Object.keys(D2.volatiles).filter((v) => !['mustrecharge'].includes(v)).length, dHaz: hz(b.p2), aHaz: hz(b.p1), gravity: !!b.field.pseudoWeather.gravity, terrain: b.field.terrain || null, dVol: Object.keys(D2.volatiles).filter((v) => !['mustrecharge'].includes(v)).sort() });
     }
   } catch (e) { turns.push({ err: String(e.message).slice(0, 100) }); }
   res[sc.id] = turns;
