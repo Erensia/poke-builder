@@ -53,6 +53,8 @@ const ID_TO_SPRITE_STEM: Record<string, string> = {
   // 배틀스위치: 기본 파일이 폼별(실드폼·블레이드폼) 두 장으로 나뉘었다. 지금은 항상 실드폼을 보인다
   // (폼 변경 표시는 8.3에서 엔진 로그 줄과 함께 — 그때 블레이드폼 파일을 연결한다).
   킬가르도: "킬가르도(실드폼)",
+  // 돌핀맨: 기본 파일이 폼별(나이브폼·마이티폼) 두 장으로 나뉘었다. 기본 표시는 나이브폼, 히어로폼은 heroForm 옵션(8.3 fix-71).
+  돌핀맨: "돌핀맨(나이브폼)",
 };
 
 /** 리전폼: id 가 `알로라|가라르|히스이` 로 시작하면 `{나머지}({접두사})` 파일명으로 바꿔 본다. */
@@ -97,6 +99,8 @@ export interface SpriteFormOptions {
   activeMegaForm?: string;
   /** 킬가르도(배틀스위치)의 현재 폼. 킬가르도 외 종에는 영향이 없다. */
   stanceForm?: "shield" | "blade";
+  /** 마이티체인지(돌핀맨) 히어로폼이면 마이티폼 파일. `Pokemon.heroForm`이 있는 종에만 쓴다 */
+  heroForm?: boolean;
   /** 장착 도구 — 메가스톤이면 그 메가폼 스프라이트를 쓴다. activeMegaForm 이 우선. */
   item?: string | null;
 }
@@ -119,6 +123,12 @@ export function resolvePokemonSpriteUrl(pokemon: Pokemon, opts: SpriteFormOption
   // 1-2) 배틀스위치 폼(킬가르도) — 폼 파일이 없는 종이면 look이 null이라 다음 단계로 떨어진다
   if (opts.stanceForm && pokemon.stanceChangeForms) {
     const hit = look(`${pokemon.id}(${opts.stanceForm === "blade" ? "블레이드폼" : "실드폼"})`);
+    if (hit) return hit;
+  }
+
+  // 1-3) 히어로폼(돌핀맨) — 폼 파일이 없는 종이면 look이 null이라 다음 단계로 떨어진다
+  if (opts.heroForm && pokemon.heroForm) {
+    const hit = look(`${pokemon.id}(마이티폼)`);
     if (hit) return hit;
   }
 

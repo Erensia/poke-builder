@@ -9,7 +9,6 @@ import { type PokemonType } from "@/types/pokemon-type";
 import { type ActionBlockReason, type ActionLogEntry, type FighterKey } from "@/types/battle";
 import { NO_STATUS_CONDITION, type StatusConditionState } from "@/types/status";
 import { getAbility, getItem, getMove, getPokemon } from "@/lib/data";
-import { getEffectiveForm } from "@/lib/pokemonForm";
 import { computeRealStats } from "@/lib/statCalculator";
 import { applyMoveStatChanges, applyStageDelta } from "@/lib/statStages";
 import { getAbilityPriorityBoost, powerConditionedOffenseMultiplier, resolveEffectiveDefenderAbility } from "@/lib/abilityModifiers";
@@ -21,7 +20,7 @@ import { WEIGHT_MOVE_FALLBACK_POWER, absoluteWeightPowerValue, computeDamage, sh
 import { applyWeatherBall, solarPowerHalved } from "@/lib/weatherEffects";
 import { applyFieldPulse, getFieldPowerMultiplier, isMagicBounceReflectable, isOpponentTargetingMove, isPriorityMoveBlockedByField, isStatusBlockedByField, opponentEffectBlockers, targetsFoePokemon } from "@/lib/fieldEffects";
 import { computeBattleHitChance, toxicNeverMisses } from "./hitChance";
-import { CONFUSION_SELF_HIT_MOVE, STRUGGLE_MOVE, abilityOf, activeWeather, consumeItem, contraryDelta, hasSheerForceSecondaryEffect, isFainted, isHealingMove, isItemRemovable, opponentKey, sideOf, statusImmunitiesOf, type BattleFighterState, type BattleState } from "./state";
+import { CONFUSION_SELF_HIT_MOVE, STRUGGLE_MOVE, abilityOf, activeWeather, consumeItem, contraryDelta, hasSheerForceSecondaryEffect, fighterWeightKg, isFainted, isHealingMove, isItemRemovable, opponentKey, sideOf, statusImmunitiesOf, type BattleFighterState, type BattleState } from "./state";
 
 /** resolvePreHitEffects의 단계 사이에서 공유되는 값 — 한 단계 안에서만 쓰는 변수는 각 단계 함수의 지역 변수다 */
 interface PreHitCtx {
@@ -1009,10 +1008,7 @@ function applyConditionalPower(c: PreHitCtx) {
   // 헤비봄버·히트스탬프 / 풀묶기·안다리걸기(§3-6): 몸무게 기반 위력. 실제로 메가진화한 상태일
   // 때만(§4) 그 폼의 몸무게를 쓴다 — 스톤만 들고 선언 전이면 기본 폼 몸무게. weightKg 미입력이면 폴백.
   const weightOf = (fighter: BattleFighterState): number | undefined => {
-    const pk = getPokemon(fighter.slot.pokemonId);
-    const baseKg = pk
-      ? getEffectiveForm(pk, fighter.slot, { ignoreMega: !fighter.hasMegaEvolved }).weightKg
-      : undefined;
+    const baseKg = fighterWeightKg(fighter);
     if (baseKg === undefined) return undefined;
     // 헤비메탈(2)·라이트메탈(0.5): 자신의 몸무게에 배율을 곱한다.
     const mult = abilityOf(fighter)?.weightMultiplier ?? 1;

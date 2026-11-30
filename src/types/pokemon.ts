@@ -30,6 +30,12 @@ export interface StanceChangeForms {
   revertMoveId: string;
 }
 
+/** 마이티체인지(돌핀맨) 히어로폼 — 종족값과 몸무게(생략하면 기본 폼 몸무게). */
+export interface HeroForm {
+  baseStats: BaseStats;
+  weightKg?: number;
+}
+
 /** 파티 슬롯에 실제로 배정되는 성별. 무성별은 이 타입이 아니라 null로 표현한다(getEffectiveGender 참고) */
 export type PokemonGender = "male" | "female";
 
@@ -150,6 +156,8 @@ export interface Pokemon {
   megaEvolutions?: MegaEvolution[];
   /** 킬가르도(배틀스위치)처럼 배틀 중 기술 카테고리에 따라 폼이 바뀌는 포켓몬만 채운다 */
   stanceChangeForms?: StanceChangeForms;
+  /** 돌핀맨(마이티체인지)만 채운다 — 교체로 물러난 뒤 영구히 되는 히어로폼의 종족값·몸무게. 타입·특성은 그대로다 */
+  heroForm?: HeroForm;
   /** 본가 기준 성별 분포 카테고리. 헤롱헤롱(매혹)·헤롱헤롱바디 판정에 쓴다 */
   genderCategory: PokemonGenderCategory;
   /**

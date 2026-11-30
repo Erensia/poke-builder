@@ -225,6 +225,10 @@ export interface BattleFighterState {
   stanceChangeForms?: StanceChangeForms;
   /** stanceChangeForms가 있을 때만 의미 있음. 등장 시 항상 "shield"로 시작한다 */
   currentStanceForm?: "shield" | "blade";
+  /** 마이티체인지(돌핀맨): 교체로 물러난 뒤 히어로폼이 됐다(영구 — Showdown formeChange permanent). 기절은 해당 없음 */
+  isHeroForm?: boolean;
+  /** 히어로폼이 된 뒤 아직 재등장 안내를 내지 않았다(Showdown heroMessageDisplayed 반대) */
+  heroMessagePending?: boolean;
   /**
    * 대타출동으로 세운 대타의 남은 HP. undefined면 대타가 없는 상태. 대타가 있는 동안 상대
    * 기술의 데미지는(소리 계열 제외) 이 값에서 깎이고 실제 currentHp는 건드리지 않으며,
@@ -1262,6 +1266,17 @@ export function createBattleState(init: { a: SideInit; b: SideInit; weather?: We
  */
 export function hasUsableMove(fighter: BattleFighterState): boolean {
   return Object.values(fighter.remainingPp).some((pp) => pp > 0);
+}
+
+/**
+ * 배틀 중 몸무게(kg, 헤비메탈 등 특성 배율 전). 히어로폼이면 그 폼 몸무게, 아니면 슬롯 폼 기준
+ * (메가진화는 실제로 선언했을 때만). 엔진 위력 계산과 AI 피해 예측이 같은 값을 쓰도록 공용으로 둔다(8.3 fix-71 R1).
+ */
+export function fighterWeightKg(fighter: BattleFighterState): number | undefined {
+  const pk = getPokemon(fighter.slot.pokemonId);
+  if (!pk) return undefined;
+  if (fighter.isHeroForm && pk.heroForm?.weightKg !== undefined) return pk.heroForm.weightKg;
+  return getEffectiveForm(pk, fighter.slot, { ignoreMega: !fighter.hasMegaEvolved }).weightKg;
 }
 
 export function isFainted(fighter: BattleFighterState): boolean {

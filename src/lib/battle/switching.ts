@@ -525,6 +525,15 @@ export function performSwitch(
     if (outAbility?.curesStatusOnSwitchOut && outgoing.status.condition) {
       outgoing.status = { ...NO_STATUS_CONDITION };
     }
+    // 마이티체인지(돌핀맨, Showdown zerotohero.onSwitchOut): 물러나면 히어로폼이 되어 끝까지 유지된다. 기절은 이 블록을 지나지 않아 불변.
+    // 실능은 새 객체로 대입한다(cloneFighter가 얕은 복사라 기존 객체를 고치면 이전 상태까지 바뀐다 — 킬가르도와 같은 방식).
+    // shortcut: 현재·최대 HP는 건드리지 않는다(히어로폼도 HP 종족값이 같다), HP 종족값이 다른 폼 변화를 넣을 때 처리.
+    const heroForm = getPokemon(outgoing.slot.pokemonId)?.heroForm;
+    if (heroForm && outAbility?.id === "마이티체인지" && !outgoing.isHeroForm && !outgoing.transformedIntoPokemonId) {
+      outgoing.realStats = computeRealStats(heroForm.baseStats, outgoing.slot.points, outgoing.slot.nature);
+      outgoing.isHeroForm = true;
+      outgoing.heroMessagePending = true;
+    }
   }
 
   // ── 물러나는 포켓몬: 슬롯 종속 상태 초기화 ──
@@ -659,6 +668,12 @@ export function runEntryEffects(state: BattleState, key: FighterKey, log: string
   const hits = applyEntryHazardsOnSwitchIn(state, key, log);
   // 3. 등장 특성 — 위협·가뭄류·필드·트레이스. 설치물로 이미 기절했으면 스킵된다(내부에서 isFainted 가드).
   applyEntryAbilityOnSwitchIn(state, key, log);
+  // 3-1. 마이티체인지 재등장 안내(Showdown zerotohero.onSwitchIn -activate, 설치물 뒤). 설치물로 기절하면 내지 않는다(fix-71 R2).
+  if (incoming.heroMessagePending && !isFainted(incoming)) {
+    const nm = getPokemon(incoming.slot.pokemonId)?.name ?? "포켓몬";
+    incoming.heroMessagePending = false;
+    log.push(`${nm}의 마이티체인지!`, `${nm}${eunNeun(nm)} 변신하고 돌아왔다!`);
+  }
   // 4. 풍선 — 지니고 등장하면 공중에 떠있다는 안내를 낸다.
   const balloonMsg = balloonEntryAnnouncement(incoming);
   if (balloonMsg) log.push(balloonMsg);
