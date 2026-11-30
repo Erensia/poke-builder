@@ -28,7 +28,7 @@ for (const id of Object.keys(sd.res)) {
   const ts = [];
   for (let i = 0; i < Math.max(A.length, B.length); i++) {
     const x = A[i] || {}, y = B[i] || {};
-    const keys = ["aItem", "dItem", "dName", "dLost", "aLost", "dStatus", "dBoosts", "aBoosts", "dHaz", "aHaz", "gravity", "terrain", "dVolN", "err"];
+    const keys = ["aStatus", "aItem", "dItem", "dName", "dLost", "aLost", "dStatus", "dBoosts", "aBoosts", "dHaz", "aHaz", "gravity", "terrain", "dVolN", "err"];
     const d = keys.filter((k) => JSON.stringify(x[k]) !== JSON.stringify(y[k]) && !(k === "dName"));
     if (d.length) ts.push(`턴${i + 1}: ` + d.map((k) => `${k} SD ${JSON.stringify(x[k])} / EN ${JSON.stringify(y[k])}`).join("; "));
   }
