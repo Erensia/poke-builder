@@ -762,6 +762,8 @@ export interface EndOfTurnLogEntry {
   cheekPouchHeal?: number;
   /** 수확: 턴 종료 시 되돌린 나무열매 이름 */
   harvestRestoredBerryName?: string;
+  /** 픽업: 턴 종료 시 주운 도구 이름 */
+  pickupItemName?: string;
   /** 되새김질(ver.1.9 A5): 턴 종료 시 한 번 더 먹은 나무열매 이름(회복량은 berryHeal, 치료는 abilityCuredStatus) */
   cudChewBerryName?: string;
   /** 꼬르륵스위치: 턴 종료 시 바뀐 모양 */

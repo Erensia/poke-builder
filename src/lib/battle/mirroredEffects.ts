@@ -1056,7 +1056,7 @@ function hazardsAndSideEffects(c: MirroredCtx) {
 
   if (c.damage > 0 && c.defenderItem?.grantsGroundImmunity && !c.defender.itemConsumed) {
     c.balloonPoppedItemName = c.defenderItem.name;
-    consumeItem(c.defender);
+    consumeItem(c.defender, false);
   }
 }
 

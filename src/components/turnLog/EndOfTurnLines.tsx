@@ -206,6 +206,11 @@ export function EndOfTurnLine({
           {turnName(e.actor)}의 {e.abilityWeatherDamageAbilityName}! 데미지 {e.damage}{" "}
           (남은 HP {e.remainingHp}){e.fainted && " · 기절!"}
         </>
+      ) : e.pickupItemName ? (
+        <>
+          {turnName(e.actor)}의 픽업! {e.pickupItemName}
+          {eulReul(e.pickupItemName)} 주웠다!
+        </>
       ) : e.harvestRestoredBerryName ? (
         <>
           {turnName(e.actor)}의 수확! {e.harvestRestoredBerryName}
