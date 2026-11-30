@@ -38,7 +38,8 @@ export function isTrappedFromSwitching(fighter: BattleFighterState, state?: Batt
     hasVolatile(fighter.volatile, "octolock") ||
     hasVolatile(fighter.volatile, "jawLock") ||
     hasVolatile(fighter.volatile, "meanLook") ||
-    hasVolatile(fighter.volatile, "noRetreat")
+    hasVolatile(fighter.volatile, "noRetreat") ||
+    hasVolatile(fighter.volatile, "ingrain") // 뿌리박기: Showdown ingrain.onTrapPokemon(8.3 D3-fix-66). 고스트·도주·아름다운허물은 앞에서 예외
   );
 }
 
