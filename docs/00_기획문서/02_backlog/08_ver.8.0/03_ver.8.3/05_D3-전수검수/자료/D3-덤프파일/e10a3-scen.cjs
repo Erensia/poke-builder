@@ -53,6 +53,15 @@ module.exports = { S };
   sap("sap-plain-half", CTL, null, 0.5);
   S4.push({ id: "sap-seven", a: [M(GAR, CTL, [SAP]), M(SNOR, CTL, [SPL])], d: [M(SNOR, CTL, [SPL]), M(SNOR, CTL, [SPL])], plan: [[0, 0], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0]], ahp: 0.1 });
 }
+// 흡수 × 해감액 × 큰뿌리 순서(fix-81·82)
+{
+  const { S: S5 } = module.exports;
+  const BR = ["큰뿌리", "Big Root"], GIGA = MV("기가드레인"), KISS = MV("드레인키스");
+  S5.push({ id: "dr-ooze-bigroot", a: [M(GAR, CTL, [GIGA], BR), M(SNOR, CTL, [SPL])], d: [M(SNOR, AB("해감액"), [SPL]), M(SNOR, CTL, [SPL])], plan: [[0, 0]], ahp: 0.5 });
+  S5.push({ id: "dr-ooze-plain", a: [M(GAR, CTL, [GIGA]), M(SNOR, CTL, [SPL])], d: [M(SNOR, AB("해감액"), [SPL]), M(SNOR, CTL, [SPL])], plan: [[0, 0]], ahp: 0.5 });
+  S5.push({ id: "dr-bigroot-plain", a: [M(GAR, CTL, [GIGA], BR), M(SNOR, CTL, [SPL])], d: [M(SNOR, CTL, [SPL]), M(SNOR, CTL, [SPL])], plan: [[0, 0]], ahp: 0.5 });
+  S5.push({ id: "dr-ooze-full", a: [M(GAR, CTL, [GIGA]), M(SNOR, CTL, [SPL])], d: [M(SNOR, AB("해감액"), [SPL]), M(SNOR, CTL, [SPL])], plan: [[0, 0]] });
+}
 // 작아지기 후 교체했다 돌아와도 보너스가 남는가(Showdown은 휘발성이 교체로 사라진다)
 {
   const { S: S2 } = module.exports;
