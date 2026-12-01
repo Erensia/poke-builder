@@ -1,0 +1,13 @@
+diff --git a/src/lib/battle/preHitEffects.ts b/src/lib/battle/preHitEffects.ts
+index 45e1ff2e..7cbb1892 100644
+--- a/src/lib/battle/preHitEffects.ts
++++ b/src/lib/battle/preHitEffects.ts
+@@ -1069,7 +1069,7 @@ function applyConditionalPower(c: PreHitCtx) {
+   }
+ 
+   // 탁쳐서떨구기: 떨어뜨릴 수 있는 도구를 지닌 상대에게는 위력 배율(1.5)
+-  if (c.effectiveMove.targetItemPowerMultiplier && c.effectiveMove.power !== null && isItemRemovable(c.defender, c.defenderAbility)) {
++  if (c.effectiveMove.targetItemPowerMultiplier && c.effectiveMove.power !== null && isItemRemovable(c.defender, undefined)) {
+     c.effectiveMove = { ...c.effectiveMove, power: Math.floor(c.effectiveMove.power * c.effectiveMove.targetItemPowerMultiplier) };
+   }
+   // 돌림노래(8.3 A2, Showdown round): 같은 턴에 앞서 쓰인 돌림노래가 있으면 2배(60→120, 누적 없음). 연속 턴 사용은 세지 않는다.

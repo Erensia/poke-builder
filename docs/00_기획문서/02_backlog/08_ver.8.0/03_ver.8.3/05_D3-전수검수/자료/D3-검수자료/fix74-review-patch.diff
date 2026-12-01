@@ -1,0 +1,204 @@
+diff --git a/src/data/abilities.json b/src/data/abilities.json
+index 7b10843..66fb2af 100644
+--- a/src/data/abilities.json
++++ b/src/data/abilities.json
+@@ -1236,7 +1236,8 @@
+   {
+     "id": "단순",
+     "name": "단순",
+-    "description": "능력치의 랭크 변화가 2배로 적용된다."
++    "description": "능력치의 랭크 변화가 2배로 적용된다.",
++    "doublesStatChanges": true
+   },
+   {
+     "id": "퍼코트",
+diff --git a/src/lib/battle/ai/evaluator.ts b/src/lib/battle/ai/evaluator.ts
+index ebe73cb..dcc5ac7 100644
+--- a/src/lib/battle/ai/evaluator.ts
++++ b/src/lib/battle/ai/evaluator.ts
+@@ -793,7 +793,7 @@ function evaluateAcupressure(ctx: EffectContext, base: RaceInputs): EffectEvalua
+   if (stats.length === 0) return undefined;
+   const branches = stats.map((stat) => {
+     const clone = cloneBattleState(state);
+-    applyAcupressure(clone[key], stat, move.raisesRandomStat!);
++    applyAcupressure(clone[key], stat, contraryDelta(clone[key], move.raisesRandomStat!));
+     return { weight: 1 / stats.length, hit: currentRace(clone, key, myMoves), party: { model: createPartyModel(clone, key), turns: Infinity } };
+   });
+   return { hit: branches[0].hit, base, hitChance: 1, carry: 0, kind: "acupressure", branches };
+@@ -1247,7 +1247,7 @@ function evaluateStatusSupport(c: MoveOptionCtx) {
+         };
+         c.option.support = { kind: "other", before: 0, after: 0, bestKillTurns, extended: true };
+       } else if (kind === "setup") {
+-        const boosted = applyMoveStatChanges(c.env.me.stages, c.move, "self", { userTypes: c.env.me.types });
++        const boosted = applyMoveStatChanges(c.env.me.stages, contraryMoveFor(c.move, c.env.me), "self", { userTypes: c.env.me.types });
+         const after = bestAttack({
+           state: c.env.moveState,
+           attacker: c.env.me,
+diff --git a/src/lib/battle/ai/statusMoveEffects.ts b/src/lib/battle/ai/statusMoveEffects.ts
+index 40bb332..52ad45a 100644
+--- a/src/lib/battle/ai/statusMoveEffects.ts
++++ b/src/lib/battle/ai/statusMoveEffects.ts
+@@ -180,9 +180,9 @@ export function acupressureOptions(fighter: BattleFighterState): (BattleStatKey
+ /** 경혈찌르기(트랙 M2): fighter의 stat을 amount만큼 올린다(+6까지) */
+ export function applyAcupressure(fighter: BattleFighterState, stat: BattleStatKey | AccuracyEvasionKey, amount: number): void {
+   if (stat === "accuracy" || stat === "evasion") {
+-    fighter.accuracyStages = { ...fighter.accuracyStages, [stat]: Math.min(6, fighter.accuracyStages[stat] + amount) };
++    fighter.accuracyStages = { ...fighter.accuracyStages, [stat]: Math.max(-6, Math.min(6, fighter.accuracyStages[stat] + amount)) };
+   } else {
+-    fighter.stages = { ...fighter.stages, [stat]: Math.min(6, fighter.stages[stat] + amount) };
++    fighter.stages = { ...fighter.stages, [stat]: Math.max(-6, Math.min(6, fighter.stages[stat] + amount)) };
+   }
+ }
+ 
+diff --git a/src/lib/battle/mirroredEffects.ts b/src/lib/battle/mirroredEffects.ts
+index 1ead4fe..06076de 100644
+--- a/src/lib/battle/mirroredEffects.ts
++++ b/src/lib/battle/mirroredEffects.ts
+@@ -309,7 +309,7 @@ function applyStatChanges(c: MirroredCtx) {
+   });
+   c.defender.stages = c.opponentEffectsBlocked
+     ? c.defender.stages
+-    : applyMoveStatChanges(c.defender.stages, contraryMoveFor(statChangeMove, c.defender), "opponent", {
++    : applyMoveStatChanges(c.defender.stages, contraryMoveFor(statChangeMove, c.defender, c.defenderAbility), "opponent", {
+         userTypes: c.attacker.types,
+         weather: statChangeWeather,
+       });
+@@ -359,7 +359,7 @@ function applyAccuracyEvasionChanges(c: MirroredCtx) {
+   const defenderAccuracyBeforeChange = c.defender.accuracyStages.accuracy;
+   c.defender.accuracyStages = c.opponentEffectsBlocked || !landed
+     ? c.defender.accuracyStages
+-    : applyMoveAccuracyEvasionChanges(c.defender.accuracyStages, contraryMoveFor(c.effectiveMove, c.defender), "opponent", {
++    : applyMoveAccuracyEvasionChanges(c.defender.accuracyStages, contraryMoveFor(c.effectiveMove, c.defender, c.defenderAbility), "opponent", {
+         userTypes: c.attacker.types,
+       });
+   // 날카로운눈: 상대(공격측)의 기술로 자신의 명중률이 떨어지는 걸 막는다. 회피율 변화는 이
+@@ -391,7 +391,7 @@ function blockAndReflectStatDrops(c: MirroredCtx) {
+       if (reflects) {
+         c.defender.stages = { ...c.defender.stages, [stat]: c.defenderStagesBeforeMoveChange[stat] };
+         const attackerBefore = c.attacker.stages[stat];
+-        c.attacker.stages = applyStageDelta(c.attacker.stages, stat, -dropAmount);
++        c.attacker.stages = applyStageDelta(c.attacker.stages, stat, contraryDelta(c.attacker, -dropAmount));
+         const applied = attackerBefore - c.attacker.stages[stat];
+         if (applied > 0) {
+           c.reflectedStatDropAbilityName = c.defenderAbility!.name;
+@@ -1231,7 +1231,7 @@ function healAndThaw(c: MirroredCtx) {
+       c.healedAmount = Math.min(c.attacker.maxHp - c.attacker.currentHp, Math.floor(c.attacker.maxHp * fraction));
+       c.attacker.currentHp += c.healedAmount;
+       c.attacker.stockpileCount = 0;
+-      c.attacker.stages = applyStageDelta(applyStageDelta(c.attacker.stages, "def", -spent), "spd", -spent);
++      c.attacker.stages = applyStageDelta(applyStageDelta(c.attacker.stages, "def", contraryDelta(c.attacker, -spent)), "spd", contraryDelta(c.attacker, -spent));
+     }
+   }
+ }
+@@ -1379,12 +1379,12 @@ function miscMoveEffects(c: MirroredCtx) {
+       const stat = options[Math.floor(c.random() * options.length)];
+       if (stat === "accuracy" || stat === "evasion") {
+         const before = c.attacker.accuracyStages[stat];
+-        const after = Math.min(6, before + c.effectiveMove.raisesRandomStat);
++        const after = Math.max(-6, Math.min(6, before + contraryDelta(c.attacker, c.effectiveMove.raisesRandomStat)));
+         c.attacker.accuracyStages = { ...c.attacker.accuracyStages, [stat]: after };
+         c.acupressureRaised = { stat, delta: after - before };
+       } else {
+         const before = c.attacker.stages[stat];
+-        c.attacker.stages = applyStageDelta(c.attacker.stages, stat, c.effectiveMove.raisesRandomStat);
++        c.attacker.stages = applyStageDelta(c.attacker.stages, stat, contraryDelta(c.attacker, c.effectiveMove.raisesRandomStat));
+         c.acupressureRaised = { stat, delta: c.attacker.stages[stat] - before };
+       }
+     }
+diff --git a/src/lib/battle/preHitEffects.ts b/src/lib/battle/preHitEffects.ts
+index 45e1ff2..8626c7f 100644
+--- a/src/lib/battle/preHitEffects.ts
++++ b/src/lib/battle/preHitEffects.ts
+@@ -21,7 +21,7 @@ import { WEIGHT_MOVE_FALLBACK_POWER, absoluteWeightPowerValue, computeDamage, sh
+ import { applyWeatherBall, solarPowerHalved } from "@/lib/weatherEffects";
+ import { applyFieldPulse, getFieldPowerMultiplier, isMagicBounceReflectable, isOpponentTargetingMove, isPriorityMoveBlockedByField, isStatusBlockedByField, opponentEffectBlockers, targetsFoePokemon } from "@/lib/fieldEffects";
+ import { computeBattleHitChance, toxicNeverMisses } from "./hitChance";
+-import { CONFUSION_SELF_HIT_MOVE, STRUGGLE_MOVE, abilityOf, activeWeather, consumeItem, contraryDelta, hasSheerForceSecondaryEffect, isFainted, isHealingMove, isItemRemovable, opponentKey, sideOf, statusImmunitiesOf, type BattleFighterState, type BattleState } from "./state";
++import { CONFUSION_SELF_HIT_MOVE, STRUGGLE_MOVE, abilityOf, activeWeather, consumeItem, contraryDelta, contraryMoveFor, hasSheerForceSecondaryEffect, isFainted, isHealingMove, isItemRemovable, opponentKey, sideOf, statusImmunitiesOf, type BattleFighterState, type BattleState } from "./state";
+ 
+ /** resolvePreHitEffects의 단계 사이에서 공유되는 값 — 한 단계 안에서만 쓰는 변수는 각 단계 함수의 지역 변수다 */
+ interface PreHitCtx {
+@@ -583,7 +583,7 @@ function handleChargeAndCopyMoves(c: PreHitCtx) {
+       const stagesBefore = c.attacker.stages;
+       c.attacker.stages = applyMoveStatChanges(
+         c.attacker.stages,
+-        { ...c.move, statChanges: c.move.chargeStatChanges },
++        contraryMoveFor({ ...c.move, statChanges: c.move.chargeStatChanges }, c.attacker),
+         "self",
+         { userTypes: c.attacker.types },
+       );
+@@ -1186,7 +1186,7 @@ function recordUsageEffects(c: PreHitCtx) {
+     const spent = c.attacker.stockpileCount ?? 0;
+     c.attacker.stockpileCount = 0;
+     if (spent > 0) {
+-      c.attacker.stages = applyStageDelta(applyStageDelta(c.attacker.stages, "def", -spent), "spd", -spent);
++      c.attacker.stages = applyStageDelta(applyStageDelta(c.attacker.stages, "def", contraryDelta(c.attacker, -spent)), "spd", contraryDelta(c.attacker, -spent));
+     }
+   }
+ 
+diff --git a/src/lib/battle/state.ts b/src/lib/battle/state.ts
+index 9bd0140..198be90 100644
+--- a/src/lib/battle/state.ts
++++ b/src/lib/battle/state.ts
+@@ -510,8 +510,13 @@ export function activeWeather(state: BattleState): WeatherKind | undefined {
+  * 심술꾸러기(Contrary): fighter가 이 특성이면 랭크 변화 delta의 부호를 반전한다(그 외엔 그대로).
+  * 위협·EOT 랭크업·hitTrigger 자기 랭크변화 등 applyStageDelta를 직접 부르는 지점에서 delta를 감싼다.
+  */
++/** 심술꾸러기 −1 · 단순 2 · 그 외 1 — 랭크 변화량에 곱하는 값 */
++export function stageChangeFactor(ability: Ability | undefined): -1 | 1 | 2 {
++  return ability?.invertsStatChanges ? -1 : ability?.doublesStatChanges ? 2 : 1;
++}
++
+ export function contraryDelta(fighter: BattleFighterState, delta: number): number {
+-  return abilityOf(fighter)?.invertsStatChanges ? -delta : delta;
++  return delta * stageChangeFactor(abilityOf(fighter));
+ }
+ 
+ /**
+@@ -617,14 +622,16 @@ export function statDropBlockStatsOf(
+  * 복사본을 돌려준다. Contrary가 아니거나 statChanges가 없으면 원본을 그대로 반환한다.
+  * applyMoveStatChanges / applyMoveAccuracyEvasionChanges 둘 다에 이 결과를 넘기면 5스탯·명중/회피가 함께 반전된다.
+  */
+-export function contraryMoveFor(move: Move, fighter: BattleFighterState): Move {
+-  if (!abilityOf(fighter)?.invertsStatChanges || !move.statChanges) return move;
++export function contraryMoveFor(move: Move, fighter: BattleFighterState, ...resolved: [Ability | undefined] | []): Move {
++  // 틀깨기로 무시된 특성(undefined)을 넘길 수 있게 기본값 매개변수를 쓰지 않는다(grounding.ts ver.2.0 버그와 같은 함정)
++  const f = stageChangeFactor(resolved.length ? resolved[0] : abilityOf(fighter));
++  if (f === 1 || !move.statChanges) return move;
+   return {
+     ...move,
+     statChanges: move.statChanges.map((s) => ({
+       ...s,
+-      delta: s.delta === undefined ? undefined : -s.delta,
+-      setTo: s.setTo === undefined ? undefined : -s.setTo,
++      delta: s.delta === undefined ? undefined : s.delta * f,
++      setTo: s.setTo === undefined || f === 2 ? s.setTo : -s.setTo,
+     })),
+   };
+ }
+diff --git a/src/lib/battle/switching.ts b/src/lib/battle/switching.ts
+index e542c09..0a1f909 100644
+--- a/src/lib/battle/switching.ts
++++ b/src/lib/battle/switching.ts
+@@ -79,7 +79,7 @@ function applyOpponentStatDrop(
+     if (announce) log.push(announce);
+     log.push(`${targetName}의 ${ability.name}! 능력을 떨어뜨리는 효과를 되받아쳤다!`);
+     const sourceBefore = source.stages;
+-    source.stages = applyStageDelta(source.stages, stat, -drop);
++    source.stages = applyStageDelta(source.stages, stat, contraryDelta(source, -drop));
+     if (source.stages[stat] < sourceBefore[stat]) {
+       log.push(`${fighterName(source)}의 ${label}${iGa(label)} 떨어졌다!`);
+       reactToOwnStatDrop(source, sourceBefore, log);
+diff --git a/src/types/ability.ts b/src/types/ability.ts
+index 951e3df..e948135 100644
+--- a/src/types/ability.ts
++++ b/src/types/ability.ts
+@@ -635,6 +635,8 @@ export interface Ability {
+    * delta를 부호 반전한다.
+    */
+   invertsStatChanges?: boolean;
++  /** 단순(Simple): 이 포켓몬의 능력치 랭크 변화가 전부 2배로 적용된다(심술꾸러기와 같은 지점에서 곱한다). */
++  doublesStatChanges?: boolean;
+   /**
+    * 의태(Mimicry): 필드 상태에 따라 자신의 타입이 바뀐다 — 일렉트릭필드→전기, 사이코필드→에스퍼,
+    * 그래스필드→풀, 미스트필드→페어리, 필드 없음→원래 타입. 배틀 엔진이 턴 시작 시점에

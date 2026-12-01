@@ -1,7 +1,7 @@
 // node e8a6-cmp.cjs sd.json en.json — 지문 불일치 + 장면별 차이만 출력
 const fs = require("fs");
 const sd = JSON.parse(fs.readFileSync(process.argv[2], "utf8")), en = JSON.parse(fs.readFileSync(process.argv[3], "utf8"));
-const norm = (v) => (v === 'fnt' ? null : v === 'slp' ? 'sleep' : v === 'psn' ? 'poison' : v === 'tox' ? 'toxic' : v === 'brn' ? 'burn' : v === 'par' ? 'paralysis' : v);
+const norm = (v) => (v === 'fnt' ? null : v === 'slp' ? 'sleep' : v === 'psn' ? 'poison' : v === 'tox' || v === 'badly-poisoned' ? 'toxic' : v === 'brn' ? 'burn' : v === 'par' ? 'paralysis' : v);
 const TYPEKO = { Normal: '노말', Fire: '불꽃', Water: '물', Electric: '전기', Grass: '풀', Ice: '얼음', Fighting: '격투', Poison: '독', Ground: '땅', Flying: '비행', Psychic: '에스퍼', Bug: '벌레', Rock: '바위', Ghost: '고스트', Dragon: '드래곤', Dark: '악', Steel: '강철', Fairy: '페어리' };
 const koTypes = (s) => (s || '').split(',').map((t) => TYPEKO[t] || t).sort().join(',');
 const strip = (o) => { const { accuracy, ...r } = o || {}; return r; };

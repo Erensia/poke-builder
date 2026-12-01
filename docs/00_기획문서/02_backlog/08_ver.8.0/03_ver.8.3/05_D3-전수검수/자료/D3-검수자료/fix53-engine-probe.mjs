@@ -1,4 +1,4 @@
-// fix-53 검수 엔진 프로브(일회용). zz-fix53-probe.mjs.txt의 공통부 + 검수 추가 장면. 실행: cd <repo> && node <이 파일>
+// fix-53 검수 엔진 프로브(일회용). zz-fix53-probe.mjs의 공통부 + 검수 추가 장면. 실행: cd <repo> && node <이 파일>
 // 실행: cd <repo> && node <이 파일>
 import { createServer } from "vite";
 const root = process.cwd();

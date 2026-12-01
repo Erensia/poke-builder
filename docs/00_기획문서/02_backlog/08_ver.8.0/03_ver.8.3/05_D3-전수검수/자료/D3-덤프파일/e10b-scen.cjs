@@ -1,0 +1,15 @@
+const fs = require("fs");
+const table = fs.readFileSync(process.env.E8TABLE, "utf8");
+const abId = {}; for (const m of table.matchAll(/^\| ([^|\s]+) \| `([a-z]+)` \|/gm)) abId[m[1]] = m[2];
+const CTL = ["먹보", abId["먹보"]];
+const M = (sp, ab, moves, item = null) => ({ sp, ab, moves, item });
+const SNOR = ["잠만보", "Snorlax"], SPL = ["잠꼬대", "Sleep Talk"], STUFF = ["볼가득넣기", "Stuff Cheeks"];
+const SIT = ["자뭉열매", "Sitrus Berry"], WATER = ["신비의물방울", "Mystic Water"], ORAN = ["오랭열매", "Oran Berry"];
+const S = [];
+const add = (id, a, plan = [[0, 0]], extra = {}) => S.push({ id, a: [a, M(SNOR, CTL, [SPL])], d: [M(SNOR, CTL, [SPL]), M(SNOR, CTL, [SPL])], plan, acc6: true, ...extra });
+add("stuff-noitem", M(SNOR, CTL, [STUFF]));
+add("stuff-berry", M(SNOR, CTL, [STUFF], SIT));
+add("stuff-berry-half", Object.assign(M(SNOR, CTL, [STUFF], SIT), { half: true }));
+add("stuff-oran-half", Object.assign(M(SNOR, CTL, [STUFF], ORAN), { half: true }));
+add("stuff-otheritem", M(SNOR, CTL, [STUFF], WATER));
+module.exports = { S };
