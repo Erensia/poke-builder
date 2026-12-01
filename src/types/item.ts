@@ -156,6 +156,8 @@ export interface Item {
    * (critStageBonus의 종족 한정 버전 — 파오리류 전용, +2).
    */
   critStageBonusForSpecies?: { speciesIds: string[]; bonus: number };
+  /** 전기구슬: 이 종족이 지니면 공격 스탯 단계(물리 → 공격, 특수 → 특공)에 배율을 곱한다(Showdown onModifyAtk/SpA) */
+  attackStatMultiplierForSpecies?: { speciesIds: string[]; stats: ("atk" | "spa")[]; multiplier: number };
   /**
    * 그라운드코트: 이 도구를 지닌 쪽이 필드를 깔면(기술·특성 무관) 지속시간이 이 값만큼 늘어난다
    * (weatherDurationBonus·screenDurationBonus와 같은 축의 필드 버전. 기본 5턴 + 3 = 8턴).

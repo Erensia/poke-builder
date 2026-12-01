@@ -506,6 +506,8 @@ function computeOffense(c: SlotMatchupCtx) {
     defenderHasStatusCondition: c.defenderHasStatusCondition,
     field: c.field,
     defenderGrounded: c.defenderRuntime?.grounded,
+    attackerItem: c.attackerItem,
+    attackerSpeciesId: c.attackerSlot.pokemonId ?? undefined,
   });
   c.effectiveMove = _d0.effectiveMove;
   c.abilityOffenseMultiplier = _d0.abilityOffenseMultiplier;
@@ -1035,7 +1037,7 @@ export function computeSoloOffensePower(
     fieldAdjustedMove,
     [],
     undefined,
-    { weather: effectiveWeather, field, attackerHpFraction: abilityHpFraction ?? attackerHpFraction },
+    { weather: effectiveWeather, field, attackerHpFraction: abilityHpFraction ?? attackerHpFraction, attackerItem, attackerSpeciesId: attackerSlot.pokemonId ?? undefined },
   );
   // 테크니션은 솔라빔 반감보다 먼저 판정(evaluateSlotMatchup과 같게, 8.3 D3-fix-65)
   const abilityOffenseMultiplier =

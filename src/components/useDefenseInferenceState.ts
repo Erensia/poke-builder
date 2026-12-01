@@ -10,7 +10,7 @@ import {
   type InferenceInput,
   type InferenceObservation,
 } from "../lib/defenseInference";
-import { ATTACK_ABILITY_CANDIDATES, type AttackInferenceInput, type AttackObservation } from "../lib/attackInference";
+import { ATTACK_ABILITY_CANDIDATES, ATTACK_ITEM_CANDIDATES, type AttackInferenceInput, type AttackObservation } from "../lib/attackInference";
 import {
   NEUTRAL_SPEED_CONDITIONS,
   SPEED_ABILITY_CANDIDATES,
@@ -86,6 +86,9 @@ export function useDefenseInferenceState({
   const activeAbilityId = abilityOptions.includes(abilityId) ? abilityId : "";
   const atkAbilityOptions = defenderPokemon ? relevantAbilities(defenderPokemon, ATTACK_ABILITY_CANDIDATES) : [];
   const activeAtkAbilityId = atkAbilityOptions.includes(atkAbilityId) ? atkAbilityId : "";
+  // 종 한정 도구(전기구슬)는 그 종일 때만 후보 — 종이 바뀌면 가정 해제
+  const atkItemOptions = ATTACK_ITEM_CANDIDATES.filter((i) => !i.attackStatMultiplierForSpecies || (!!defender.pokemonId && i.attackStatMultiplierForSpecies.speciesIds.includes(defender.pokemonId)));
+  const activeAtkItemId = atkItemOptions.some((i) => i.id === atkItemId) ? atkItemId : "";
   // 내 포켓몬(받는 쪽)의 실제 최대 HP — 내가 받은 데미지 줄의 "맞기 전 HP" 기본값·검사 안내에 쓴다
   const myMaxHp = attackerPokemon ? computeRealStats(getEffectiveForm(attackerPokemon, attacker).baseStats, attacker.points, attacker.nature).hp : null;
 
@@ -193,8 +196,8 @@ export function useDefenseInferenceState({
   // 상대 공격(특공) 역산(3.1 C2-b) — 내 포켓몬이 맞는 쪽, 상대가 때리는 쪽
   const anyMegaReceived = completeReceived.some((c) => c.obs.megaForm);
   const attackInput = useMemo<AttackInferenceInput | null>(
-    () => buildAttackInput({ attacker, defender, completeReceived, anyMegaReceived, activeAtkAbilityId, atkItemId, atkStage, spaStage, oppBurned, weather, field, myScreen, viewMegaForms, opponentSpeed }),
-    [attacker, defender, completeReceived, anyMegaReceived, activeAtkAbilityId, atkItemId, atkStage, spaStage, oppBurned, weather, field, myScreen, viewMegaForms, opponentSpeed],
+    () => buildAttackInput({ attacker, defender, completeReceived, anyMegaReceived, activeAtkAbilityId, atkItemId: activeAtkItemId, atkStage, spaStage, oppBurned, weather, field, myScreen, viewMegaForms, opponentSpeed }),
+    [attacker, defender, completeReceived, anyMegaReceived, activeAtkAbilityId, activeAtkItemId, atkStage, spaStage, oppBurned, weather, field, myScreen, viewMegaForms, opponentSpeed],
   );
   // 상대 스피드 역산(3.1 C2-c) — 선후공 줄은 항상 완성(누가 먼저만 고르면 됨). 조건은 줄마다 다르다.
   const speedRows = useMemo(() => rows.filter((r) => r.kind === "speed"), [rows]);
@@ -240,5 +243,5 @@ export function useDefenseInferenceState({
   const messageCtx = { complete, completeReceived, speedRows, result, pending, attackResult, attackPending, speedResult, speedPending, myMaxHp };
   const rowMessage = (row: ObservationRow) => rowMessageOf(row, messageCtx);
 
-  return { weather, field, attackerCard, defenderPokemon, defenderForm, dragOverClass, dropProps, defenderActions, dragProps, defender, hasDealtRows, activeAbilityId, setAbilityId, anyMega, abilityOptions, itemId, setItemId, defStage, setDefStage, spdStage, setSpdStage, tolerant, setTolerant, hasReceivedRows, activeAtkAbilityId, setAtkAbilityId, anyMegaReceived, atkAbilityOptions, atkItemId, setAtkItemId, atkStage, setAtkStage, spaStage, setSpaStage, oppBurned, setOppBurned, rows, rowMessage, megas, attackerPokemon, changeKind, updateRow, setMovePickerRow, removeRow, setToxicTurn, updateCond, speedAbilityOptions, anyMegaSpeed, myQuickFeet, addRow, onReset, myMaxHp, pending, attackPending, speedPending, result, attackResult, speedResult, rowIdsByObservation, receivedRowNos, combined, speedRowNos, complete, myScreen, movePickerRow, attacker, oppSpeed, setOppSpeed, oppAttack, setOppAttack, needsSpeed, needsAttack, fillSpeed, fillAttack };
+  return { weather, field, attackerCard, defenderPokemon, defenderForm, dragOverClass, dropProps, defenderActions, dragProps, defender, hasDealtRows, activeAbilityId, setAbilityId, anyMega, abilityOptions, itemId, setItemId, defStage, setDefStage, spdStage, setSpdStage, tolerant, setTolerant, hasReceivedRows, activeAtkAbilityId, setAtkAbilityId, anyMegaReceived, atkAbilityOptions, atkItemOptions, activeAtkItemId, atkItemId, setAtkItemId, atkStage, setAtkStage, spaStage, setSpaStage, oppBurned, setOppBurned, rows, rowMessage, megas, attackerPokemon, changeKind, updateRow, setMovePickerRow, removeRow, setToxicTurn, updateCond, speedAbilityOptions, anyMegaSpeed, myQuickFeet, addRow, onReset, myMaxHp, pending, attackPending, speedPending, result, attackResult, speedResult, rowIdsByObservation, receivedRowNos, combined, speedRowNos, complete, myScreen, movePickerRow, attacker, oppSpeed, setOppSpeed, oppAttack, setOppAttack, needsSpeed, needsAttack, fillSpeed, fillAttack };
 }

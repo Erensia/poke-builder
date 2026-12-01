@@ -262,6 +262,8 @@ function applyFutureSight(ctx: EndOfTurnFighterContext): void {
     defenderHpIsFull: fighter.currentHp === fighter.maxHp,
     defenderHasStatusCondition: fighter.status.condition !== null,
     field: state.field,
+    attackerItem,
+    attackerSpeciesId: src.slot.pokemonId,
   });
   // rollHit(preHitEffects)과 같은 판정: 무적 은신(공중날기 등) 중이면 빗나가고, 아니면 명중·회피 랭크로 굴린다
   const hideType = fighter.chargingMoveId ? getMove(fighter.chargingMoveId)?.chargeHideType : undefined;

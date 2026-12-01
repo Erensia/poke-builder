@@ -59,7 +59,8 @@ export const ATTACK_ITEM_CANDIDATES: Item[] = ITEMS.filter(
     i.moveCategoryMultiplier !== undefined ||
     i.powerMultiplier !== undefined ||
     i.superEffectiveMultiplier !== undefined ||
-    i.consecutiveSameMoveMultiplier !== undefined,
+    i.consecutiveSameMoveMultiplier !== undefined ||
+    i.attackStatMultiplierForSpecies !== undefined,
 );
 
 export interface AttackObservation {
