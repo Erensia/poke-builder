@@ -229,6 +229,7 @@ interface ActionCtx {
   itemSwapFailed: boolean;
   painSplitHp: number | undefined;
   stockpileHealFailed: boolean;
+  strengthSapFailed: boolean;
   recycledItemName: string | undefined;
   recycleFailed: boolean;
   copiedStagesFromName: string | undefined;
@@ -376,6 +377,10 @@ function resolveMirroredPhase(c: ActionCtx) {
   c.itemSwapFailed = mirrorResult.itemSwapFailed;
   c.painSplitHp = mirrorResult.painSplitHp;
   c.stockpileHealFailed = mirrorResult.stockpileHealFailed;
+  c.strengthSapFailed = mirrorResult.strengthSapFailed;
+  // 힘흡수 해감액 피해(변화기라 피격 단계 값은 0). 앞 단계 값이 있으면 더한다
+  c.liquidOozeDamage += mirrorResult.liquidOozeDamage;
+  c.liquidOozeAbilityName ??= mirrorResult.liquidOozeAbilityName;
   c.recycledItemName = mirrorResult.recycledItemName;
   c.recycleFailed = mirrorResult.recycleFailed;
   c.copiedStagesFromName = mirrorResult.copiedStagesFromName;
@@ -855,6 +860,7 @@ function collectResult(c: ActionCtx) {
     itemSwapFailed: c.itemSwapFailed || undefined,
     painSplitHp: c.painSplitHp,
     stockpileHealFailed: c.stockpileHealFailed || undefined,
+    strengthSapFailed: c.strengthSapFailed || undefined,
     recycledItemName: c.recycledItemName,
     recycleFailed: c.recycleFailed || undefined,
     copiedStagesFromName: c.copiedStagesFromName,
