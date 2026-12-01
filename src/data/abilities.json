@@ -1240,7 +1240,8 @@
   {
     "id": "단순",
     "name": "단순",
-    "description": "능력치의 랭크 변화가 2배로 적용된다."
+    "description": "능력치의 랭크 변화가 2배로 적용된다.",
+    "doublesStatChanges": true
   },
   {
     "id": "퍼코트",

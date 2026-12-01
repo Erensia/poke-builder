@@ -793,7 +793,7 @@ function evaluateAcupressure(ctx: EffectContext, base: RaceInputs): EffectEvalua
   if (stats.length === 0) return undefined;
   const branches = stats.map((stat) => {
     const clone = cloneBattleState(state);
-    applyAcupressure(clone[key], stat, move.raisesRandomStat!);
+    applyAcupressure(clone[key], stat, contraryDelta(clone[key], move.raisesRandomStat!));
     return { weight: 1 / stats.length, hit: currentRace(clone, key, myMoves), party: { model: createPartyModel(clone, key), turns: Infinity } };
   });
   return { hit: branches[0].hit, base, hitChance: 1, carry: 0, kind: "acupressure", branches };
@@ -1247,7 +1247,7 @@ function evaluateStatusSupport(c: MoveOptionCtx) {
         };
         c.option.support = { kind: "other", before: 0, after: 0, bestKillTurns, extended: true };
       } else if (kind === "setup") {
-        const boosted = applyMoveStatChanges(c.env.me.stages, c.move, "self", { userTypes: c.env.me.types });
+        const boosted = applyMoveStatChanges(c.env.me.stages, contraryMoveFor(c.move, c.env.me), "self", { userTypes: c.env.me.types });
         const after = bestAttack({
           state: c.env.moveState,
           attacker: c.env.me,
