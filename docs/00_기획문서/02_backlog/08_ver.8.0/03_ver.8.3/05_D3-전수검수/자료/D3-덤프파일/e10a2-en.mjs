@@ -45,7 +45,7 @@ try {
       for (const [ac, dc] of sc.plan) {
         const a0 = st.a.currentHp, d0 = st.b.currentHp, dn = st.b.slot.pokemonId;
         const aCmd = typeof ac === "number" ? { kind: "move", move: A[st.sideA ? st.sideA.activeIndex : 0].moves[ac] } : { kind: "switch", toIndex: st.sideA.activeIndex === 0 ? 1 : 0 };
-        const dCmd = dc === "s1" ? { kind: "switch", toIndex: 1 } : { kind: "move", move: D[st.sideB ? st.sideB.activeIndex : 0].moves[dc] };
+        const dCmd = dc === "s1" ? { kind: "switch", toIndex: st.sideB.activeIndex === 0 ? 1 : 0 } : { kind: "move", move: D[st.sideB ? st.sideB.activeIndex : 0].moves[dc] };
         const o = rt.runTurn(st, aCmd, dCmd, () => (sc.rnd ?? 0.999));
         st = o.nextState ?? o.partialResult;
         const stg = (f) => nz({ atk: f.stages.atk, def: f.stages.def, spa: f.stages.spa, spd: f.stages.spd, spe: f.stages.spe, accuracy: f.accuracyStages.accuracy === 6 ? 0 : f.accuracyStages.accuracy, evasion: f.accuracyStages.evasion });

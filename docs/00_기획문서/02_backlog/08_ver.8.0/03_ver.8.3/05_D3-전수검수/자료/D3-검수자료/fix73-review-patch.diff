@@ -1,0 +1,26 @@
+diff --git a/src/data/abilities.json b/src/data/abilities.json
+index 7b108431..8e8afd2c 100644
+--- a/src/data/abilities.json
++++ b/src/data/abilities.json
+@@ -18,7 +18,7 @@
+   {
+     "id": "선파워",
+     "name": "선파워",
+-    "description": "쾌청 상태일 때 특수공격이 1.5배로 증가한다.",
++    "description": "쾌청 상태일 때 특수공격이 1.5배로 증가하지만, 매턴 종료 시 최대 HP의 1/8만큼 피해를 입는다.",
+     "modifiers": [
+       {
+         "scope": "offense",
+@@ -29,7 +29,11 @@
+           "weatherIs": "쾌청"
+         }
+       }
+-    ]
++    ],
++    "weatherEndOfTurnDamageDenominator": {
++      "weather": "쾌청",
++      "denominator": 8
++    }
+   },
+   {
+     "id": "단단한발톱",
