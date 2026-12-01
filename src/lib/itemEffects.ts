@@ -59,7 +59,7 @@ export function getItemOffenseMultiplier(
 
 /**
  * 방어측이 지닌 나무열매(카리열매 등 18종)가 이번 피격에 주는 방어 배율. 타입이 일치하고
- * 상성이 2배 이상("효과가 굉장하다")이며 아직 안 쓴 상태일 때만 데미지를 반감시킨다.
+ * 상성이 2배 이상("효과가 굉장하다")이며 아직 안 쓴 상태일 때만 데미지를 반감시킨다. 카리열매(노말)만 예외로 상성과 무관하게(면역 제외) 발동한다.
  * bulkMultiplier는 데미지 공식에서 나누는 값이라, 데미지를 반으로 줄이려면 2를 반환해야 한다.
  * 실제로 소모됐는지는 consumed로 알려준다 — 호출부가 BattleFighterState.itemConsumed를 갱신해야 한다.
  */
@@ -150,7 +150,9 @@ export function getBerryDefenseResult(
   ripen = false,
 ): { bulkMultiplier: number; consumed: boolean } {
   if (!item?.resistsSuperEffectiveType || alreadyConsumed) return { bulkMultiplier: 1, consumed: false };
-  if (moveType !== item.resistsSuperEffectiveType || typeEffectiveness < 2) {
+  // 카리열매(노말)는 상성과 무관하게 발동한다(Showdown chilanberry — typeMod 조건 없음). 단 면역(상성 0)은 피해가 없으니 먹지 않는다(8.3 D3-fix-76 R3).
+  const needed = item.resistsSuperEffectiveType === "노말" ? typeEffectiveness > 0 : typeEffectiveness >= 2;
+  if (moveType !== item.resistsSuperEffectiveType || !needed) {
     return { bulkMultiplier: 1, consumed: false };
   }
   // 자바열매류는 데미지 1/2 경감(내구력 배율 2). 숙성이면 데미지 1/4로(내구력 배율 4).
