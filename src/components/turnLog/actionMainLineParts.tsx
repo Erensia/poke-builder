@@ -399,6 +399,7 @@ export function ActionMainLineTail({ action, actorName, defenderName }: ActionMa
       {!action.blockedReason && action.hit && action.tailwindSet && <> · 순풍이 불기 시작했다!</>}
       {!action.blockedReason && action.hit && action.tailwindSetFailed && <> · 그러나 실패했다!</>}
       {!action.blockedReason && action.hit && action.stockpileHealFailed && <> · 그러나 실패했다!</>}
+      {!action.blockedReason && action.hit && action.strengthSapFailed && <> · 그러나 실패했다!</>}
       {!action.blockedReason && action.hit && action.recycledItemName && (
         <>
           {" "}

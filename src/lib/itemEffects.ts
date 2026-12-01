@@ -87,7 +87,7 @@ export function getDrainHealMultiplier(item: Item | undefined): number {
 }
 
 /**
- * 큰뿌리 대상 회복(흡수 기술·뿌리박기·아쿠아링·씨뿌리기)의 최종 회복량(8.3 D3-fix-32, Showdown `heal` → `bigroot.onTryHeal`):
+ * 큰뿌리 대상 회복(흡수 기술·뿌리박기·아쿠아링·씨뿌리기·힘흡수 회복)의 최종 회복량(8.3 D3-fix-32, Showdown `heal` → `bigroot.onTryHeal`):
  * 회복량을 먼저 `trunc`하고, 큰뿌리면 ×5324/4096(0.5 내림). AI 흡수 추정은 연속 기대값이라 이 함수 대신 `getDrainHealMultiplier`를 쓴다.
  */
 export function healWithBigRoot(amount: number, item: Item | undefined): number {

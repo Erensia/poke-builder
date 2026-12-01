@@ -374,6 +374,8 @@ export interface ActionLogEntry {
   tailwindSetFailed?: boolean;
   /** 꿀꺽(트랙 M1)이 비축이 없어 실패했으면 true */
   stockpileHealFailed?: boolean;
+  /** 힘흡수가 상대 공격 −6이라 실패했으면 true(8.3 D3-fix-75) */
+  strengthSapFailed?: boolean;
   /** 리사이클(트랙 M1)로 되찾은 도구 이름 / 되찾을 도구가 없어 실패했으면 true */
   recycledItemName?: string;
   recycleFailed?: boolean;
