@@ -1,0 +1,152 @@
+diff --git a/src/lib/attackInference.ts b/src/lib/attackInference.ts
+index 345ede9..d4bce3d 100644
+--- a/src/lib/attackInference.ts
++++ b/src/lib/attackInference.ts
+@@ -299,6 +299,7 @@ function prepareObservations(input: AttackInferenceInput): { prepared: PreparedO
+       return;
+     }
+     if (res.berryBulkMultiplier > 1) itemConsumed = true;
++    if (obs.move.targetItemPowerMultiplier && !getAbility(defender.ability ?? "")?.preventsItemLoss) itemConsumed = true;
+     if (obs.move.dynamicCategoryByHigherDamage) {
+       // 셸암즈(8.2 I1): 분류를 평가기가 다시 정하지 않게 물리/특수 기술로 고정하고, 화상·근성류 보정도 분류별로 다시 구한다
+       const asCategory = (category: "physical" | "special"): Move => ({ ...obs.move, category, makesContact: category === "physical", dynamicCategoryByHigherDamage: undefined });
+diff --git a/src/lib/battle/ai/moveDamage.ts b/src/lib/battle/ai/moveDamage.ts
+index 21b5c74..fc941d0 100644
+--- a/src/lib/battle/ai/moveDamage.ts
++++ b/src/lib/battle/ai/moveDamage.ts
+@@ -1,7 +1,8 @@
+ import { type Move } from "@/types/move";
++import { getKnockOffPowerMultiplier } from "@/lib/itemEffects";
+ import type { DamageParts } from "@/lib/damageFormula";
+ import { type PokemonType } from "@/types/pokemon-type";
+-import { getPokemon } from "@/lib/data";
++import { getItem, getPokemon } from "@/lib/data";
+ import { resolveEffectiveDefenderAbility } from "@/lib/abilityModifiers";
+ import { evaluateSlotMatchup, type RuntimeCombatant, type SlotMatchupOptions } from "@/lib/matchupEvaluator";
+ import { critChance } from "@/lib/accuracyCrit";
+@@ -67,6 +68,7 @@ function runtimeOf(fighter: BattleFighterState, types?: PokemonType[], state?: B
+     realStats: state?.wonderRoomTurnsRemaining !== undefined ? { ...stats, def: stats.spd, spd: stats.def } : stats,
+     abilityId: fighter.effectiveAbilityId,
+     itemId: effectiveHeldItem(fighter, state)?.id ?? null,
++    heldItemId: fighter.currentItemId,
+     weightKg,
+     grounded: state ? isGrounded(state, types ? { ...fighter, types } : fighter) : undefined,
+   };
+@@ -405,11 +407,16 @@ function estimateMoveHitsCore(ctx: MoveHitContext, baseMove: Move): MoveHitEstim
+   const bonusParts = failedBonus ? variant({ attackerMoveFailedLastTurn: true }) : undefined;
+   const bonusCrit = failedBonus && critParts ? variant({ critical: true, attackerMoveFailedLastTurn: true }) : undefined;
+   const afterFirst = (p: DamageParts | undefined) => (p ? { ...p, firstHitFinalMultiplier: undefined } : undefined);
++  // 탁쳐서떨구기(fix-79): 첫 사용에 도구를 떨어뜨리면(점착 제외 — 틀깨기는 defenderAbility에서 이미 지워짐) 둘째 사용부터 ×1.5가 없다
++  const knocksOff = !!move.targetItemPowerMultiplier && !defenderAbility?.preventsItemLoss &&
++    getKnockOffPowerMultiplier(move, defender.currentItemId ? getItem(defender.currentItemId) : undefined) !== 1;
++  const restParts = knocksOff ? (variant({ defenderItemConsumed: true }) ?? parts) : parts;
++  const restCritParts = knocksOff && critParts ? variant({ critical: true, defenderItemConsumed: true }) : critParts;
+   const model: KillModel = {
+     first: bonusParts ?? parts,
+-    rest: afterFirst(parts)!,
++    rest: afterFirst(restParts)!,
+     firstCrit: bonusCrit ?? critParts,
+-    restCrit: afterFirst(critParts),
++    restCrit: afterFirst(restCritParts),
+     critChance: critParts ? Math.min(1, critP) : 0,
+     defenseStat: result.defenseStat,
+     hitCounts,
+diff --git a/src/lib/battle/preHitEffects.ts b/src/lib/battle/preHitEffects.ts
+index a16f26a..e9be44f 100644
+--- a/src/lib/battle/preHitEffects.ts
++++ b/src/lib/battle/preHitEffects.ts
+@@ -9,6 +9,7 @@ import { type PokemonType } from "@/types/pokemon-type";
+ import { type ActionBlockReason, type ActionLogEntry, type FighterKey } from "@/types/battle";
+ import { NO_STATUS_CONDITION, type StatusConditionState } from "@/types/status";
+ import { getAbility, getItem, getMove, getPokemon } from "@/lib/data";
++import { getKnockOffPowerMultiplier } from "@/lib/itemEffects";
+ import { computeRealStats } from "@/lib/statCalculator";
+ import { applyMoveStatChanges, applyStageDelta } from "@/lib/statStages";
+ import { getAbilityPriorityBoost, powerConditionedOffenseMultiplier, resolveEffectiveDefenderAbility } from "@/lib/abilityModifiers";
+@@ -20,7 +21,7 @@ import { WEIGHT_MOVE_FALLBACK_POWER, absoluteWeightPowerValue, computeDamage, sh
+ import { applyWeatherBall, solarPowerHalved } from "@/lib/weatherEffects";
+ import { applyFieldPulse, getFieldPowerMultiplier, isMagicBounceReflectable, isOpponentTargetingMove, isPriorityMoveBlockedByField, isStatusBlockedByField, opponentEffectBlockers, targetsFoePokemon } from "@/lib/fieldEffects";
+ import { computeBattleHitChance, toxicNeverMisses } from "./hitChance";
+-import { CONFUSION_SELF_HIT_MOVE, STRUGGLE_MOVE, abilityOf, activeWeather, consumeItem, contraryDelta, contraryMoveFor, hasSheerForceSecondaryEffect, fighterWeightKg, isFainted, isHealingMove, isItemRemovable, opponentKey, sideOf, statusImmunitiesOf, type BattleFighterState, type BattleState } from "./state";
++import { CONFUSION_SELF_HIT_MOVE, STRUGGLE_MOVE, abilityOf, activeWeather, consumeItem, contraryDelta, contraryMoveFor, hasSheerForceSecondaryEffect, fighterWeightKg, isFainted, isHealingMove, opponentKey, sideOf, statusImmunitiesOf, type BattleFighterState, type BattleState } from "./state";
+ 
+ /** resolvePreHitEffects의 단계 사이에서 공유되는 값 — 한 단계 안에서만 쓰는 변수는 각 단계 함수의 지역 변수다 */
+ interface PreHitCtx {
+@@ -1070,8 +1071,9 @@ function applyConditionalPower(c: PreHitCtx) {
+ 
+   // 탁쳐서떨구기: 떨어뜨릴 수 있는 도구를 지닌 상대에게는 위력 배율(1.5). 8.3 fix-72: 점착은 제거만 막고 배율은 유지(Showdown onBasePower는
+   // 도구 자체의 onTakeItem만 본다) — 그래서 방어자 특성을 넘기지 않는다. 메가스톤 제외는 isItemRemovable 안에 그대로 있다.
+-  if (c.effectiveMove.targetItemPowerMultiplier && c.effectiveMove.power !== null && isItemRemovable(c.defender, undefined)) {
+-    c.effectiveMove = { ...c.effectiveMove, power: Math.floor(c.effectiveMove.power * c.effectiveMove.targetItemPowerMultiplier) };
++  if (c.effectiveMove.power !== null) {
++    const ko = getKnockOffPowerMultiplier(c.effectiveMove, c.defender.currentItemId ? getItem(c.defender.currentItemId) : undefined, false);
++    if (ko !== 1) c.effectiveMove = { ...c.effectiveMove, power: Math.floor(c.effectiveMove.power * ko) };
+   }
+   // 돌림노래(8.3 A2, Showdown round): 같은 턴에 앞서 쓰인 돌림노래가 있으면 2배(60→120, 누적 없음). 연속 턴 사용은 세지 않는다.
+   // 마커는 포켓몬이 아니라 배틀 상태 — 앞선 포켓몬이 레드카드로 교체돼도 뒤에 대기 중인 행동은 2배다. 호출 기술(잠꼬대·흉내쟁이)로 나온 쪽은
+diff --git a/src/lib/defenseInference.ts b/src/lib/defenseInference.ts
+index ea4c7ef..10e642a 100644
+--- a/src/lib/defenseInference.ts
++++ b/src/lib/defenseInference.ts
+@@ -506,6 +506,7 @@ function prepareObservations(input: InferenceInput): { prepared: PreparedObserva
+       return;
+     }
+     if (res.berryBulkMultiplier > 1) itemConsumed = true;
++    if (obs.move.targetItemPowerMultiplier && !getAbility(slotAtHit.ability ?? "")?.preventsItemLoss) itemConsumed = true;
+     errors.push(null);
+     let alts: PreparedObservation["alts"];
+     if (latent) {
+diff --git a/src/lib/itemEffects.ts b/src/lib/itemEffects.ts
+index ccdd76d..e861aed 100644
+--- a/src/lib/itemEffects.ts
++++ b/src/lib/itemEffects.ts
+@@ -4,6 +4,14 @@ import type { Move } from "../types/move";
+ import type { StatusCondition } from "../types/status";
+ import type { AccuracyEvasionStages, StatStages } from "../types/battleStats";
+ 
++/**
++ * 탁쳐서떨구기 위력 배율(8.3 D3-fix-79, fix-79 검수용 임시 패치). 엔진·평가기 공용.
++ */
++export function getKnockOffPowerMultiplier(move: Move, item: Item | undefined, consumed = false): number {
++  if (!move.targetItemPowerMultiplier || !item || consumed || item.category === "mega-stone") return 1;
++  return move.targetItemPowerMultiplier;
++}
++
+ /** 메트로놈: 연속 같은 기술 스트릭에 따른 위력 배율. streak=1(첫 사용)이면 아직 보너스 없음(1배) */
+ function consecutiveSameMoveMultiplier(item: Item | undefined, streak: number): number {
+   if (!item?.consecutiveSameMoveMultiplier || streak <= 1) return 1;
+diff --git a/src/lib/matchupEvaluator.ts b/src/lib/matchupEvaluator.ts
+index 33ae183..0d35521 100644
+--- a/src/lib/matchupEvaluator.ts
++++ b/src/lib/matchupEvaluator.ts
+@@ -7,7 +7,7 @@ import type { FieldKind } from "../types/field";
+ import type { PokemonType } from "../types/pokemon-type";
+ import type { BaseStats } from "../types/stats";
+ import { getPokemon, getAbility, getItem } from "./data";
+-import { getBerryDefenseResult, getItemBasePowerMultiplier, getItemFinalMultiplier, getItemOffenseMultiplier } from "./itemEffects";
++import { getBerryDefenseResult, getKnockOffPowerMultiplier, getItemBasePowerMultiplier, getItemFinalMultiplier, getItemOffenseMultiplier } from "./itemEffects";
+ import { getEffectiveForm, getEffectiveGender, type FormSource } from "./pokemonForm";
+ import { computeRealStats } from "./statCalculator";
+ import { computeSpeedWithEffects } from "./speedStat";
+@@ -163,6 +163,8 @@ export interface RuntimeCombatant {
+   abilityId: string | null;
+   /** null이면 도구 없음(소모·강탈·서투름 포함) */
+   itemId: string | null;
++  /** 탁쳐서떨구기 배율용 — 서투름·매직룸과 무관하게 실제로 지닌 도구(fix-79). 생략하면 itemId */
++  heldItemId?: string | null;
+   weightKg?: number;
+   /** 트랙 M4: 지금 땅에 있는지(배틀 접지 판정). 생략하면 기존 판정(땅 기술 면역은 타입·특성·도구, 필드는 모두 땅) */
+   grounded?: boolean;
+@@ -442,6 +444,12 @@ function resolveVariablePowerMove(c: SlotMatchupCtx) {
+           : WEIGHT_MOVE_FALLBACK_POWER,
+     };
+   }
++  // 탁쳐서떨구기(fix-79 임시 패치): 엔진 preHitEffects와 같은 판정
++  if (variablePowerMove.power !== null) {
++    const held = c.defenderRuntime?.heldItemId;
++    const ko = getKnockOffPowerMultiplier(c.move, held !== undefined ? (held ? getItem(held) : undefined) : c.defenderItem, !!c.defenderItemConsumed);
++    if (ko !== 1) variablePowerMove = { ...variablePowerMove, power: Math.floor(variablePowerMove.power * ko) };
++  }
+   // 분화·해수스파우팅(ver.1.9): 위력 = 최대 위력 × 공격측 HP 비율(생략하면 풀피)
+   if (variablePowerMove.userHpScaledPower) {
+     variablePowerMove = {
