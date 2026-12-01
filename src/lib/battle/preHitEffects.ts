@@ -1064,8 +1064,9 @@ function applyConditionalPower(c: PreHitCtx) {
     if (met) c.effectiveMove = { ...c.effectiveMove, power: c.effectiveMove.power * 2 };
   }
 
-  // 탁쳐서떨구기: 떨어뜨릴 수 있는 도구를 지닌 상대에게는 위력 배율(1.5)
-  if (c.effectiveMove.targetItemPowerMultiplier && c.effectiveMove.power !== null && isItemRemovable(c.defender, c.defenderAbility)) {
+  // 탁쳐서떨구기: 떨어뜨릴 수 있는 도구를 지닌 상대에게는 위력 배율(1.5). 8.3 fix-72: 점착은 제거만 막고 배율은 유지(Showdown onBasePower는
+  // 도구 자체의 onTakeItem만 본다) — 그래서 방어자 특성을 넘기지 않는다. 메가스톤 제외는 isItemRemovable 안에 그대로 있다.
+  if (c.effectiveMove.targetItemPowerMultiplier && c.effectiveMove.power !== null && isItemRemovable(c.defender, undefined)) {
     c.effectiveMove = { ...c.effectiveMove, power: Math.floor(c.effectiveMove.power * c.effectiveMove.targetItemPowerMultiplier) };
   }
   // 돌림노래(8.3 A2, Showdown round): 같은 턴에 앞서 쓰인 돌림노래가 있으면 2배(60→120, 누적 없음). 연속 턴 사용은 세지 않는다.
