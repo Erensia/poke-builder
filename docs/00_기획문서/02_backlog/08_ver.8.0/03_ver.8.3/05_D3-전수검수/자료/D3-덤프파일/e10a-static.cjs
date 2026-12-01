@@ -2,7 +2,7 @@
 // 사용: node e10a-static.cjs <Showdown 빌드 폴더>   (대응표 E10-기술대응표.json 필요)
 const path = require("path");
 const PS = process.argv[2];
-const { Dex } = require(PS + "/dist/sim");
+const Dex = require(PS + "/dist/sim").Dex.forFormat("gen9championsbssregmc"); // 기본 Dex가 아니라 Champions 모드 데이터(문포스 10%·골드러시 −2 등이 다르다)
 const moves = require("../../../../../../../../src/data/moves.json");
 const map = require("../D3-검수자료/E10-기술대응표.json");
 const byKo = Object.fromEntries(moves.map((m) => [m.name, m]));
