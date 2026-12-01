@@ -201,6 +201,13 @@ export function getItemSpeedMultiplier(item: Item | undefined): number {
   return item?.speedMultiplier ?? 1;
 }
 
+/** 전기구슬: 종 한정 공격 스탯 배율. 분류가 물리면 공격, 특수면 특공(바디프레스·속임수도 분류 기준 — Showdown getDamage). 종은 slot.pokemonId(변신 무관) */
+export function getItemAttackStatMultiplier(item: Item | undefined, holderSpeciesId: string | undefined, category: Move["category"]): number {
+  const b = item?.attackStatMultiplierForSpecies;
+  if (!b || !holderSpeciesId || !b.speciesIds.includes(holderSpeciesId)) return 1;
+  return b.stats.includes(category === "special" ? "spa" : "atk") ? b.multiplier : 1;
+}
+
 /**
  * 초점렌즈: 급소율 랭크에 항상 더해지는 보너스. 대파(critStageBonusForSpecies)는 종족이 목록에
  * 있을 때만 더해진다 — holderSpeciesId를 안 넘기면(매치업 페이지 등) 그 보너스는 적용 안 된다.

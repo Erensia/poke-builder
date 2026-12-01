@@ -6,7 +6,6 @@ import {
   TOXIC_ID,
   ITEM_END_TURN_IDS,
 } from "../lib/defenseInference";
-import { ATTACK_ITEM_CANDIDATES } from "../lib/attackInference";
 import type { RowKind } from "../lib/inferenceDraft";
 import { InfoTooltip } from "./InfoTooltip";
 import { STAGE_OPTIONS, megaOf } from "./defenseInferenceHelpers";
@@ -204,7 +203,7 @@ export function ObservationsSection({ s }: { s: ReturnType<typeof useDefenseInfe
 
 /** DefenseInferencePanel의 일부 화면 — 세션(useDefenseInferenceState 결과)에서 필요한 값만 꺼내 쓴다 */
 export function AssumptionsSection({ s }: { s: ReturnType<typeof useDefenseInferenceState> }) {
-  const { hasDealtRows, activeAbilityId, setAbilityId, defenderPokemon, anyMega, abilityOptions, itemId, setItemId, defStage, setDefStage, spdStage, setSpdStage, tolerant, setTolerant, hasReceivedRows, activeAtkAbilityId, setAtkAbilityId, anyMegaReceived, atkAbilityOptions, atkItemId, setAtkItemId, atkStage, setAtkStage, spaStage, setSpaStage, oppBurned, setOppBurned, oppSpeed, setOppSpeed, oppAttack, setOppAttack, needsSpeed, needsAttack, fillSpeed, fillAttack } = s;
+  const { hasDealtRows, activeAbilityId, setAbilityId, defenderPokemon, anyMega, abilityOptions, itemId, setItemId, defStage, setDefStage, spdStage, setSpdStage, tolerant, setTolerant, hasReceivedRows, activeAtkAbilityId, setAtkAbilityId, anyMegaReceived, atkAbilityOptions, atkItemOptions, activeAtkItemId, setAtkItemId, atkStage, setAtkStage, spaStage, setSpaStage, oppBurned, setOppBurned, oppSpeed, setOppSpeed, oppAttack, setOppAttack, needsSpeed, needsAttack, fillSpeed, fillAttack } = s;
   return (
     <>
       <section className="dinf-section">
@@ -278,9 +277,9 @@ export function AssumptionsSection({ s }: { s: ReturnType<typeof useDefenseInfer
               </label>
               <label>
                 상대 공격 보정 도구
-                <select value={anyMegaReceived ? "" : atkItemId} onChange={(e) => setAtkItemId(e.target.value)} disabled={anyMegaReceived}>
+                <select value={anyMegaReceived ? "" : activeAtkItemId} onChange={(e) => setAtkItemId(e.target.value)} disabled={anyMegaReceived}>
                   <option value="">{anyMegaReceived ? "메가스톤 (보정 도구 사용 불가)" : "모름 (보정 도구 없음으로 가정)"}</option>
-                  {ATTACK_ITEM_CANDIDATES.map((item) => (
+                  {atkItemOptions.map((item) => (
                     <option key={item.id} value={item.id}>
                       {getItem(item.id)?.name ?? item.id}
                     </option>

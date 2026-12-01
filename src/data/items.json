@@ -190,7 +190,8 @@
     "flingStatus": "paralysis",
     "name": "전기구슬",
     "description": "피카츄의 공격, 특수공격이 2배가 된다.",
-    "category": "held-item"
+    "category": "held-item",
+    "attackStatMultiplierForSpecies": { "speciesIds": ["피카츄"], "stats": ["atk", "spa"], "multiplier": 2 }
   },
   {
     "id": "기합의띠",

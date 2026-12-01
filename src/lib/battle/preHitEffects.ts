@@ -867,6 +867,8 @@ function resolveDynamicMoveType(c: PreHitCtx) {
   };
 
   // evaluateSlotMatchup(1턴 스냅샷 판정)과 같은 로직을 공유 — 특성 배율/타입 변경/자속/상대 상성
+  // 8.3 fix-77: 전기구슬(공격 스탯 ×2)은 여기서 곱한다. 던지기가 도구를 소모하는 곳보다 앞이라 던지는 그 타격에도 ×2가 걸린다
+  // (Showdown fling은 던지는 타격의 피해 계산 때 아직 도구를 지니고 있다). 이 호출 순서를 바꾸지 말 것.
   const _d0 = resolveMoveContext(c.attackerAbility, fieldAdjustedMove, c.defender.types, c.defenderAbility, {
     weather: activeWeather(c.state),
     defenderItem: c.defenderItem,
@@ -875,6 +877,8 @@ function resolveDynamicMoveType(c: PreHitCtx) {
     defenderHpIsFull: c.defender.currentHp === c.defender.maxHp,
     defenderHasStatusCondition: c.defender.status.condition !== null,
     field: c.state.field,
+    attackerItem: c.attackerItem,
+    attackerSpeciesId: c.attacker.slot.pokemonId,
   });
   c.contextEffectiveMove = _d0.effectiveMove;
   c.abilityOffenseMultiplier = _d0.abilityOffenseMultiplier;

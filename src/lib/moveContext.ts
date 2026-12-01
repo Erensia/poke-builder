@@ -7,6 +7,7 @@ import type { FieldKind } from "../types/field";
 import { resolveAbilityOffense, resolveAbilityDefense, resolveStabMultiplier } from "./abilityModifiers";
 import { getEffectiveness } from "./typeEffectiveness";
 import { needsLivingTarget } from "./fieldEffects";
+import { getItemAttackStatMultiplier } from "./itemEffects";
 
 /**
  * 기술 하나가 공격측→방어측으로 나갈 때 항상 필요한 배율/실효 기술을 한 번에 계산한다.
@@ -59,6 +60,9 @@ interface MoveContextOptions {
    * 공중(비행·부유·풍선·전자부유)이면 면역, 땅(중력·떨어뜨리기·검은철구)이면 비행 타입이어도 맞는다. 안 넘기면 기존 판정.
    */
   defenderGrounded?: boolean;
+  /** 전기구슬(종 한정 공격 스탯 배율)용 공격측 실효 도구·종 */
+  attackerItem?: Item;
+  attackerSpeciesId?: string;
 }
 
 export function resolveMoveContext(
@@ -68,7 +72,7 @@ export function resolveMoveContext(
   defenderAbility: Ability | undefined,
   options: MoveContextOptions = {},
 ): MoveContext {
-  const { weather, defenderItem, attackerHpFraction, defenderHpIsFull = true, defenderHasStatusCondition = false, field, defenderGrounded } = options;
+  const { weather, defenderItem, attackerHpFraction, defenderHpIsFull = true, defenderHasStatusCondition = false, field, defenderGrounded, attackerItem, attackerSpeciesId } = options;
   const abilityOffense = resolveAbilityOffense(attackerAbility, move, weather, attackerHpFraction);
   const effectiveMove = abilityOffense.overrideMoveType ? { ...move, type: abilityOffense.overrideMoveType } : move;
 
@@ -160,10 +164,11 @@ export function resolveMoveContext(
     abilityDefenseMultiplier *= superEffectiveShare;
   }
 
+  const itemStat = getItemAttackStatMultiplier(attackerItem, attackerSpeciesId, effectiveMove.category);
   return {
     effectiveMove,
-    abilityOffenseMultiplier: abilityOffense.multiplier * auraMultiplier,
-    statOffenseMultiplier: abilityOffense.statMultiplier,
+    abilityOffenseMultiplier: abilityOffense.multiplier * auraMultiplier * itemStat,
+    statOffenseMultiplier: abilityOffense.statMultiplier * itemStat,
     abilityDefenseMultiplier,
     finalDefenseMultiplier,
     stabMultiplier,
