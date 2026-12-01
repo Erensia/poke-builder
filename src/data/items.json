@@ -369,7 +369,7 @@
   },
   {
     "id": "기적의씨",
-    "flingPower": 10,
+    "flingPower": 30,
     "name": "기적의씨",
     "description": "풀타입 기술의 위력이 1.2배가 된다.",
     "category": "held-item",
@@ -680,7 +680,7 @@
     "id": "카리열매",
     "flingPower": 10,
     "name": "카리열매",
-    "description": "자신에게 효과가 굉장한 노말타입 기술의 위력을 반감시킨다.",
+    "description": "노말타입 기술의 데미지를 반감시킨다(효과가 굉장하지 않아도 발동).",
     "category": "held-item",
     "resistsSuperEffectiveType": "노말"
   },
