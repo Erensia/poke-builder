@@ -2,7 +2,6 @@ import { type Move } from "@/types/move";
 import type { DamageParts } from "@/lib/damageFormula";
 import { type PokemonType } from "@/types/pokemon-type";
 import { getPokemon } from "@/lib/data";
-import { getEffectiveForm } from "@/lib/pokemonForm";
 import { resolveEffectiveDefenderAbility } from "@/lib/abilityModifiers";
 import { evaluateSlotMatchup, type RuntimeCombatant, type SlotMatchupOptions } from "@/lib/matchupEvaluator";
 import { critChance } from "@/lib/accuracyCrit";
@@ -14,7 +13,7 @@ import { resolveMoveContext } from "@/lib/moveContext";
 import { isOpponentTargetingMove, isPriorityMoveBlockedByField } from "@/lib/fieldEffects";
 import { computeStatusAttackMultiplier, ignoresBurnAttackPenalty } from "@/lib/statusConditions";
 import { faintedAllyPowerValue, supremeOverlordMultiplier } from "@/lib/battlePower";
-import { abilityOf, activeWeather, hasSheerForceSecondaryEffect, isFainted, type BattleFighterState, type BattleSide, type BattleState } from "../state";
+import { abilityOf, activeWeather, hasSheerForceSecondaryEffect, fighterWeightKg, isFainted, type BattleFighterState, type BattleSide, type BattleState } from "../state";
 import { computeBattleHitChance } from "../hitChance";
 import { computeTurnOrderPriority, effectiveHeldItem, tailwindActiveFor } from "../turnOrderInputs";
 import { isGrounded } from "../grounding";
@@ -59,9 +58,8 @@ interface MoveHitContext {
 
 /** 실전 파이터의 현재 값을 evaluateSlotMatchup 런타임 입력으로 옮긴다. */
 function runtimeOf(fighter: BattleFighterState, types?: PokemonType[], state?: BattleState): RuntimeCombatant {
-  const pokemon = getPokemon(fighter.slot.pokemonId);
-  // 슬롯에 메가스톤이 있으면 getEffectiveForm이 메가폼으로 계산하므로, 아직 메가진화 전이면 무시한다.
-  const weightKg = pokemon ? getEffectiveForm(pokemon, fighter.slot, { ignoreMega: !fighter.hasMegaEvolved }).weightKg : undefined;
+  // 슬롯에 메가스톤이 있으면 getEffectiveForm이 메가폼으로 계산하므로, 아직 메가진화 전이면 무시한다(히어로폼 몸무게 포함 — fix-71).
+  const weightKg = fighterWeightKg(fighter);
   const stats = fighter.realStats;
   return {
     types: types ?? fighter.types,

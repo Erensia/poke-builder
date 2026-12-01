@@ -74,6 +74,7 @@ function fighterAvatar(pokemon: Pokemon, fighter: Fighter, form: ReturnType<type
           sizeForm: fighter.slot.sizeForm,
           activeMegaForm: fighter.hasMegaEvolved ? form.mega?.form : undefined,
           stanceForm,
+          heroForm: fighter.isHeroForm,
         };
   return { avatarPokemon, avatarForm, illusionPokemon };
 }
