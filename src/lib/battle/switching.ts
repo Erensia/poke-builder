@@ -79,7 +79,7 @@ function applyOpponentStatDrop(
     if (announce) log.push(announce);
     log.push(`${targetName}의 ${ability.name}! 능력을 떨어뜨리는 효과를 되받아쳤다!`);
     const sourceBefore = source.stages;
-    source.stages = applyStageDelta(source.stages, stat, -drop);
+    source.stages = applyStageDelta(source.stages, stat, contraryDelta(source, -drop));
     if (source.stages[stat] < sourceBefore[stat]) {
       log.push(`${fighterName(source)}의 ${label}${iGa(label)} 떨어졌다!`);
       reactToOwnStatDrop(source, sourceBefore, log);

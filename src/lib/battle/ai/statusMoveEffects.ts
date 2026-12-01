@@ -180,9 +180,9 @@ export function acupressureOptions(fighter: BattleFighterState): (BattleStatKey 
 /** 경혈찌르기(트랙 M2): fighter의 stat을 amount만큼 올린다(+6까지) */
 export function applyAcupressure(fighter: BattleFighterState, stat: BattleStatKey | AccuracyEvasionKey, amount: number): void {
   if (stat === "accuracy" || stat === "evasion") {
-    fighter.accuracyStages = { ...fighter.accuracyStages, [stat]: Math.min(6, fighter.accuracyStages[stat] + amount) };
+    fighter.accuracyStages = { ...fighter.accuracyStages, [stat]: Math.max(-6, Math.min(6, fighter.accuracyStages[stat] + amount)) };
   } else {
-    fighter.stages = { ...fighter.stages, [stat]: Math.min(6, fighter.stages[stat] + amount) };
+    fighter.stages = { ...fighter.stages, [stat]: Math.max(-6, Math.min(6, fighter.stages[stat] + amount)) };
   }
 }
 

@@ -20,7 +20,7 @@ import { WEIGHT_MOVE_FALLBACK_POWER, absoluteWeightPowerValue, computeDamage, sh
 import { applyWeatherBall, solarPowerHalved } from "@/lib/weatherEffects";
 import { applyFieldPulse, getFieldPowerMultiplier, isMagicBounceReflectable, isOpponentTargetingMove, isPriorityMoveBlockedByField, isStatusBlockedByField, opponentEffectBlockers, targetsFoePokemon } from "@/lib/fieldEffects";
 import { computeBattleHitChance, toxicNeverMisses } from "./hitChance";
-import { CONFUSION_SELF_HIT_MOVE, STRUGGLE_MOVE, abilityOf, activeWeather, consumeItem, contraryDelta, hasSheerForceSecondaryEffect, fighterWeightKg, isFainted, isHealingMove, isItemRemovable, opponentKey, sideOf, statusImmunitiesOf, type BattleFighterState, type BattleState } from "./state";
+import { CONFUSION_SELF_HIT_MOVE, STRUGGLE_MOVE, abilityOf, activeWeather, consumeItem, contraryDelta, contraryMoveFor, hasSheerForceSecondaryEffect, fighterWeightKg, isFainted, isHealingMove, isItemRemovable, opponentKey, sideOf, statusImmunitiesOf, type BattleFighterState, type BattleState } from "./state";
 
 /** resolvePreHitEffects의 단계 사이에서 공유되는 값 — 한 단계 안에서만 쓰는 변수는 각 단계 함수의 지역 변수다 */
 interface PreHitCtx {
@@ -582,7 +582,7 @@ function handleChargeAndCopyMoves(c: PreHitCtx) {
       const stagesBefore = c.attacker.stages;
       c.attacker.stages = applyMoveStatChanges(
         c.attacker.stages,
-        { ...c.move, statChanges: c.move.chargeStatChanges },
+        contraryMoveFor({ ...c.move, statChanges: c.move.chargeStatChanges }, c.attacker),
         "self",
         { userTypes: c.attacker.types },
       );
@@ -1183,7 +1183,7 @@ function recordUsageEffects(c: PreHitCtx) {
     const spent = c.attacker.stockpileCount ?? 0;
     c.attacker.stockpileCount = 0;
     if (spent > 0) {
-      c.attacker.stages = applyStageDelta(applyStageDelta(c.attacker.stages, "def", -spent), "spd", -spent);
+      c.attacker.stages = applyStageDelta(applyStageDelta(c.attacker.stages, "def", contraryDelta(c.attacker, -spent)), "spd", contraryDelta(c.attacker, -spent));
     }
   }
 

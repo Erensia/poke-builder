@@ -635,6 +635,8 @@ export interface Ability {
    * delta를 부호 반전한다.
    */
   invertsStatChanges?: boolean;
+  /** 단순(Simple): 이 포켓몬의 능력치 랭크 변화량이 2배가 된다(8.3 D3-fix-74). 심술꾸러기와 같은 경로(`stageChangeFactor`)로 곱한다. */
+  doublesStatChanges?: boolean;
   /**
    * 의태(Mimicry): 필드 상태에 따라 자신의 타입이 바뀐다 — 일렉트릭필드→전기, 사이코필드→에스퍼,
    * 그래스필드→풀, 미스트필드→페어리, 필드 없음→원래 타입. 배틀 엔진이 턴 시작 시점에

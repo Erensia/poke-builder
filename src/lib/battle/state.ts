@@ -515,7 +515,12 @@ export function activeWeather(state: BattleState): WeatherKind | undefined {
  * 위협·EOT 랭크업·hitTrigger 자기 랭크변화 등 applyStageDelta를 직접 부르는 지점에서 delta를 감싼다.
  */
 export function contraryDelta(fighter: BattleFighterState, delta: number): number {
-  return abilityOf(fighter)?.invertsStatChanges ? -delta : delta;
+  return delta * stageChangeFactor(abilityOf(fighter));
+}
+
+/** 랭크 변화 계수: 심술꾸러기 −1, 단순 ×2(8.3 D3-fix-74, 이름은 호출처가 많아 contraryDelta를 유지), 그 외 1. 한 특성이라 겹치지 않는다. */
+export function stageChangeFactor(ability: Ability | undefined): -1 | 1 | 2 {
+  return ability?.invertsStatChanges ? -1 : ability?.doublesStatChanges ? 2 : 1;
 }
 
 /**
@@ -621,14 +626,17 @@ export function statDropBlockStatsOf(
  * 복사본을 돌려준다. Contrary가 아니거나 statChanges가 없으면 원본을 그대로 반환한다.
  * applyMoveStatChanges / applyMoveAccuracyEvasionChanges 둘 다에 이 결과를 넘기면 5스탯·명중/회피가 함께 반전된다.
  */
-export function contraryMoveFor(move: Move, fighter: BattleFighterState): Move {
-  if (!abilityOf(fighter)?.invertsStatChanges || !move.statChanges) return move;
+export function contraryMoveFor(move: Move, fighter: BattleFighterState, ...resolved: [Ability | undefined] | []): Move {
+  // resolved: 호출자가 이미 계산한 받는 쪽 특성(틀깨기면 undefined). 기본값 매개변수를 쓰면 넘긴 undefined가 기본값으로 바뀌어 틀깨기를 무시하지 못한다(8.3 D3-fix-74 R2).
+  const factor = stageChangeFactor(resolved.length ? resolved[0] : abilityOf(fighter));
+  if (factor === 1 || !move.statChanges) return move;
   return {
     ...move,
     statChanges: move.statChanges.map((s) => ({
       ...s,
-      delta: s.delta === undefined ? undefined : -s.delta,
-      setTo: s.setTo === undefined ? undefined : -s.setTo,
+      delta: s.delta === undefined ? undefined : s.delta * factor,
+      // 설정(setTo) 계열은 심술꾸러기만 반전한다 — 단순이어도 값은 그대로(상한에 걸리는 배북 +6)
+      setTo: s.setTo === undefined ? undefined : factor === -1 ? -s.setTo : s.setTo,
     })),
   };
 }

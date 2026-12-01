@@ -309,7 +309,7 @@ function applyStatChanges(c: MirroredCtx) {
   });
   c.defender.stages = c.opponentEffectsBlocked
     ? c.defender.stages
-    : applyMoveStatChanges(c.defender.stages, contraryMoveFor(statChangeMove, c.defender), "opponent", {
+    : applyMoveStatChanges(c.defender.stages, contraryMoveFor(statChangeMove, c.defender, c.defenderAbility), "opponent", {
         userTypes: c.attacker.types,
         weather: statChangeWeather,
       });
@@ -359,7 +359,7 @@ function applyAccuracyEvasionChanges(c: MirroredCtx) {
   const defenderAccuracyBeforeChange = c.defender.accuracyStages.accuracy;
   c.defender.accuracyStages = c.opponentEffectsBlocked || !landed
     ? c.defender.accuracyStages
-    : applyMoveAccuracyEvasionChanges(c.defender.accuracyStages, contraryMoveFor(c.effectiveMove, c.defender), "opponent", {
+    : applyMoveAccuracyEvasionChanges(c.defender.accuracyStages, contraryMoveFor(c.effectiveMove, c.defender, c.defenderAbility), "opponent", {
         userTypes: c.attacker.types,
       });
   // 날카로운눈: 상대(공격측)의 기술로 자신의 명중률이 떨어지는 걸 막는다. 회피율 변화는 이
@@ -391,7 +391,7 @@ function blockAndReflectStatDrops(c: MirroredCtx) {
       if (reflects) {
         c.defender.stages = { ...c.defender.stages, [stat]: c.defenderStagesBeforeMoveChange[stat] };
         const attackerBefore = c.attacker.stages[stat];
-        c.attacker.stages = applyStageDelta(c.attacker.stages, stat, -dropAmount);
+        c.attacker.stages = applyStageDelta(c.attacker.stages, stat, contraryDelta(c.attacker, -dropAmount));
         const applied = attackerBefore - c.attacker.stages[stat];
         if (applied > 0) {
           c.reflectedStatDropAbilityName = c.defenderAbility!.name;
@@ -1231,7 +1231,7 @@ function healAndThaw(c: MirroredCtx) {
       c.healedAmount = Math.min(c.attacker.maxHp - c.attacker.currentHp, Math.floor(c.attacker.maxHp * fraction));
       c.attacker.currentHp += c.healedAmount;
       c.attacker.stockpileCount = 0;
-      c.attacker.stages = applyStageDelta(applyStageDelta(c.attacker.stages, "def", -spent), "spd", -spent);
+      c.attacker.stages = applyStageDelta(applyStageDelta(c.attacker.stages, "def", contraryDelta(c.attacker, -spent)), "spd", contraryDelta(c.attacker, -spent));
     }
   }
 }
@@ -1379,12 +1379,12 @@ function miscMoveEffects(c: MirroredCtx) {
       const stat = options[Math.floor(c.random() * options.length)];
       if (stat === "accuracy" || stat === "evasion") {
         const before = c.attacker.accuracyStages[stat];
-        const after = Math.min(6, before + c.effectiveMove.raisesRandomStat);
+        const after = Math.max(-6, Math.min(6, before + contraryDelta(c.attacker, c.effectiveMove.raisesRandomStat)));
         c.attacker.accuracyStages = { ...c.attacker.accuracyStages, [stat]: after };
         c.acupressureRaised = { stat, delta: after - before };
       } else {
         const before = c.attacker.stages[stat];
-        c.attacker.stages = applyStageDelta(c.attacker.stages, stat, c.effectiveMove.raisesRandomStat);
+        c.attacker.stages = applyStageDelta(c.attacker.stages, stat, contraryDelta(c.attacker, c.effectiveMove.raisesRandomStat));
         c.acupressureRaised = { stat, delta: c.attacker.stages[stat] - before };
       }
     }
