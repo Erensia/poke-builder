@@ -1,0 +1,50 @@
+diff --git a/src/data/items.json b/src/data/items.json
+index 0a182caf..0d6bd5f5 100644
+--- a/src/data/items.json
++++ b/src/data/items.json
+@@ -369,7 +369,7 @@
+   },
+   {
+     "id": "기적의씨",
+-    "flingPower": 10,
++    "flingPower": 30,
+     "name": "기적의씨",
+     "description": "풀타입 기술의 위력이 1.2배가 된다.",
+     "category": "held-item",
+@@ -680,7 +680,7 @@
+     "id": "카리열매",
+     "flingPower": 10,
+     "name": "카리열매",
+-    "description": "자신에게 효과가 굉장한 노말타입 기술의 위력을 반감시킨다.",
++    "description": "노말타입 기술의 데미지를 반감시킨다(효과가 굉장하지 않아도 발동).",
+     "category": "held-item",
+     "resistsSuperEffectiveType": "노말"
+   },
+diff --git a/src/lib/battle/hitResolution.ts b/src/lib/battle/hitResolution.ts
+index 7a29bca1..c6d89612 100644
+--- a/src/lib/battle/hitResolution.ts
++++ b/src/lib/battle/hitResolution.ts
+@@ -318,7 +318,7 @@ function defineResolveHit(c: HitCtx) {
+     // 절반으로 줄이고 대전 중 1회만 발동하도록 소모 처리한다. 다단히트면 첫 타에서만 소모되고,
+     // 이후 타수는 이미 소모된 상태라 다시 발동하지 않는다.
+     const berryResult = getBerryDefenseResult(
+-      c.defenderBerriesBlocked ? undefined : c.defenderItem,
++      c.defenderBerriesBlocked || c.blockedBySubstitute ? undefined : c.defenderItem, // 대타가 맞으면 먹지 않는다(Showdown hitSub)
+       c.effectiveMove.type,
+       c.typeEffectiveness,
+       c.defender.itemConsumed ?? false,
+diff --git a/src/lib/itemEffects.ts b/src/lib/itemEffects.ts
+index 227821ba..4463fd4c 100644
+--- a/src/lib/itemEffects.ts
++++ b/src/lib/itemEffects.ts
+@@ -150,7 +150,9 @@ export function getBerryDefenseResult(
+   ripen = false,
+ ): { bulkMultiplier: number; consumed: boolean } {
+   if (!item?.resistsSuperEffectiveType || alreadyConsumed) return { bulkMultiplier: 1, consumed: false };
+-  if (moveType !== item.resistsSuperEffectiveType || typeEffectiveness < 2) {
++  // 카리열매(노말): Showdown chilanberry는 상성 조건이 없다(면역이면 피해가 없어 발동하지 않는다). 나머지 17종은 효과가 굉장할 때만.
++  const needed = item.resistsSuperEffectiveType === "노말" ? typeEffectiveness > 0 : typeEffectiveness >= 2;
++  if (moveType !== item.resistsSuperEffectiveType || !needed) {
+     return { bulkMultiplier: 1, consumed: false };
+   }
+   // 자바열매류는 데미지 1/2 경감(내구력 배율 2). 숙성이면 데미지 1/4로(내구력 배율 4).
