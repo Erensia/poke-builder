@@ -77,7 +77,7 @@ abilities.json은 처음 발견 당시(라이츄 추가 시점) 54개였지만 �
 **"날씨 조건부 스탯 배율/회복" — 완료.** 여섯 특성이 실제로는 세 가지 다른 훅으로 갈렸다:
 - **엽록소(쾌청)·쓱쓱(비)·모래헤치기(모래바람)**: `Ability.weatherSpeedMultiplier`(`{ weather, multiplier }`) 신설. `runTurn`의 스피드 계산(구애스카프·상태이상 배율과 같은 줄)에 `getWeatherSpeedMultiplier` 헬퍼로 곱해 넣었다. 이상해꽃·리자몽(대조군)으로 쾌청에서 순서가 뒤집히는 것까지 확인.
 - **젖은접시(비, 매턴 1/16 회복)**: `Ability.weatherEndOfTurnHealDenominator` 신설, 턴 종료 처리에 먹다남은음식과 같은 자리(별개 축이라 같은 턴에 중복 발동 가능)에 새 블록 추가. `EndOfTurnLogEntry`에 `abilityWeatherHeal`/`abilityWeatherHealAbilityName` 필드와 로그 문구도 같이 넣었다.
-- **선파워(쾌청, 특수공격 1.5배)**: 원문 설명에 본가의 "매턴 HP 1/8 소모" 페널티가 없어서 그 부분은 구현하지 않고, 기존 `modifiers`(offense)에 `weatherIs: "쾌청"`과 새로 만든 `moveCategoryIn: ["special"]`(물리기엔 영향 없어야 해서 이상한비늘 때 만든 필드를 offense에도 재사용)만 얹어 끝냈다. 리자몽으로 특수기 158 vs 무날씨 105(≈1.5배), 물리기는 13 vs 13(무관)으로 확인.
+- **선파워(쾌청, 특수공격 1.5배)**: 원문 설명에 본가의 "매턴 HP 1/8 소모" 페널티가 없어서 그 부분은 구현하지 않고, 기존 `modifiers`(offense)에 `weatherIs: "쾌청"`과 새로 만든 `moveCategoryIn: ["special"]`(물리기엔 영향 없어야 해서 이상한비늘 때 만든 필드를 offense에도 재사용)만 얹어 끝냈다. 리자몽으로 특수기 158 vs 무날씨 105(≈1.5배), 물리기는 13 vs 13(무관)으로 확인. **→ 8.3 D3-fix-73에서 사용자 확인(2026-12-01, 포챔스는 실제로 HP를 잃는다)으로 `weatherEndOfTurnDamageDenominator`(쾌청, 1/8)를 구현했다.**
 - **모래숨기(모래바람, 회피율 20%)**: `battleSimulator.ts`에 그대로 남아있던 "모래숨기 같은 특성 쪽 배율은 아직 없음" TODO 주석이 바로 이 항목이었다. `Ability.weatherOpponentAccuracyMultiplier`(`{ weather, multiplier: 0.8 }`) 신설, 기존 `computeHitChance`의 `extraMultiplier`(반짝가루·광각렌즈·포커스렌즈와 같은 자리)에 곱해 넣었다 — 그 함수 doc 주석에 이미 "모래숨기(0.8)"이 예시로 적혀 있었을 만큼 처음부터 이 확장을 염두에 두고 설계돼 있었다. 한카리아스로 80% 명중 경계값(roll 0.75 명중/0.85 빗나감) 확인.
 
 **"자신 랭크 하락/풀죽음 시 발동" — 완료.**
