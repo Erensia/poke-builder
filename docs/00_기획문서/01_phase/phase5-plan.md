@@ -185,9 +185,9 @@ abilities.json은 처음 발견 당시(라이츄 추가 시점) 54개였지만 �
 - **흑안개**: `Move.resetsAllStages` 신설. 명중 시 양쪽의 5스탯 랭크 + 명중률/회피율 랭크를 `NEUTRAL_STAGES`/`NEUTRAL_ACCURACY_STAGES`로 리셋(급소율은 별개 축이라 제외). `ActionLogEntry.resetAllStages` + 로그 문구 추가. 임의로 세팅한 양쪽 랭크(공격+3/방어-2/스피드+4/회피+2)가 한 방에 전부 0으로 돌아가는 것 확인.
 - **대타출동**: 예상보다 손이 많이 갔다 — 이 시뮬레이터에 "공격을 대신 맞아주는 자기 전용 HP 풀" 축 자체가 없었다.
   - `Move.setsSubstitute` 신설. 사용 시 `Math.floor(maxHp / 4)`만큼 HP를 깎아 `BattleFighterState.substituteHp`로 세운다. 이미 대타가 있거나(중복 실패), 그 비용보다 현재 HP가 많지 않으면(자신이 기절하거나 대타 HP가 0 이하가 되는 경우) 실패.
-  - **데미지 흡수**: `blockedBySubstitute`(대타가 있고 소리 계열이 아님) 상태면 `resolveHit`의 세 데미지 경로(고정데미지/다단히트/단일타) 전부 `applyDamageToDefender`를 거쳐 실제 HP 대신 `substituteHp`에서 깎인다. 초과분은 사라지고(본가 규칙), 다단히트 도중 대타가 깨지면(`substituteBroke`) 남은 타수는 진행하지 않는다(기절과 같은 축).
+  - **데미지 흡수**: `blockedBySubstitute`(대타가 있고 소리 계열이 아님) 상태면 `resolveHit`의 세 데미지 경로(고정데미지/다단히트/단일타) 전부 `applyDamageToDefender`를 거쳐 실제 HP 대신 `substituteHp`에서 깎인다. 초과분은 사라지고(본가 규칙), 다단히트 도중 대타가 깨져도 남은 타는 본체를 친다(8.3 D3-fix-84에서 정정 — 당시에는 `substituteBroke`로 남은 타수를 멈췄다)(기절과 같은 축).
   - **부가효과 완전 무산**: 황금몸(`blockedByGoodAsGold`)과 정확히 같은 5개 지점(상태이상 부여·랭크/명중회피/급소 변화·행동방해)에 `blockedBySubstitute`를 합친 `opponentEffectsBlocked` 플래그를 재사용해서, 데미지기든 변화기든 상대를 겨냥한 부가효과가 전부 무산되도록 확장했다. 소리 계열(`classification: ["소리"]`) 기술은 대타를 무시하고 본체에 직접 적중 — 데미지·부가효과 둘 다 정상 적용.
-  - **특성 트리거 차단**: 대타를 맞힌 건 인형에 닿은 것이지 실제 상대에게 닿은 게 아니라는 본가 규칙대로, `triggerAbilityHitEffect`(정전기·까칠한피부 등)는 `blockedBySubstitute`면 아예 판정하지 않는다. `absorbsType`(타오르는불꽃·피뢰침, 타입 면역이 대타보다 먼저 걸리는 축)은 대타와 무관하게 그대로 작동.
+  - **특성 트리거 차단**: 대타를 맞힌 건 인형에 닿은 것이지 실제 상대에게 닿은 게 아니라는 본가 규칙대로, `triggerAbilityHitEffect`(정전기·까칠한피부 등)는 이번 타가 대타에 흡수됐으면(`subAbsorbedThisHit`, 8.3 D3-fix-84에서 정정 — 당시에는 행동 전체 `blockedBySubstitute`) 판정하지 않는다. `absorbsType`(타오르는불꽃·피뢰침, 타입 면역이 대타보다 먼저 걸리는 축)은 대타와 무관하게 그대로 작동.
   - UI: 상태 태그에 "대타 HP N" 칩 추가, 로그에 "대타를 세웠다!"/"이미 대타가 있거나 HP가 부족해 실패!"/"대타가 대신 맞았다!"/"대타가 깨졌다!" 문구 추가.
   - 스모크 테스트 5케이스(HP 소모량, 데미지 흡수+깨짐+본체 무사, 상태이상 완전 무산, 소리 기술 관통, 접촉 특성 미발동)로 전부 확인. 틈새포착(대타 무시 공격)의 선행조건이 이걸로 갖춰졌다 — 틈새포착 자체는 아직 §4-1에 남아있음.
 
