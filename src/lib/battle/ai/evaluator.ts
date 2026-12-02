@@ -8,7 +8,7 @@ import { hasVolatile, inflictVolatile } from "@/lib/volatileConditions";
 import { applyMoveAccuracyEvasionChanges } from "@/lib/accuracyCrit";
 import { resolveEffectiveDefenderAbility } from "@/lib/abilityModifiers";
 import { inflictRestSleep } from "@/lib/statusConditions";
-import { weatherHealAmount } from "@/lib/weatherEffects";
+import { moveHealAmount, swallowHealAmount, weatherHealAmount } from "@/lib/weatherEffects";
 import {
   abilityOf,
   activeWeather,
@@ -1155,7 +1155,7 @@ function evaluateStatusSupport(c: MoveOptionCtx) {
         };
       } else if (kind === "heal") {
         const healWeather = abilityOf(c.env.me)?.treatsOwnWeatherAsSun ? "쾌청" : activeWeather(c.env.moveState);
-        const healAmount = c.move.healsWeatherDependent ? weatherHealAmount(c.env.me.maxHp, healWeather) : Math.floor(c.env.me.maxHp * (c.move.healsFraction ?? 0));
+        const healAmount = c.move.healsWeatherDependent ? weatherHealAmount(c.env.me.maxHp, healWeather) : moveHealAmount(c.env.me.maxHp, c.move.healsFraction ?? 0);
         let healedHp = Math.min(c.env.me.maxHp, c.env.me.currentHp + healAmount);
         // 희망사항(AI-A1): 회복은 다음 턴 종료 — 그 사이 한 번 더 맞은 뒤 최대 HP 절반을 받는다. 이미 예약돼 있으면
         // 실패(엔진 mirroredEffects), 받기 전에 쓰러지면(이번 턴 + 다음 턴에 쓰러짐) 회복 없음 → 순이득 ≤ 0.
@@ -1163,8 +1163,7 @@ function evaluateStatusSupport(c: MoveOptionCtx) {
         // 꿀꺽(트랙 M1): 비축 1/2/3 → 1/4·1/2·전부. 비축이 없으면 실패(비축 랭크를 되돌리는 손해는 아직 안 셈)
         if (c.move.healsByStockpile) {
           const spent = c.env.me.stockpileCount ?? 0;
-          const stockFraction = spent >= 3 ? 1 : spent === 2 ? 0.5 : spent === 1 ? 0.25 : 0;
-          healedHp = Math.min(c.env.me.maxHp, c.env.me.currentHp + Math.floor(c.env.me.maxHp * stockFraction));
+          healedHp = Math.min(c.env.me.maxHp, c.env.me.currentHp + (spent > 0 ? swallowHealAmount(c.env.me.maxHp, spent) : 0));
           wishFails = spent === 0;
         }
         if (isWish(c.move)) {

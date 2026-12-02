@@ -11,7 +11,7 @@ import { applyMoveAccuracyEvasionChanges, applyMoveCritStageChanges } from "@/li
 import { inflictRestSleep, inflictStatus, isImmuneToStatus } from "@/lib/statusConditions";
 import { hasVolatile, inflictVolatile } from "@/lib/volatileConditions";
 import { rankStageMultiplier } from "@/lib/battlePower";
-import { weatherHealAmount } from "@/lib/weatherEffects";
+import { moveHealAmount, swallowHealAmount, weatherHealAmount } from "@/lib/weatherEffects";
 import { FIELD_DURATION, isConfusionBlockedByField, isOpponentTargetingMove, isStatusBlockedByField, opponentEffectBlockers, type OpponentEffectBlockers } from "@/lib/fieldEffects";
 import { getConfusionCureBerryResult, getExtraFlinchTriggered, getMentalHerbCureResult, getStatusCureBerryResult, healWithBigRoot, shouldTriggerWhiteHerb } from "@/lib/itemEffects";
 import { isGrounded } from "./grounding";
@@ -1225,7 +1225,7 @@ function healAndThaw(c: MirroredCtx) {
       c.healedTarget === "self" && c.attackerAbility?.treatsOwnWeatherAsSun ? "쾌청" : activeWeather(c.state);
     const amount = c.effectiveMove.healsWeatherDependent
       ? weatherHealAmount(healTarget.maxHp, healWeather)
-      : Math.floor(healTarget.maxHp * c.effectiveMove.healsFraction!);
+      : moveHealAmount(healTarget.maxHp, c.effectiveMove.healsFraction!);
     c.healedAmount = Math.min(healTarget.maxHp - healTarget.currentHp, amount);
     healTarget.currentHp += c.healedAmount;
   }
@@ -1238,9 +1238,8 @@ function healAndThaw(c: MirroredCtx) {
     if (spent === 0) {
       c.stockpileHealFailed = true;
     } else {
-      const fraction = spent >= 3 ? 1 : spent === 2 ? 0.5 : 0.25;
       c.healedTarget = "self";
-      c.healedAmount = Math.min(c.attacker.maxHp - c.attacker.currentHp, Math.floor(c.attacker.maxHp * fraction));
+      c.healedAmount = Math.min(c.attacker.maxHp - c.attacker.currentHp, swallowHealAmount(c.attacker.maxHp, spent));
       c.attacker.currentHp += c.healedAmount;
       c.attacker.stockpileCount = 0;
       c.attacker.stages = applyStageDelta(applyStageDelta(c.attacker.stages, "def", contraryDelta(c.attacker, -spent)), "spd", contraryDelta(c.attacker, -spent));

@@ -89,3 +89,13 @@ export function computeWeatherHealFraction(weather: WeatherKind | undefined): nu
 export function weatherHealAmount(maxHp: number, weather: WeatherKind | undefined): number {
   return modify4096(maxHp, computeWeatherHealFraction(weather));
 }
+
+/** 고정 비율 회복 기술(healsFraction) 회복량 = Showdown `Math.round(baseMaxhp × 비율)`(gen 5+, 0.5는 올림). 치유파동 `ceil(×0.5)`과 같은 값 — 엔진·AI 공용(8.3 D3-fix-88) */
+export function moveHealAmount(maxHp: number, fraction: number): number {
+  return Math.round(maxHp * fraction);
+}
+
+/** 꿀꺽 회복량 = Showdown `modify(maxhp, [0.25, 0.5, 1][비축 − 1])`(4096분율, 0.5는 내림) — 엔진·AI 공용(8.3 D3-fix-88) */
+export function swallowHealAmount(maxHp: number, stockpile: number): number {
+  return modify4096(maxHp, [0.25, 0.5, 1][Math.min(stockpile, 3) - 1]);
+}
