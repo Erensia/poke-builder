@@ -1,0 +1,29 @@
+diff --git a/src/lib/battlePower.ts b/src/lib/battlePower.ts
+index 21563e3..557fc7d 100644
+--- a/src/lib/battlePower.ts
++++ b/src/lib/battlePower.ts
+@@ -86,19 +86,13 @@ export function screenMultiplierFromFlags(categoryScreenActive: boolean, auroraV
+ }
+ 
+ /**
+- * 기사회생(Reversal)·바둥바둥(Flail) 위력표 — 사용자 현재 HP 비율(%)로 갈린다(사용자 제공 수치, F-2).
+- * 71~100 → 20 / 36~70 → 40 / 21~35 → 80 / 11~20 → 100 / 5~10 → 150 / 1~4 → 200.
+- * (경계는 백분율 내림 기준 — 예: 35.9%는 "35 이하" 구간이 아니라 "36 이상"으로 본다.)
+- * 배틀 엔진(실 HP)와 matchupEvaluator(스냅샷 HP 비율)가 공유한다.
++ * 기사회생(Reversal)·바둥바둥(Flail) 위력표 — Showdown 48분할 구간표(`reversal`·`flail` basePowerCallback, 8.3 D3-fix-85).
++ * ratio = max(1, ⌊48 × 현재 HP / 최대 HP⌋) → <2: 200 · <5: 150 · <10: 100 · <17: 80 · <33: 40 · 나머지 20.
++ * 배틀 엔진(실 HP)와 matchupEvaluator(스냅샷 HP 비율, maxHp = 1)가 공유한다.
+  */
+ export function reversalPowerFromHp(currentHp: number, maxHp: number): number {
+-  const pct = (currentHp / maxHp) * 100;
+-  if (pct > 70) return 20;
+-  if (pct > 35) return 40;
+-  if (pct > 20) return 80;
+-  if (pct > 10) return 100;
+-  if (pct > 4) return 150;
+-  return 200;
++  const ratio = Math.max(Math.floor((currentHp * 48) / maxHp + 1e-9), 1);
++  return ratio < 2 ? 200 : ratio < 5 ? 150 : ratio < 10 ? 100 : ratio < 17 ? 80 : ratio < 33 ? 40 : 20;
+ }
+ 
+ /** 분화·해수스파우팅(ver.1.9): 위력 = max(1, ⌊최대 위력 × HP 비율⌋) */
