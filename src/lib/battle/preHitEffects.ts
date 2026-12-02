@@ -9,6 +9,7 @@ import { type PokemonType } from "@/types/pokemon-type";
 import { type ActionBlockReason, type ActionLogEntry, type FighterKey } from "@/types/battle";
 import { NO_STATUS_CONDITION, type StatusConditionState } from "@/types/status";
 import { getAbility, getItem, getMove, getPokemon } from "@/lib/data";
+import { getKnockOffPowerMultiplier } from "@/lib/itemEffects";
 import { computeRealStats } from "@/lib/statCalculator";
 import { applyMoveStatChanges, applyStageDelta } from "@/lib/statStages";
 import { getAbilityPriorityBoost, powerConditionedOffenseMultiplier, resolveEffectiveDefenderAbility } from "@/lib/abilityModifiers";
@@ -20,7 +21,7 @@ import { WEIGHT_MOVE_FALLBACK_POWER, absoluteWeightPowerValue, computeDamage, sh
 import { applyWeatherBall, solarPowerHalved } from "@/lib/weatherEffects";
 import { applyFieldPulse, getFieldPowerMultiplier, isMagicBounceReflectable, isOpponentTargetingMove, isPriorityMoveBlockedByField, isStatusBlockedByField, opponentEffectBlockers, targetsFoePokemon } from "@/lib/fieldEffects";
 import { computeBattleHitChance, toxicNeverMisses } from "./hitChance";
-import { CONFUSION_SELF_HIT_MOVE, STRUGGLE_MOVE, abilityOf, activeWeather, consumeItem, contraryDelta, contraryMoveFor, hasSheerForceSecondaryEffect, fighterWeightKg, isFainted, isHealingMove, isItemRemovable, opponentKey, sideOf, statusImmunitiesOf, type BattleFighterState, type BattleState } from "./state";
+import { CONFUSION_SELF_HIT_MOVE, STRUGGLE_MOVE, abilityOf, activeWeather, consumeItem, contraryDelta, contraryMoveFor, hasSheerForceSecondaryEffect, fighterWeightKg, isFainted, isHealingMove, opponentKey, sideOf, statusImmunitiesOf, type BattleFighterState, type BattleState } from "./state";
 
 /** resolvePreHitEffects의 단계 사이에서 공유되는 값 — 한 단계 안에서만 쓰는 변수는 각 단계 함수의 지역 변수다 */
 interface PreHitCtx {
@@ -1070,8 +1071,9 @@ function applyConditionalPower(c: PreHitCtx) {
 
   // 탁쳐서떨구기: 떨어뜨릴 수 있는 도구를 지닌 상대에게는 위력 배율(1.5). 8.3 fix-72: 점착은 제거만 막고 배율은 유지(Showdown onBasePower는
   // 도구 자체의 onTakeItem만 본다) — 그래서 방어자 특성을 넘기지 않는다. 메가스톤 제외는 isItemRemovable 안에 그대로 있다.
-  if (c.effectiveMove.targetItemPowerMultiplier && c.effectiveMove.power !== null && isItemRemovable(c.defender, undefined)) {
-    c.effectiveMove = { ...c.effectiveMove, power: Math.floor(c.effectiveMove.power * c.effectiveMove.targetItemPowerMultiplier) };
+  if (c.effectiveMove.power !== null) {
+    const ko = getKnockOffPowerMultiplier(c.effectiveMove, c.defender.currentItemId ? getItem(c.defender.currentItemId) : undefined, false);
+    if (ko !== 1) c.effectiveMove = { ...c.effectiveMove, power: Math.floor(c.effectiveMove.power * ko) };
   }
   // 돌림노래(8.3 A2, Showdown round): 같은 턴에 앞서 쓰인 돌림노래가 있으면 2배(60→120, 누적 없음). 연속 턴 사용은 세지 않는다.
   // 마커는 포켓몬이 아니라 배틀 상태 — 앞선 포켓몬이 레드카드로 교체돼도 뒤에 대기 중인 행동은 2배다. 호출 기술(잠꼬대·흉내쟁이)로 나온 쪽은

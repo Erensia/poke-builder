@@ -299,6 +299,7 @@ function prepareObservations(input: AttackInferenceInput): { prepared: PreparedO
       return;
     }
     if (res.berryBulkMultiplier > 1) itemConsumed = true;
+    if (obs.move.targetItemPowerMultiplier && !getAbility(defender.ability ?? "")?.preventsItemLoss) itemConsumed = true;
     if (obs.move.dynamicCategoryByHigherDamage) {
       // 셸암즈(8.2 I1): 분류를 평가기가 다시 정하지 않게 물리/특수 기술로 고정하고, 화상·근성류 보정도 분류별로 다시 구한다
       const asCategory = (category: "physical" | "special"): Move => ({ ...obs.move, category, makesContact: category === "physical", dynamicCategoryByHigherDamage: undefined });

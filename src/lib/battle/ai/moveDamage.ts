@@ -1,7 +1,8 @@
 import { type Move } from "@/types/move";
+import { getKnockOffPowerMultiplier } from "@/lib/itemEffects";
 import type { DamageParts } from "@/lib/damageFormula";
 import { type PokemonType } from "@/types/pokemon-type";
-import { getPokemon } from "@/lib/data";
+import { getItem, getPokemon } from "@/lib/data";
 import { resolveEffectiveDefenderAbility } from "@/lib/abilityModifiers";
 import { evaluateSlotMatchup, type RuntimeCombatant, type SlotMatchupOptions } from "@/lib/matchupEvaluator";
 import { critChance } from "@/lib/accuracyCrit";
@@ -67,6 +68,7 @@ function runtimeOf(fighter: BattleFighterState, types?: PokemonType[], state?: B
     realStats: state?.wonderRoomTurnsRemaining !== undefined ? { ...stats, def: stats.spd, spd: stats.def } : stats,
     abilityId: fighter.effectiveAbilityId,
     itemId: effectiveHeldItem(fighter, state)?.id ?? null,
+    heldItemId: fighter.currentItemId,
     weightKg,
     grounded: state ? isGrounded(state, types ? { ...fighter, types } : fighter) : undefined,
   };
@@ -405,11 +407,16 @@ function estimateMoveHitsCore(ctx: MoveHitContext, baseMove: Move): MoveHitEstim
   const bonusParts = failedBonus ? variant({ attackerMoveFailedLastTurn: true }) : undefined;
   const bonusCrit = failedBonus && critParts ? variant({ critical: true, attackerMoveFailedLastTurn: true }) : undefined;
   const afterFirst = (p: DamageParts | undefined) => (p ? { ...p, firstHitFinalMultiplier: undefined } : undefined);
+  // 탁쳐서떨구기(fix-79): 첫 사용에 도구를 떨어뜨리면(점착 제외 — 틀깨기는 defenderAbility에서 이미 지워짐) 둘째 사용부터 ×1.5가 없다
+  const knocksOff = !!move.targetItemPowerMultiplier && !defenderAbility?.preventsItemLoss &&
+    getKnockOffPowerMultiplier(move, defender.currentItemId ? getItem(defender.currentItemId) : undefined) !== 1;
+  const restParts = knocksOff ? (variant({ defenderItemConsumed: true }) ?? parts) : parts;
+  const restCritParts = knocksOff && critParts ? variant({ critical: true, defenderItemConsumed: true }) : critParts;
   const model: KillModel = {
     first: bonusParts ?? parts,
-    rest: afterFirst(parts)!,
+    rest: afterFirst(restParts)!,
     firstCrit: bonusCrit ?? critParts,
-    restCrit: afterFirst(critParts),
+    restCrit: afterFirst(restCritParts),
     critChance: critParts ? Math.min(1, critP) : 0,
     defenseStat: result.defenseStat,
     hitCounts,

@@ -4,6 +4,14 @@ import type { Move } from "../types/move";
 import type { StatusCondition } from "../types/status";
 import type { AccuracyEvasionStages, StatStages } from "../types/battleStats";
 
+/**
+ * 탁쳐서떨구기 위력 배율(8.3 D3-fix-79). 엔진·평가기 공용.
+ */
+export function getKnockOffPowerMultiplier(move: Move, item: Item | undefined, consumed = false): number {
+  if (!move.targetItemPowerMultiplier || !item || consumed || item.category === "mega-stone") return 1;
+  return move.targetItemPowerMultiplier;
+}
+
 /** 메트로놈: 연속 같은 기술 스트릭에 따른 위력 배율. streak=1(첫 사용)이면 아직 보너스 없음(1배) */
 function consecutiveSameMoveMultiplier(item: Item | undefined, streak: number): number {
   if (!item?.consecutiveSameMoveMultiplier || streak <= 1) return 1;
