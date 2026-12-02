@@ -54,7 +54,7 @@ export interface MatchupSlot {
   statLoweredAssumed?: boolean;
   /** ver.1.9 공격 슬롯 — 이번 턴 상대가 이미 데미지를 입음 가정(승부굳히기 2배) */
   targetDamagedAssumed?: boolean;
-  /** ver.1.9 공격 슬롯 — 상대가 작아지기를 썼음 가정(누르기·드래곤다이브·플라잉프레스 2배) */
+  /** ver.1.9 공격 슬롯 — 상대가 작아지기를 썼음 가정(누르기·드래곤다이브·썬더다이브·플라잉프레스·히트스탬프·헤비봄버 최종 피해 2배) */
   targetMinimizedAssumed?: boolean;
   /** ver.1.9 공격 슬롯 — 직전 턴 기술 실패 가정(분함의발구르기·열불내기 2배) */
   moveFailedAssumed?: boolean;

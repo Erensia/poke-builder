@@ -474,10 +474,7 @@ function resolveVariablePowerMove(c: SlotMatchupCtx) {
   ) {
     variablePowerMove = { ...variablePowerMove, power: variablePowerMove.power * 2 };
   }
-  // 누르기·드래곤다이브·플라잉프레스(ver.1.9): 대상이 작아지기를 썼으면 위력 2배(엔진 preHitEffects와 같게)
-  if (variablePowerMove.power !== null && variablePowerMove.bonusVsMinimize && c.defenderMinimized) {
-    variablePowerMove = { ...variablePowerMove, power: variablePowerMove.power * 2 };
-  }
+  // 작아지기 보너스(누르기 등)는 위력이 아니라 최종 피해 ×2라 여기서 위력을 바꾸지 않는다 — 결정력(computeOffense)·최종 체인(buildDamageParts)에서 곱한다(8.3 D3-fix-87).
 
   // 솔라빔·솔라블레이드: 비·모래바람·눈에서만 위력 절반(8.3 D3-fix-22). 선택한 날씨를 정확히 알고 있어(§1-7 성장과 같은 근거) 항상 정확히 판정한다.
   if (variablePowerMove.power !== null && solarPowerHalved(variablePowerMove, c.effectiveWeather, c.attackerAbility?.treatsOwnWeatherAsSun)) {
@@ -615,7 +612,7 @@ function computeOffense(c: SlotMatchupCtx) {
   c.attackTypesForStab = offenseTypes(c.attackerForm.types, c.attackerAbility, c.effectiveMoveFinal, c.attackerTypeToMoveType);
   const rawOffensePower = computeOffensePower(c.attackerRealStats, c.attackTypesForStab, c.effectiveMoveFinal, {
     abilityMultiplier:
-      (c.manualAbilityMultiplier ?? c.abilityOffenseMultiplier) * c.rivalryMultiplier * c.hustleMultiplier * c.extraOffenseMultiplier * c.finalOffenseMultiplier * c.critMultiplier,
+      (c.manualAbilityMultiplier ?? c.abilityOffenseMultiplier) * c.rivalryMultiplier * c.hustleMultiplier * c.extraOffenseMultiplier * c.finalOffenseMultiplier * c.critMultiplier * (c.effectiveMove.bonusVsMinimize && c.defenderMinimized ? 2 : 1),
     itemMultiplier: c.itemMultiplier ?? autoItemMultiplier,
     weatherMultiplier: c.manualWeatherMultiplier ?? c.autoWeatherDamageMultiplier,
     fieldMultiplier: c.manualFieldMultiplier ?? c.autoFieldDamageMultiplier,
@@ -733,6 +730,7 @@ function buildDamageParts(c: SlotMatchupCtx) {
             1 / c.screenMultiplier,
             useAutoDefense ? 1 / c.finalDefenseMultiplier : 1,
             useAutoDefense ? 1 / hpLost.finalMultiplier : 1,
+            c.effectiveMove.bonusVsMinimize && c.defenderMinimized ? 2 : 1,
           ),
           firstHitFinalMultiplier: useAutoDefense ? hpLost.finalMultiplier / c.berryResult.bulkMultiplier : 1,
         }

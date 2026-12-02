@@ -3300,6 +3300,10 @@
       "구속",
       "비접촉"
     ],
+    "bypassesHiding": [
+      "underwater"
+    ],
+    "hidingBypassMultiplier": 2,
     "makesContact": false,
     "bindsTarget": true
   },
@@ -4143,7 +4147,6 @@
     "bypassesHiding": [
       "sky"
     ],
-    "hidingBypassMultiplier": 2,
     "makesContact": false,
     "inflictsStatus": [
       {
@@ -6214,7 +6217,8 @@
       "압박"
     ],
     "weightRatioPower": true,
-    "makesContact": true
+    "makesContact": true,
+    "bonusVsMinimize": true
   },
   {
     "id": "고속스핀",
@@ -6831,7 +6835,8 @@
       "압박"
     ],
     "weightRatioPower": true,
-    "makesContact": true
+    "makesContact": true,
+    "bonusVsMinimize": true
   },
   {
     "id": "게으름피우기",

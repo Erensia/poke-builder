@@ -248,10 +248,10 @@ export default async function ({ server, data, ev, dec, pts, mon, battle, opt, c
     // 작아지기 보너스(누르기 데이터 수정): 대상이 작아지기를 썼으면 2배 — 엔진·AI 계산 모두
     const minimize = (used) => {
       const st = battle([mon("잠만보", ["누르기"])], [tank(["칼춤"])]);
-      if (used) st.b.usedMoveIds = { ...(st.b.usedMoveIds ?? {}), 작아지기: true };
+      if (used) st.b.minimized = true;
       const engine = own(run(st, "누르기", "칼춤"), "a")?.damage ?? 0;
       const fresh = battle([mon("잠만보", ["누르기"])], [tank(["칼춤"])]);
-      if (used) fresh.b.usedMoveIds = { ...(fresh.b.usedMoveIds ?? {}), 작아지기: true };
+      if (used) fresh.b.minimized = true;
       const ai = md.estimateMoveHits({ state: fresh, attacker: fresh.a, defender: fresh.b, defenderSide: fresh.sideB, attackerMovesSecond: false }, data.getMove("누르기"))?.damageFraction ?? 0;
       return { engine, ai };
     };

@@ -153,6 +153,7 @@ interface HitCtx {
   seedSowerField: FieldKind | undefined;
   terrainSeedMessages: string[];
   hidingBypassMultiplier: number;
+  hitHiddenDefender: boolean;
   resolveHit: (hitMove: Move, hpFullEffectLost?: boolean, followUp?: boolean) => { damage: number; isCritical: boolean; };
   enduredItemName: string | undefined;
   enduredAbilityName: string | undefined;
@@ -314,7 +315,7 @@ function defineResolveHit(c: HitCtx) {
       isGrounded(c.state, c.attacker, c.attackerAbility),
       isGrounded(c.state, c.defender, c.defenderAbility),
       c.effectiveMove.weakenedByGrassyTerrain,
-      c.hidingBypassMultiplier !== 1, // 땅속 등에 숨은 대상을 뚫고 맞힌 경우 = 반무적
+      c.hitHiddenDefender, // 땅속 등에 숨은 대상을 뚫고 맞힌 경우 = 반무적
     );
     const itemMultiplier = getItemBasePowerMultiplier(c.attackerItem, c.effectiveMove);
     const itemFinalMultiplier = getItemFinalMultiplier(c.attackerItem, c.typeEffectiveness, c.attacker.lastMoveStreak ?? 1);
@@ -368,7 +369,6 @@ function defineResolveHit(c: HitCtx) {
         "power",
         c.abilityOffenseMultiplier / c.statOffenseMultiplier,
         statusAttackMultiplier,
-        c.hidingBypassMultiplier,
         c.ownMoveTypeBoostMultiplier,
         c.rivalryMultiplier,
         hustleMultiplier,
@@ -404,6 +404,8 @@ function defineResolveHit(c: HitCtx) {
         1 / berryResult.bulkMultiplier,
         1 / screenMultiplier,
         c.defender.glaiveRushVulnerable ? 2 : 1,
+        c.effectiveMove.bonusVsMinimize && c.defender.minimized ? 2 : 1,
+        c.hidingBypassMultiplier,
       ),
       isCritical: critical,
       // 난수는 본가처럼 85~100% 정수 16단계
@@ -1306,7 +1308,8 @@ export function resolveHitAndApplyDamage(input: HitResolutionInput) {
 
   // 지진이 땅속의 구멍파기를, 파도타기가 물속의 다이빙을 실제로 맞혔을 때의 위력 배가.
   // evadedByCharge가 false인데 defenderHideType이 있다는 건 bypassesHiding 예외로 명중했다는 뜻.
-  c.hidingBypassMultiplier = defenderHideType && !evadedByCharge ? (c.effectiveMove.hidingBypassMultiplier ?? 1) : 1;
+  c.hitHiddenDefender = !!defenderHideType && !evadedByCharge;
+  c.hidingBypassMultiplier = c.hitHiddenDefender ? (c.effectiveMove.hidingBypassMultiplier ?? 1) : 1;
   defineResolveHit(c);
   defineEnduranceHelpers(c);
   defineDamageHelpers(c);
