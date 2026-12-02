@@ -558,6 +558,7 @@ export function performSwitch(
   outgoing.perishCount = undefined;
   outgoing.destinyBondArmed = undefined;
   outgoing.glaiveRushVulnerable = undefined;
+  outgoing.minimized = undefined;
   outgoing.substituteHp = undefined;
   outgoing.activeProtect = undefined;
   outgoing.protectStreak = undefined;

@@ -825,8 +825,8 @@ export interface Move {
    */
   additionalType?: PokemonType;
   /**
-   * 플라잉프레스·짓밟기류: 상대가 이번 배틀에서 작아지기(usedMoveIds에 "작아지기")를 쓴 적이 있으면
-   * 반드시 명중하고 위력이 2배가 된다.
+   * 누르기·드래곤다이브·썬더다이브·플라잉프레스·히트스탬프·헤비봄버: 상대가 작아지기를 쓴 뒤(`minimized`, 교체하면 사라짐)면
+   * 반드시 명중하고 최종 피해가 2배가 된다(위력이 아니라 최종 보정 체인, 8.3 D3-fix-87).
    */
   bonusVsMinimize?: boolean;
   /**

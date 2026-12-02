@@ -38,7 +38,7 @@ export function toxicNeverMisses(attacker: BattleFighterState, move: Move): bool
  *    갈지자걸음(방어측 혼란 시 0.5)·복안(1.3)·의욕(물리 0.8)을 전부 한 배율로 곱한다.
  *  - 날카로운눈·발광·천진(사용자)·성스러운칼류: 상대 회피 랭크를 음수까지 통째로 0으로 본다(Showdown `ignoreEvasion`·천진 `onAnyModifyBoost`, 8.3 D3-fix-65).
  *    천진(방어자)은 사용자의 명중 랭크만 0으로 보고 방어자 자신의 회피는 그대로 쓴다. `ignoresOpponentStatStagesInDamage`는 이름과 달리 명중·회피도 포함한다.
- *  - 노가드(어느 한쪽)·플라잉프레스 vs 작아지기 사용 이력: 필중.
+ *  - 노가드(어느 한쪽)·플라잉프레스 vs 작아지기를 쓴 상대(`minimized`, 교체하면 사라짐): 필중.
  */
 export function computeBattleHitChance(input: BattleHitChanceInput): number | null {
   const { state, attacker, defender, move, attackerAbility, defenderAbility, attackerItem, defenderItem, attackerMovesSecond } =
@@ -71,7 +71,7 @@ export function computeBattleHitChance(input: BattleHitChanceInput): number | nu
       ? 0
       : defender.accuracyStages.evasion;
   const effectiveAttackerAccuracy = defenderAbility?.ignoresOpponentStatStagesInDamage ? 0 : attacker.accuracyStages.accuracy;
-  const minimizeBonusActive = !!(move.bonusVsMinimize && defender.usedMoveIds?.["작아지기"]);
+  const minimizeBonusActive = !!(move.bonusVsMinimize && defender.minimized);
   if (attackerAbility?.alwaysHits || defenderAbility?.alwaysHits || minimizeBonusActive || toxicNeverMisses(attacker, move)) return null;
   // 눈보라(눈)·번개·폭풍(비): 해당 날씨면 필중. 날씨 무효 특성이면 activeWeather가 undefined라 적용되지 않는다.
   if (move.alwaysHitsInWeather && move.alwaysHitsInWeather === activeWeather(state)) return null;

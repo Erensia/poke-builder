@@ -1103,10 +1103,6 @@ function applyConditionalPower(c: PreHitCtx) {
     c.effectiveMove = { ...c.effectiveMove, power: Math.floor(c.effectiveMove.power / 2) };
   }
 
-  // 플라잉프레스: 상대가 이번 배틀에서 작아지기를 쓴 적이 있으면 위력 2배(필중은 아래 hitChance에서).
-  if (c.effectiveMove.bonusVsMinimize && c.effectiveMove.power !== null && c.defender.usedMoveIds?.["작아지기"]) {
-    c.effectiveMove = { ...c.effectiveMove, power: c.effectiveMove.power * 2 };
-  }
 
   // 분노의주먹(Rage Fist): 위력 = min(350, 50 + 50 × 이번 배틀에서 기술로 데미지를 받은 횟수).
   if (c.effectiveMove.rageFistPower && c.effectiveMove.power !== null) {
@@ -1179,6 +1175,7 @@ function recordMoveUse(c: PreHitCtx, move: Move) {
 
   // 비장의무기 사용 조건용 — "이 기술로 행동을 개시했다"를 여기서 기록(명중 여부 무관).
   (c.attacker.usedMoveIds ??= {})[move.id] = true;
+  if (move.id === "작아지기") c.attacker.minimized = true;
 }
 
 function recordUsageEffects(c: PreHitCtx) {

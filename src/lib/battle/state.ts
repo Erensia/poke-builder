@@ -136,6 +136,8 @@ export interface BattleFighterState {
    * (usageCondition: "all-other-moves-used") 사용 가능 판정에 쓴다.
    */
   usedMoveIds?: Record<string, true>;
+  /** 8.3 D3-fix-87: 작아지기 휘발성(Showdown minimize) — 교체로 나가면 지운다. 누르기 등(bonusVsMinimize) 최종 피해 ×2·필중 */
+  minimized?: boolean;
   /**
    * 이번 턴에 실제 HP로 받은 데미지를 카테고리별로 누적한다(미러코트/카운터용, F-1). 매 턴 시작 시
    * runTurn이 0으로 초기화한다. 대타로 흡수된 데미지는 포함하지 않는다.

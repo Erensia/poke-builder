@@ -79,9 +79,9 @@ export default async function ({ server, data, mon, battle, pts, check }) {
     check("D3-fix1 썬더다이브: 매직가드는 빗나가도 자해 없음", guard.lossA === 0, json({ loss: guard.lossA }));
     const base = slam({ aAbility: null }).dealt, reck = slam({ aAbility: "이판사판" }).dealt;
     check("D3-fix1 썬더다이브: 이판사판 보정 ×1.2(4915/4096)", base > 0 && Math.abs(reck / base - 4915 / 4096) < 0.03, `${base} → ${reck}`);
-    const min = (st) => { st.b.usedMoveIds = { ...(st.b.usedMoveIds ?? {}), 작아지기: true }; };
+    const min = (st) => { st.b.minimized = true; };
     const mini = slam({ tweak: min }), miniMiss = slam({ tweak: min, rand: () => 0.99 });
-    check("D3-fix1 썬더다이브: 작아지기를 쓴 상대에게 위력 2배", mini.dealt > 0 && Math.abs(mini.dealt / hit.dealt - 2) < 0.1, `${hit.dealt} → ${mini.dealt}`);
+    check("D3-fix1 썬더다이브: 작아지기를 쓴 상대에게 최종 피해 2배", mini.dealt > 0 && Math.abs(mini.dealt / hit.dealt - 2) < 0.1, `${hit.dealt} → ${mini.dealt}`);
     check("D3-fix1 썬더다이브: 작아지기를 쓴 상대에게 필중(빗나갈 난수에도 적중)", miniMiss.dealt > 0 && miniMiss.lossA === 0, json({ dealt: miniMiss.dealt, loss: miniMiss.lossA }));
   }
 
