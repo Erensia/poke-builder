@@ -86,19 +86,14 @@ export function screenMultiplierFromFlags(categoryScreenActive: boolean, auroraV
 }
 
 /**
- * 기사회생(Reversal)·바둥바둥(Flail) 위력표 — 사용자 현재 HP 비율(%)로 갈린다(사용자 제공 수치, F-2).
- * 71~100 → 20 / 36~70 → 40 / 21~35 → 80 / 11~20 → 100 / 5~10 → 150 / 1~4 → 200.
- * (경계는 백분율 내림 기준 — 예: 35.9%는 "35 이하" 구간이 아니라 "36 이상"으로 본다.)
- * 배틀 엔진(실 HP)와 matchupEvaluator(스냅샷 HP 비율)가 공유한다.
+ * 기사회생(Reversal)·바둥바둥(Flail) 위력표 — Showdown과 같은 HP 48분할(픽셀) 구간표(8.3 D3-fix-85).
+ * ratio = max(⌊현재 HP × 48 ÷ 최대 HP⌋, 1) → 1 이하 200 / 2~4 150 / 5~9 100 / 10~16 80 / 17~32 40 / 33 이상 20.
+ * 퍼센트 구간(옛 표)은 최대 HP가 클 때 경계 근처에서 한 단계 어긋났다(예: 최대 HP 183의 HP 19·37·38·126~128).
+ * 배틀 엔진(실 HP)과 matchupEvaluator(스냅샷 HP 비율을 maxHp = 1로 넘김)가 공유한다. 정수·정수 % 입력에서는 부동소수 오차가 없어 보정을 두지 않는다.
  */
 export function reversalPowerFromHp(currentHp: number, maxHp: number): number {
-  const pct = (currentHp / maxHp) * 100;
-  if (pct > 70) return 20;
-  if (pct > 35) return 40;
-  if (pct > 20) return 80;
-  if (pct > 10) return 100;
-  if (pct > 4) return 150;
-  return 200;
+  const ratio = Math.max(Math.floor((currentHp * 48) / maxHp), 1);
+  return ratio < 2 ? 200 : ratio < 5 ? 150 : ratio < 10 ? 100 : ratio < 17 ? 80 : ratio < 33 ? 40 : 20;
 }
 
 /** 분화·해수스파우팅(ver.1.9): 위력 = max(1, ⌊최대 위력 × HP 비율⌋) */

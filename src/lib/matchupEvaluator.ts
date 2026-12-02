@@ -378,7 +378,7 @@ function powerSpeeds(c: SlotMatchupCtx): [number, number] {
 function resolveVariablePowerMove(c: SlotMatchupCtx) {
 
   // 가변 위력 기술(§3 증분 B-2·B-3·B-3몸무게): computeOffensePower 전에 위력을 먼저 확정한다.
-  //  - reversalPower(기사회생·바둥바둥): 매치업은 HP 개념이 없어 풀피(=최소 위력 20) 가정
+  //  - reversalPower(기사회생·바둥바둥): HP 비율(attackerHpFraction, 생략하면 풀피)로 위력을 정한다(HP 48분할 표, 8.3 D3-fix-85)
   //  - gyroBallPower(자이로볼): 양측 실효 스피드(실능 × 스피드 랭크 × 도구 배율)로 산출. 마비는
   //    매치업에 상태 개념이 없어 미반영(evaluateSpeedMatchup의 가정 토글과 동일 정책).
   //  - powerFromPositiveStages(기어오르기·어시스트파워): 넘겨받은 attackerStages 기준
