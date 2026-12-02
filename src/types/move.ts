@@ -511,7 +511,7 @@ export interface Move {
    */
   crashFraction?: number;
   /**
-   * 철제광선처럼 명중·빗나감과 무관하게 "사용하는 순간" 사용자가 최대 HP의 이 비율만큼(내림)
+   * 철제광선처럼 명중·빗나감과 무관하게 "사용하는 순간" 사용자가 최대 HP의 이 비율만큼(반올림, 8.3 D3-fix-83)
    * 데미지를 입는 기술(철제광선=0.5).
    */
   selfDamageFractionOnUse?: number;
