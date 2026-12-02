@@ -1122,7 +1122,7 @@ function applyRecoilAndDrain(c: HitCtx) {
   // 조개껍질방울: 실제로 깎인 HP(actualDamageDealt)의 1/8만큼 회복(오버킬 시 부풀려지지 않게).
   // 흡수기와는 별개 축이라 같은 행동에서 동시에 발동할 수 있다.
   c.shellBellHealAmount = 0;
-  if (c.isDamaging && c.actualDamageDealt > 0 && c.attackerItem?.damageDealtHealDenominator) {
+  if (c.isDamaging && c.actualDamageDealt > 0 && c.attacker.currentHp > 0 && c.attackerItem?.damageDealtHealDenominator) { // (8.3 D3-fix-83) 쓰러진 사용자는 회복하지 않는다(Showdown heal: !target.hp → false)
     c.shellBellHealAmount = hasVolatile(c.attacker.volatile, "healBlock") ? 0 : Math.floor(c.actualDamageDealt / c.attackerItem.damageDealtHealDenominator);
     c.attacker.currentHp = Math.min(c.attacker.maxHp, c.attacker.currentHp + c.shellBellHealAmount);
   }

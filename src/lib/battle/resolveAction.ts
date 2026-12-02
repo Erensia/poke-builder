@@ -1159,6 +1159,8 @@ export function resolveAction(
   c.terrainSeedMessages = _d0.terrainSeedMessages;
   c.toxicDebrisAbilityName = _d0.toxicDebrisAbilityName;
   c.wanderingSpiritSwapped = _d0.wanderingSpiritSwapped;
+  // (8.3 D3-fix-83) 탈이 막은 타(피해 0)는 철제광선 자해가 없다 — Showdown: totalDamage 0이면 applyRecoilDamage를 안 부르고, 기술 실패도 아니라 onMoveFail도 없다
+  if (c.disguiseRecoilDamage && c.selfDamageOnUse) { c.attacker.currentHp = Math.min(c.attacker.maxHp, c.attacker.currentHp + c.pre.selfDamageHpLost); c.selfDamageOnUse = 0; }
   // 아로마베일: 방어측이 이 특성이라 마음을 옭아매는 volatile(헤롱헤롱·도발·기술봉인·앙코르)을 막았을 때 그 특성 이름.
   // resolveHitAndApplyDamage 구간(§7)에선 안 쓰이고 아래(변화기 효과 적용부)에서만 채워진다.
 
