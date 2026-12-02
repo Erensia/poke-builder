@@ -1,0 +1,14 @@
+diff --git a/src/lib/battle/mirroredEffects.ts b/src/lib/battle/mirroredEffects.ts
+index 6375f2ac..e72de4b4 100644
+--- a/src/lib/battle/mirroredEffects.ts
++++ b/src/lib/battle/mirroredEffects.ts
+@@ -266,7 +266,8 @@ function eatBerriesAndPayHp(c: MirroredCtx) {
+   c.soulBeatHpCost = 0;
+   if (c.effectiveMove.costsHpFraction !== undefined) {
+     c.soulBeatHpCost = Math.floor(c.attacker.maxHp * c.effectiveMove.costsHpFraction);
+-    if (c.attacker.currentHp <= c.soulBeatHpCost) {
++    const alreadyMaxed = c.effectiveMove.statChanges?.some((sc) => sc.target === "self" && sc.setTo !== undefined && isBattleStatKey(sc.stat) && c.attacker.stages[sc.stat] >= sc.setTo);
++    if (alreadyMaxed || c.attacker.currentHp <= c.soulBeatHpCost) {
+       c.costHpFailed = true;
+       c.soulBeatHpCost = 0;
+     } else {
