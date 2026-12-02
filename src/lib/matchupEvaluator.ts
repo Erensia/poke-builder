@@ -27,6 +27,7 @@ import {
   gyroBallPowerFromSpeeds,
   electroBallPowerFromSpeeds,
   positiveStagesPowerValue,
+  targetHpRatioPowerValue,
   weightRatioPowerValue,
   userHpScaledPowerValue,
   absoluteWeightPowerValue,
@@ -418,8 +419,8 @@ function resolveVariablePowerMove(c: SlotMatchupCtx) {
     const [attackerSpeed, defenderSpeed] = powerSpeeds(c);
     variablePowerMove = { ...variablePowerMove, power: electroBallPowerFromSpeeds(attackerSpeed, defenderSpeed) };
   } else if (c.move.targetHpRatioPower) {
-    // 하드프레스(트랙 M5): 상대 남은 HP 비율(매치업 페이지는 풀피)
-    variablePowerMove = { ...variablePowerMove, power: Math.max(1, Math.floor(c.move.targetHpRatioPower * c.defenderHpFraction)) };
+    // 하드프레스(트랙 M5): 상대 남은 HP 비율(매치업 페이지는 풀피) — 엔진과 같은 Showdown 4096 고정소수점 식(비율을 분모 1로 넘긴다, 8.3 D3-fix-86)
+    variablePowerMove = { ...variablePowerMove, power: targetHpRatioPowerValue(c.move.targetHpRatioPower, c.defenderHpFraction, 1) };
   } else if (c.move.powerFromPositiveStages) {
     const { base, perStage } = c.move.powerFromPositiveStages;
     variablePowerMove = { ...variablePowerMove, power: positiveStagesPowerValue(c.attackerStages, base, perStage) };

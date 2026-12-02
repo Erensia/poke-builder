@@ -131,10 +131,15 @@ export function faintedAllyPowerValue(base: number, perAlly: number, faintedAlli
   return Math.min(300, base + perAlly * Math.max(0, faintedAllies));
 }
 
-/** 하드프레스(Hard Press, 트랙 M5) 위력 — base × 상대 남은 HP 비율(내림, 최소 1) */
+/**
+ * 하드프레스(Hard Press, 트랙 M5) 위력 — Showdown hardpress의 4096 고정소수점 식(8.3 D3-fix-86). 만피 100, 최소 1.
+ * HP 비율을 4096 단위로 내리고 위력을 곱해 반올림 근처(+2047)로 내리므로 정확한 비율 내림과 ±1 달라질 수 있다(예: 최대 HP 235의 HP 141 → 59).
+ * 엔진(실 HP)과 matchupEvaluator(HP 비율을 maxHp = 1로 넘김)가 공유한다.
+ */
 export function targetHpRatioPowerValue(base: number, currentHp: number, maxHp: number): number {
   if (maxHp <= 0) return 1;
-  return Math.max(1, Math.floor((base * currentHp) / maxHp));
+  const q = Math.floor((currentHp * 4096) / maxHp);
+  return Math.floor(Math.floor((base * (base * q) + 2047) / 4096) / base) || 1;
 }
 
 /**
