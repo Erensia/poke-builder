@@ -1,0 +1,21 @@
+diff --git a/src/lib/battle/hitResolution.ts b/src/lib/battle/hitResolution.ts
+index bdb48a6..920f14a 100644
+--- a/src/lib/battle/hitResolution.ts
++++ b/src/lib/battle/hitResolution.ts
+@@ -480,6 +480,7 @@ function defineDamageHelpers(c: HitCtx) {
+       if (c.defender.substituteHp <= 0) {
+         c.defender.substituteHp = undefined;
+         c.substituteBroke = true;
++        c.blockedBySubstitute = false; // 검수용 대안: 행동 전체 플래그를 내린다
+       }
+       return;
+     }
+@@ -921,7 +922,7 @@ function resolveMainHit(c: HitCtx) {
+       c.perHitLog[c.perHitLog.length - 1].abilityEvent = triggerHitReactions(c, hitResult.damage);
+       c.applyContactItemRecoil(hitResult.damage);
+       // 상대가 쓰러지거나 대타가 깨지거나, 1타 반응(까칠한피부·울퉁불퉁멧 등)으로 공격측이 쓰러지면 남은 타수는 진행하지 않는다(8.3 D3-fix-48)
+-      if (isFainted(c.defender) || c.substituteBroke || isFainted(c.attacker)) break;
++      if (isFainted(c.defender) || isFainted(c.attacker)) break;
+     }
+     c.damagePercent = c.damage / c.defender.realStats.hp;
+     c.hitCount = landed;

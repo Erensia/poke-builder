@@ -1,0 +1,30 @@
+# fix-84 검수: 판별 해시(판마다) 출력 — scripts/battle-ai-sim.mjs를 scripts/zz-regress-per.mjs로 복사한 뒤 이 diff를 적용, PEROUT=<파일> node scripts/zz-regress-per.mjs regress 20000. 끝나면 지운다.
+--- scripts/zz-regress-per.mjs	2026-12-02 11:31:42.717270369 +0900
++++ scripts/zz-regress-per.mjs	2026-12-02 11:42:32.675199479 +0900
+@@ -282,6 +282,7 @@
+   }
+ 
+   if (mode === "regress") {
++    const PER = [], STAT = { multiSub: 0, multiBroke: 0, multiBody: 0, otherSub: 0, otherBroke: 0, pbBody: 0 }, SEEDS = new Set();
+     const hash = createHash("sha256");
+     let turns = 0;
+     const winners = { a: 0, b: 0, draw: 0, timeout: 0 };
+@@ -291,8 +292,18 @@
+       hash.update(JSON.stringify(r.trace));
+       turns += r.turns;
+       winners[r.winner]++;
++      PER.push(s + " " + createHash("sha256").update(JSON.stringify(r.trace)).digest("hex").slice(0, 16));
++      for (const t of r.trace) for (const x of t.actions ?? []) {
++        if (!x.hitSubstitute) continue;
++        const multi = x.hitCount !== undefined && x.hitCount !== null;
++        STAT[multi ? "multiSub" : "otherSub"]++;
++        if (x.substituteBroke) STAT[multi ? "multiBroke" : "otherBroke"]++;
++        if (x.bodyHitAfterSubstitute) { STAT[multi ? "multiBody" : "pbBody"]++; SEEDS.add(s); }
++      }
+     }
+     console.log(JSON.stringify({ battles, turns, winners, hash: hash.digest("hex") }));
++    (await import("fs")).writeFileSync(process.env.PEROUT || "per.txt", PER.join("\n") + "\n");
++    console.log(JSON.stringify({ STAT, bodySeeds: SEEDS.size }));
+   } else if (mode === "logidx") {
+     // 턴(합성 카드 포함)마다 되짚은 끝 인덱스 == 실제 인덱스, 행동마다 되짚은 인덱스의 종 == 로그에 찍힌 행동/피격 종.
+     // DUP=1이면 편마다 같은 종 3마리(빌드는 각각)라 종 비교는 의미가 없고 끝 인덱스 일치만 본다. 일루전 파티는 로그 종이 위장 종이라 종 비교에서 뺀다.
