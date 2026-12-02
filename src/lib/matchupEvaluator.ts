@@ -7,7 +7,7 @@ import type { FieldKind } from "../types/field";
 import type { PokemonType } from "../types/pokemon-type";
 import type { BaseStats } from "../types/stats";
 import { getPokemon, getAbility, getItem } from "./data";
-import { getBerryDefenseResult, getItemBasePowerMultiplier, getItemFinalMultiplier, getItemOffenseMultiplier } from "./itemEffects";
+import { getBerryDefenseResult, getKnockOffPowerMultiplier, getItemBasePowerMultiplier, getItemFinalMultiplier, getItemOffenseMultiplier } from "./itemEffects";
 import { getEffectiveForm, getEffectiveGender, type FormSource } from "./pokemonForm";
 import { computeRealStats } from "./statCalculator";
 import { computeSpeedWithEffects } from "./speedStat";
@@ -163,6 +163,8 @@ export interface RuntimeCombatant {
   abilityId: string | null;
   /** null이면 도구 없음(소모·강탈·서투름 포함) */
   itemId: string | null;
+  /** 탁쳐서떨구기 배율용 — 서투름·매직룸과 무관하게 실제로 지닌 도구(fix-79). 생략하면 itemId */
+  heldItemId?: string | null;
   weightKg?: number;
   /** 트랙 M4: 지금 땅에 있는지(배틀 접지 판정). 생략하면 기존 판정(땅 기술 면역은 타입·특성·도구, 필드는 모두 땅) */
   grounded?: boolean;
@@ -441,6 +443,12 @@ function resolveVariablePowerMove(c: SlotMatchupCtx) {
           ? absoluteWeightPowerValue(c.defenderWeightKg)
           : WEIGHT_MOVE_FALLBACK_POWER,
     };
+  }
+  // 탁쳐서떨구기(8.3 D3-fix-79): 엔진 preHitEffects와 같은 판정
+  if (variablePowerMove.power !== null) {
+    const held = c.defenderRuntime?.heldItemId;
+    const ko = getKnockOffPowerMultiplier(c.move, held !== undefined ? (held ? getItem(held) : undefined) : c.defenderItem, !!c.defenderItemConsumed);
+    if (ko !== 1) variablePowerMove = { ...variablePowerMove, power: Math.floor(variablePowerMove.power * ko) };
   }
   // 분화·해수스파우팅(ver.1.9): 위력 = 최대 위력 × 공격측 HP 비율(생략하면 풀피)
   if (variablePowerMove.userHpScaledPower) {

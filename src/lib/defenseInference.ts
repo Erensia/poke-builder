@@ -506,6 +506,7 @@ function prepareObservations(input: InferenceInput): { prepared: PreparedObserva
       return;
     }
     if (res.berryBulkMultiplier > 1) itemConsumed = true;
+    if (obs.move.targetItemPowerMultiplier && !getAbility(slotAtHit.ability ?? "")?.preventsItemLoss) itemConsumed = true;
     errors.push(null);
     let alts: PreparedObservation["alts"];
     if (latent) {
