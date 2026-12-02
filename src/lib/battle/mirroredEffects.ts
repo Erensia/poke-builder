@@ -1262,7 +1262,8 @@ function statSwapEffects(c: MirroredCtx) {
         c.defender.realStats.atk * rankStageMultiplier(c.defenderStagesBeforeMoveChange.atk),
       );
       if (c.defenderAbility?.reverseDrainHealsToDamage) {
-        const ooze = Math.min(c.attacker.currentHp, targetAtk);
+        // 매직가드 사용자는 해감액 피해를 받지 않는다(회복도 없음 — Showdown magicguard.onDamage, 흡수기와 같은 규칙 — 8.3 D3-fix-82)
+        const ooze = c.attackerAbility?.negatesIndirectDamage ? 0 : Math.min(c.attacker.currentHp, targetAtk);
         c.attacker.currentHp -= ooze;
         c.liquidOozeDamage += ooze;
         c.liquidOozeAbilityName = c.defenderAbility.name;
