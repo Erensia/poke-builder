@@ -1,0 +1,96 @@
+diff --git a/scripts/battle-ai-scenarios/06-engine-m1-m2.mjs b/scripts/battle-ai-scenarios/06-engine-m1-m2.mjs
+index ef8b512..ea68bb4 100644
+--- a/scripts/battle-ai-scenarios/06-engine-m1-m2.mjs
++++ b/scripts/battle-ai-scenarios/06-engine-m1-m2.mjs
+@@ -77,7 +77,7 @@ export default async function ({ server, data, ev, dec, pts, mon, battle, opt, c
+       const r1 = turn(rc, "리사이클", "칼춤");
+       check(
+         "M1: 생명의물방울·꿀꺽·리사이클",
+-        d1.a.currentHp - dew.a.currentHp === Math.floor(dew.a.maxHp / 4) &&
++        d1.a.currentHp - dew.a.currentHp === Math.round(dew.a.maxHp / 4) &&
+           w1.a.currentHp === 10 + Math.floor(w1.a.maxHp / 2) && w1.a.stockpileCount === 0 && w1.a.stages.def === 0 &&
+           wAct?.stockpileHealFailed === true && r1.a.currentItemId === "자뭉열매",
+         `물방울+${d1.a.currentHp - dew.a.currentHp} 꿀꺽HP=${w1.a.currentHp} 비축=${w1.a.stockpileCount} 리사이클=${r1.a.currentItemId}`,
+diff --git a/src/lib/battle/ai/evaluator.ts b/src/lib/battle/ai/evaluator.ts
+index dcc5ac7..4e102fd 100644
+--- a/src/lib/battle/ai/evaluator.ts
++++ b/src/lib/battle/ai/evaluator.ts
+@@ -8,7 +8,7 @@ import { hasVolatile, inflictVolatile } from "@/lib/volatileConditions";
+ import { applyMoveAccuracyEvasionChanges } from "@/lib/accuracyCrit";
+ import { resolveEffectiveDefenderAbility } from "@/lib/abilityModifiers";
+ import { inflictRestSleep } from "@/lib/statusConditions";
+-import { weatherHealAmount } from "@/lib/weatherEffects";
++import { moveHealAmount, swallowHealAmount, weatherHealAmount } from "@/lib/weatherEffects";
+ import {
+   abilityOf,
+   activeWeather,
+@@ -1155,7 +1155,7 @@ function evaluateStatusSupport(c: MoveOptionCtx) {
+         };
+       } else if (kind === "heal") {
+         const healWeather = abilityOf(c.env.me)?.treatsOwnWeatherAsSun ? "쾌청" : activeWeather(c.env.moveState);
+-        const healAmount = c.move.healsWeatherDependent ? weatherHealAmount(c.env.me.maxHp, healWeather) : Math.floor(c.env.me.maxHp * (c.move.healsFraction ?? 0));
++        const healAmount = c.move.healsWeatherDependent ? weatherHealAmount(c.env.me.maxHp, healWeather) : moveHealAmount(c.env.me.maxHp, c.move.healsFraction ?? 0);
+         let healedHp = Math.min(c.env.me.maxHp, c.env.me.currentHp + healAmount);
+         // 희망사항(AI-A1): 회복은 다음 턴 종료 — 그 사이 한 번 더 맞은 뒤 최대 HP 절반을 받는다. 이미 예약돼 있으면
+         // 실패(엔진 mirroredEffects), 받기 전에 쓰러지면(이번 턴 + 다음 턴에 쓰러짐) 회복 없음 → 순이득 ≤ 0.
+@@ -1163,8 +1163,7 @@ function evaluateStatusSupport(c: MoveOptionCtx) {
+         // 꿀꺽(트랙 M1): 비축 1/2/3 → 1/4·1/2·전부. 비축이 없으면 실패(비축 랭크를 되돌리는 손해는 아직 안 셈)
+         if (c.move.healsByStockpile) {
+           const spent = c.env.me.stockpileCount ?? 0;
+-          const stockFraction = spent >= 3 ? 1 : spent === 2 ? 0.5 : spent === 1 ? 0.25 : 0;
+-          healedHp = Math.min(c.env.me.maxHp, c.env.me.currentHp + Math.floor(c.env.me.maxHp * stockFraction));
++          healedHp = Math.min(c.env.me.maxHp, c.env.me.currentHp + (spent > 0 ? swallowHealAmount(c.env.me.maxHp, spent) : 0));
+           wishFails = spent === 0;
+         }
+         if (isWish(c.move)) {
+diff --git a/src/lib/battle/mirroredEffects.ts b/src/lib/battle/mirroredEffects.ts
+index 6375f2a..5e58c6b 100644
+--- a/src/lib/battle/mirroredEffects.ts
++++ b/src/lib/battle/mirroredEffects.ts
+@@ -11,7 +11,7 @@ import { applyMoveAccuracyEvasionChanges, applyMoveCritStageChanges } from "@/li
+ import { inflictRestSleep, inflictStatus, isImmuneToStatus } from "@/lib/statusConditions";
+ import { hasVolatile, inflictVolatile } from "@/lib/volatileConditions";
+ import { rankStageMultiplier } from "@/lib/battlePower";
+-import { weatherHealAmount } from "@/lib/weatherEffects";
++import { moveHealAmount, swallowHealAmount, weatherHealAmount } from "@/lib/weatherEffects";
+ import { FIELD_DURATION, isConfusionBlockedByField, isOpponentTargetingMove, isStatusBlockedByField, opponentEffectBlockers, type OpponentEffectBlockers } from "@/lib/fieldEffects";
+ import { getConfusionCureBerryResult, getExtraFlinchTriggered, getMentalHerbCureResult, getStatusCureBerryResult, healWithBigRoot, shouldTriggerWhiteHerb } from "@/lib/itemEffects";
+ import { isGrounded } from "./grounding";
+@@ -1225,7 +1225,7 @@ function healAndThaw(c: MirroredCtx) {
+       c.healedTarget === "self" && c.attackerAbility?.treatsOwnWeatherAsSun ? "쾌청" : activeWeather(c.state);
+     const amount = c.effectiveMove.healsWeatherDependent
+       ? weatherHealAmount(healTarget.maxHp, healWeather)
+-      : Math.floor(healTarget.maxHp * c.effectiveMove.healsFraction!);
++      : moveHealAmount(healTarget.maxHp, c.effectiveMove.healsFraction!);
+     c.healedAmount = Math.min(healTarget.maxHp - healTarget.currentHp, amount);
+     healTarget.currentHp += c.healedAmount;
+   }
+@@ -1238,9 +1238,8 @@ function healAndThaw(c: MirroredCtx) {
+     if (spent === 0) {
+       c.stockpileHealFailed = true;
+     } else {
+-      const fraction = spent >= 3 ? 1 : spent === 2 ? 0.5 : 0.25;
+       c.healedTarget = "self";
+-      c.healedAmount = Math.min(c.attacker.maxHp - c.attacker.currentHp, Math.floor(c.attacker.maxHp * fraction));
++      c.healedAmount = Math.min(c.attacker.maxHp - c.attacker.currentHp, swallowHealAmount(c.attacker.maxHp, spent));
+       c.attacker.currentHp += c.healedAmount;
+       c.attacker.stockpileCount = 0;
+       c.attacker.stages = applyStageDelta(applyStageDelta(c.attacker.stages, "def", contraryDelta(c.attacker, -spent)), "spd", contraryDelta(c.attacker, -spent));
+diff --git a/src/lib/weatherEffects.ts b/src/lib/weatherEffects.ts
+index f984968..baaf291 100644
+--- a/src/lib/weatherEffects.ts
++++ b/src/lib/weatherEffects.ts
+@@ -89,3 +89,13 @@ export function computeWeatherHealFraction(weather: WeatherKind | undefined): nu
+ export function weatherHealAmount(maxHp: number, weather: WeatherKind | undefined): number {
+   return modify4096(maxHp, computeWeatherHealFraction(weather));
+ }
++
++/** 고정 비율 회복 기술(healsFraction) 회복량 = Showdown `Math.round(baseMaxhp × 비율)`(gen 5+, 0.5는 올림). 치유파동 `ceil(×0.5)`과 같은 값 — 엔진·AI 공용(8.3 D3-fix-88) */
++export function moveHealAmount(maxHp: number, fraction: number): number {
++  return Math.round(maxHp * fraction);
++}
++
++/** 꿀꺽 회복량 = Showdown `modify(maxhp, [0.25, 0.5, 1][비축 − 1])`(4096분율, 0.5는 내림) — 엔진·AI 공용(8.3 D3-fix-88) */
++export function swallowHealAmount(maxHp: number, stockpile: number): number {
++  return modify4096(maxHp, [0.25, 0.5, 1][Math.min(stockpile, 3) - 1]);
++}
