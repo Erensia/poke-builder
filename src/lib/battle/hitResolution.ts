@@ -1104,6 +1104,7 @@ function applyRecoilAndDrain(c: HitCtx) {
     c.isDamaging &&
     c.actualDamageDealt > 0 &&
     c.attackerItem?.selfRecoilFractionOfMaxHp &&
+    c.attacker.currentItemId === c.attackerItem.id && // 나쁜손버릇이 가져갔으면 반동 없음(8.3 D3-fix-78 R7)
     !c.sheerForceAbilityName &&
     !c.attackerAbility?.negatesIndirectDamage &&
     !redCardDragsAttacker(c)

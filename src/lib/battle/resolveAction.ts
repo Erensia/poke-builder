@@ -381,6 +381,9 @@ function resolveMirroredPhase(c: ActionCtx) {
   // 힘흡수 해감액 피해(변화기라 피격 단계 값은 0). 앞 단계 값이 있으면 더한다
   c.liquidOozeDamage += mirrorResult.liquidOozeDamage;
   c.liquidOozeAbilityName ??= mirrorResult.liquidOozeAbilityName;
+  // 훔친 생명의구슬 반동(공격자가 도구 없을 때만 훔치므로 피격 단계 값은 0이다 — 8.3 D3-fix-78)
+  c.itemRecoilDamage ||= mirrorResult.itemRecoilDamage;
+  c.itemRecoilItemName ??= mirrorResult.itemRecoilItemName;
   c.recycledItemName = mirrorResult.recycledItemName;
   c.recycleFailed = mirrorResult.recycleFailed;
   c.copiedStagesFromName = mirrorResult.copiedStagesFromName;

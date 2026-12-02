@@ -5,6 +5,7 @@ import { inflictStatus, isImmuneToStatus } from "@/lib/statusConditions";
 import { hasVolatile, inflictVolatile } from "@/lib/volatileConditions";
 import { isStatusBlockedByField } from "@/lib/fieldEffects";
 import { isGrounded } from "./grounding";
+import { getMove } from "@/lib/data";
 import { shouldTriggerWhiteHerb } from "@/lib/itemEffects";
 import { activeWeather, clearNegativeStages, opponentKey, sideOf, statusImmunitiesOf, type BattleFighterState, type BattleState } from "./state";
 import { type FighterKey, type FlingEffectResult } from "@/types/battle";
@@ -48,7 +49,7 @@ export function applyFlingEffect(
   }
   if (item.curesMentalVolatilesOnInflict) {
     const active = { ...defender.volatile.active };
-    const had = (["attract", "taunt", "torment", "encore", "disable"] as const).filter((v) => hasVolatile(defender.volatile, v));
+    const had = (["attract", "taunt", "torment", "encore", "disable", "healBlock"] as const).filter((v) => hasVolatile(defender.volatile, v));
     for (const v of had) delete active[v];
     defender.volatile = { active };
     return had.length > 0 ? { herb: { name: item.name } } : undefined;
@@ -73,6 +74,17 @@ export function eatBerryNow(fighter: BattleFighterState, item: Item): NonNullabl
     delete active.confusion;
     fighter.volatile = { active };
     berry.curedConfusion = true;
+  }
+  if (item.restoresPpOnZero) {
+    // 과사열매: PP가 0인 기술 → 없으면 줄어든 첫 기술에 +PP(최대 PP 한도, 변신 중 최대 5). Showdown leppaberry.onEat (8.3 D3-fix-78)
+    const ids = Object.keys(fighter.remainingPp);
+    const maxOf = (id: string) => (fighter.transformed ? Math.min(5, getMove(id)!.pp) : getMove(id)!.pp);
+    const id = ids.find((m) => fighter.remainingPp[m] === 0) ?? ids.find((m) => fighter.remainingPp[m] < maxOf(m));
+    if (id !== undefined) {
+      const amount = Math.min(item.restoresPpOnZero, maxOf(id) - fighter.remainingPp[id]);
+      fighter.remainingPp[id] += amount;
+      berry.restoredPp = { moveName: getMove(id)!.name, amount };
+    }
   }
   const heal = item.healsBelowHalfHpDenominator
     ? Math.floor(fighter.maxHp / item.healsBelowHalfHpDenominator)

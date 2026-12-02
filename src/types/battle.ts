@@ -120,7 +120,7 @@ export interface FlingEffectResult {
   /** 풀죽음(왕의징표석) */
   flinched?: boolean;
   /** 나무열매를 먹음 — 회복량·풀린 상태이상·풀린 혼란 */
-  berry?: { name: string; healed?: number; curedStatus?: NonNullable<StatusConditionState["condition"]>; curedConfusion?: boolean };
+  berry?: { name: string; healed?: number; restoredPp?: { moveName: string; amount: number }; curedStatus?: NonNullable<StatusConditionState["condition"]>; curedConfusion?: boolean };
   /** 하양허브(떨어진 능력 복구)·멘탈허브(헤롱헤롱·도발·트집·앙코르·사슬묶기 해제) */
   herb?: { name: string };
 }
