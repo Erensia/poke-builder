@@ -238,8 +238,9 @@ function selfHpRateOf(ctx: MoveHitContext, move: Move, estimate: MoveHitEstimate
     loss += hit * hitsPerUse(move, attackerAbility) * perHit;
   }
   if (move.drainFraction !== undefined) {
-    const drained = dealt * move.drainFraction * getDrainHealMultiplier(attackerItem);
-    loss += defenderAbility?.reverseDrainHealsToDamage ? drained : -drained;
+    // 해감액 피해는 큰뿌리 보정 전 값(8.3 D3-fix-81, Showdown liquidooze.onSourceTryHeal은 보정 전 damage를 쓴다)
+    const drained = dealt * move.drainFraction;
+    loss += defenderAbility?.reverseDrainHealsToDamage ? drained : -drained * getDrainHealMultiplier(attackerItem);
   }
   if (attackerItem?.damageDealtHealDenominator) loss -= dealt / attackerItem.damageDealtHealDenominator;
   return loss / maxHp;

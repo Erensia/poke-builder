@@ -10,7 +10,7 @@ export default async function ({ server, data, mon, battle, pts, check }) {
   const P0 = pts();
   const R = (v) => () => v;
   const next = (o) => o.nextState ?? o.partialResult;
-  const BELCH = "트림", IDLE = "잠꼬대", BERRY = "자뭉열매", WATER = "신비의물방울";
+  const BELCH = "트림", IDLE = "잠꼬대", BERRY = "자뭉열매";
   const acc6 = (st) => { st.a.accuracyStages = { ...st.a.accuracyStages, accuracy: 6 }; st.b.accuracyStages = { ...st.b.accuracyStages, accuracy: 6 }; return st; };
   const turn = (st, am, bm = IDLE) => next(rt.runTurn(acc6(st), mv(am), mv(bm), R(0.999)));
   // 트림 사용자: 한카리아스 a(트림+보조기), 대상: 잠만보 b. 피해 = b가 잃은 HP
