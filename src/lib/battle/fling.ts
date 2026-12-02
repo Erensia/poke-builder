@@ -64,6 +64,7 @@ export function applyFlingEffect(
  */
 export function eatBerryNow(fighter: BattleFighterState, item: Item): NonNullable<FlingEffectResult["berry"]> {
   const berry: NonNullable<FlingEffectResult["berry"]> = { name: item.name };
+  fighter.ateBerry = true; // 트림 조건(8.3 D3-fix-80) — 던진 열매를 맞은 쪽·다과회·벌레먹기의 먹은 쪽
   const condition = fighter.status.condition;
   if (condition && item.curesStatusOnInflict?.includes(condition)) {
     fighter.status = NO_STATUS_CONDITION;

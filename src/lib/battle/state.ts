@@ -342,6 +342,8 @@ export interface BattleFighterState {
    * 다음 턴까지 false로 남는다. 등장(배틀 시작·performSwitch) 시 초기화.
    */
   hasActedSinceSwitchIn?: boolean;
+  /** 이 배틀에서 나무열매를 먹은 적이 있다 — 트림의 사용 조건(Showdown ateBerry: 교체·메가진화·변신에서도 유지, 8.3 D3-fix-80) */
+  ateBerry?: boolean;
   /**
    * 직전 턴 자기 행동이 실패였으면 true(moveFailure.actionFailed — 빗나감·무효·행동불능·"그러나 실패했다" 등, ver.1.9).
    * 분함의발구르기·열불내기 위력 2배 판정. 매 턴 끝(finishTurn)에 갱신, 등장 시 초기화.
@@ -797,7 +799,7 @@ export function isItemRemovable(fighter: BattleFighterState, ability: Ability | 
 }
 
 /** `usedByHolder=false`: 풍선 터짐 — Showdown은 `lastItem`·`usedItemThisTurn`을 안 켠다(픽업이 못 줍는다) */
-export function consumeItem(fighter: BattleFighterState, usedByHolder = true): void {
+export function consumeItem(fighter: BattleFighterState, usedByHolder = true, eaten = true): void {
   const consumedId = fighter.currentItemId;
   if (consumedId && usedByHolder) fighter.usedItemThisTurn = true;
   fighter.itemConsumed = true;
@@ -818,13 +820,15 @@ export function consumeItem(fighter: BattleFighterState, usedByHolder = true): v
   const item = getItem(consumedId);
   if (!item || !item.name.endsWith("열매")) return;
   fighter.consumedBerryId = consumedId;
+  // 먹은 것이 아니면(내던지기로 던진 열매) 먹음 표시·볼주머니 회복이 없다 — Showdown fling은 던진 쪽에 EatItem을 돌리지 않는다(8.3 D3-fix-80)
+  if (eaten) fighter.ateBerry = true;
   // 되새김질(ver.1.9 A5): 다음 턴 끝에 한 번 더 먹는다(되새김질로 다시 먹은 것은 consumeItem을 거치지 않아 반복되지 않음)
   if (abilityOf(fighter)?.reEatsBerryNextTurn) {
     fighter.cudChewBerryId = consumedId;
     fighter.cudChewTurnsLeft = 2;
   }
   const frac = abilityOf(fighter)?.berryHealFraction;
-  if (frac && fighter.currentHp > 0 && fighter.currentHp < fighter.maxHp && !hasVolatile(fighter.volatile, "healBlock")) {
+  if (eaten && frac && fighter.currentHp > 0 && fighter.currentHp < fighter.maxHp && !hasVolatile(fighter.volatile, "healBlock")) {
     const heal = Math.min(fighter.maxHp - fighter.currentHp, Math.max(1, Math.floor(fighter.maxHp * frac)));
     fighter.currentHp += heal;
     fighter.pendingCheekPouchHeal = (fighter.pendingCheekPouchHeal ?? 0) + heal;

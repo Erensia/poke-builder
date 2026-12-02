@@ -391,6 +391,10 @@ function checkMoveTryGates(c: PreHitCtx) {
   if (c.move.usageCondition === "target-has-item" && !c.defender.currentItemId) {
     return { value: c.blocked("usageCondition") };
   }
+  // 트림: 이 배틀에서 나무열매를 먹은 적이 있어야 한다(Showdown belch.onTry — 8.3 D3-fix-80)
+  if (c.move.usageCondition === "ate-berry" && !c.attacker.ateBerry) {
+    return { value: c.blocked("usageCondition") };
+  }
   // 기선제압: 상대가 이번 턴 고른 기술이 선제기(우선도 > 0 데미지 기술)이고 내가 먼저 움직여야 성공한다
   if (
     c.move.usageCondition === "opponent-priority-move-only" &&
@@ -951,7 +955,7 @@ function resolveVariablePower(c: PreHitCtx) {
     if (!thrown?.flingPower) return { value: c.blocked("usageCondition") };
     c.flungItemId = thrown.id;
     c.effectiveMove = { ...c.effectiveMove, power: thrown.flingPower };
-    consumeItem(c.attacker);
+    consumeItem(c.attacker, true, false); // 던진 쪽은 먹은 것이 아니다(8.3 D3-fix-80)
     c.attackerItem = undefined;
   }
 

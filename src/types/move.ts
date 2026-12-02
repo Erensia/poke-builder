@@ -229,6 +229,8 @@ export interface Move {
     | "opponent-damaging-move-only"
     // 폴터가이스트: 상대가 도구를 지니고 있지 않으면 실패
     | "target-has-item"
+    // 트림(8.3 D3-fix-80): 이 배틀에서 나무열매를 먹은 적이 없으면 실패
+    | "ate-berry"
     // 기선제압: 상대가 이번 턴 고른 기술이 선제기(우선도 > 0 데미지 기술)가 아니면 실패
     | "opponent-priority-move-only"
     | "weather-required"
