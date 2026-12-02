@@ -1,0 +1,13 @@
+diff --git a/src/lib/battle/preHitEffects.ts b/src/lib/battle/preHitEffects.ts
+index 2feba4e..426c202 100644
+--- a/src/lib/battle/preHitEffects.ts
++++ b/src/lib/battle/preHitEffects.ts
+@@ -1297,7 +1297,7 @@ function rollHit(c: PreHitCtx) {
+   c.selfDamageOnUse = 0;
+   // 매직가드(ver.1.9 A5): 철제광선의 HP 손실도 막는다(본가)
+   if (c.effectiveMove.selfDamageFractionOnUse !== undefined && !c.attackerAbility?.negatesIndirectDamage) {
+-    c.selfDamageOnUse = Math.floor(c.attacker.maxHp * c.effectiveMove.selfDamageFractionOnUse);
++    c.selfDamageOnUse = Math.round(c.attacker.maxHp * c.effectiveMove.selfDamageFractionOnUse);
+     c.attacker.currentHp = Math.max(0, c.attacker.currentHp - c.selfDamageOnUse);
+   }
+ 
