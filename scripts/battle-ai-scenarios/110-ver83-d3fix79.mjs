@@ -8,7 +8,6 @@ export default async function ({ server, data, mon, battle, pts, check }) {
   const mv = (x) => ({ kind: "move", move: data.getMove(x) });
   const guard = (name, fn) => { try { const r = fn(); check(name, r === true, r === true ? "" : String(r)); } catch (e) { check(name, false, `예외: ${e.message}`); } };
   const eq = (got, want) => JSON.stringify(got) === JSON.stringify(want) ? true : `got ${JSON.stringify(got)} want ${JSON.stringify(want)}`;
-  const near = (got, want, tol = 0.2) => Math.abs(got - want) <= tol ? true : `got ${got} want ${want}`;
   const P0 = pts();
   const R = (v) => () => v;
   const next = (o) => o.nextState ?? o.partialResult;

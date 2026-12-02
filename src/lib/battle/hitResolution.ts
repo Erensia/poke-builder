@@ -839,20 +839,23 @@ function defineAbilityHitEffect(c: HitCtx) {
  * 흡수기 회복(기가드레인·드레인펀치·드레인키스·원념의칼 등, 해감액이면 회복 대신 피해) — 실제로 깎인 HP(actualDamageDealt)의 drainFraction 만큼.
  * Showdown(세대 5+)은 피해를 넣는 그 순간 회복하므로 **타마다**, 그리고 **접촉 반응·울퉁불퉁멧(DamagingHit)보다 먼저** 일어난다(8.3 D3-fix-48 E8-28).
  * 그래서 각 타의 applyDamageToDefender·applyEndurance 직후, triggerAbilityHitEffect 직전에 부른다. 호출 사이에 새로 깎인 HP만 그 타 피해로 센다(타별 ⌊피해×비율⌋의 합).
- * 큰뿌리·회복봉인·해감액 식은 그대로다 — 양 반올림(엔진 내림 / Showdown Math.round)은 E10 후보라 이번엔 안 바꾼다.
+ * 회복량은 `Math.round(피해 × 비율)`(Showdown battle.ts drain), 대타를 때린 타는 `Math.ceil`이다(8.3 D3-fix-81). 부자유친(메가캥카) 드레인펀치는 2타라
+ * 첫 타에 대타가 깨지면 둘째(본체) 타도 hitSubstitute라 ceil을 쓰지만 ×0.5에서는 ceil = round라 결과가 같다.
+ * 큰뿌리는 회복에만 곱하고(bigroot.onTryHeal), 해감액 피해는 큰뿌리 보정 전 값이다. 매직가드는 해감액 피해를 받지 않는다. 회복봉인 중에는 기술 자체가 실패한다.
  */
 function applyDrainHeal(c: HitCtx) {
   const dealt = c.actualDamageDealt - c.drainAccountedDamage;
   c.drainAccountedDamage = c.actualDamageDealt;
   if (c.delayedHit || !c.isDamaging || dealt <= 0 || c.effectiveMove.drainFraction === undefined) return;
-  const rawDrain = healWithBigRoot(Math.floor(dealt * c.effectiveMove.drainFraction), c.attackerItem);
+  const base = c.hitSubstitute ? Math.ceil(dealt * c.effectiveMove.drainFraction) : Math.round(dealt * c.effectiveMove.drainFraction);
   if (c.defenderAbility?.reverseDrainHealsToDamage) {
-    const ooze = Math.min(c.attacker.currentHp, rawDrain);
+    if (c.attackerAbility?.negatesIndirectDamage) return;
+    const ooze = Math.min(c.attacker.currentHp, base);
     c.attacker.currentHp -= ooze;
     c.liquidOozeDamage += ooze;
     c.liquidOozeAbilityName = c.defenderAbility.name;
   } else {
-    const heal = hasVolatile(c.attacker.volatile, "healBlock") ? 0 : rawDrain;
+    const heal = hasVolatile(c.attacker.volatile, "healBlock") ? 0 : healWithBigRoot(base, c.attackerItem);
     c.drainHealAmount += heal;
     c.attacker.currentHp = Math.min(c.attacker.maxHp, c.attacker.currentHp + heal);
   }

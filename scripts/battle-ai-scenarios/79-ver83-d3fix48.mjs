@@ -171,7 +171,7 @@ export default async function ({ server, data, mon, battle, pts, check }) {
     for (const dAbility of [null, "까칠한피부"]) {
       const st = mkd({ aMoves: ["기가드레인", "칼춤"], dAbility }); st.a.currentHp = Math.floor(st.a.maxHp / 2); const hp0 = st.a.currentHp;
       fire(st, "기가드레인"); const lost = st.b.maxHp - st.b.currentHp;
-      if (st.a.currentHp !== Math.min(st.a.maxHp, hp0 + Math.floor(lost * 0.5))) bad.push(`${dAbility}: ${st.a.currentHp}`);
+      if (st.a.currentHp !== Math.min(st.a.maxHp, hp0 + Math.round(lost * 0.5))) bad.push(`${dAbility}: ${st.a.currentHp}`);
     }
     return bad.length === 0 ? true : bad.join(" ");
   });

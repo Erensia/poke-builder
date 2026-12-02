@@ -102,7 +102,7 @@ export default async function ({ server, data, mon, battle, check }) {
         const dealt = r.damage ?? 0;
         if (dealt <= 0) continue;
         n++;
-        const want = sd(Math.floor(dealt * 0.5), true), got = r.drainHealAmount ?? 0;
+        const want = sd(Math.round(dealt * 0.5), true), got = r.drainHealAmount ?? 0;
         if (Math.floor(dealt * 0.5 * 1.3) !== want) oldDiff++;
         if (got !== want) { bad.push(`${defId}/${hp}: dealt ${dealt} → ${got}≠${want}`); if (bad.length > 4) break; }
       }
