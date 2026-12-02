@@ -1,0 +1,7 @@
+284a285
+>     const PER = [];
+293a295,296
+>       let hp = 0; for (const t of r.trace) for (const x of t.actions ?? []) if (x.move?.id === "하드프레스" || x.move?.name === "하드프레스") hp++;
+>       PER.push(s + " " + createHash("sha256").update(JSON.stringify(r.trace)).digest("hex").slice(0, 16) + " " + hp);
+295a299
+>     (await import("fs")).writeFileSync(process.env.PEROUT || "per.txt", PER.join("\n") + "\n");
