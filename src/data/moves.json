@@ -6861,6 +6861,7 @@
     "pp": 12,
     "priority": 0,
     "effect": "상대를 향해 트림을 하여 데미지를 준다. 나무열매를 먹지 않으면 쓸 수 없다.",
+    "usageCondition": "ate-berry",
     "tags": [
       "비접촉"
     ],

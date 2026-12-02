@@ -34,6 +34,9 @@ export function isUsageBlocked(state: BattleState, fighter: BattleFighterState, 
     case "target-has-item":
       if (!opponent.currentItemId) return true;
       break;
+    case "ate-berry":
+      if (!fighter.ateBerry) return true;
+      break;
     case "not-no-retreat":
       if (hasVolatile(fighter.volatile, "noRetreat")) return true;
       break;

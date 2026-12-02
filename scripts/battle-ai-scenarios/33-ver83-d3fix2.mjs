@@ -29,6 +29,7 @@ export default async function ({ server, data, mon, battle, pts, check }) {
   const ATK = "한카리아스", DEF = "잠만보";
   const go = ({ move, aAbility = null, bAbility = null, bItem = null, bMove = IDLE, turns = 1, guardOnLast = false, atkPts = strong }) => {
     let st = battle([mon(ATK, [move], aAbility, null, atkPts)], [mon(DEF, [bMove], bAbility, bItem, bulky)]);
+    st.a.ateBerry = true; // 트림(8.3 D3-fix-80)은 열매를 먹은 뒤에만 성공 — 이 시험은 접촉 여부를 보는 것이라 먹은 상태로 둔다
     const hpA = st.a.currentHp, hpB = st.b.currentHp, maxA = st.a.maxHp;
     let act = null;
     for (let i = 1; i <= turns; i++) {
