@@ -406,8 +406,10 @@ export interface ActionLogEntry {
   sheerForceAbilityName?: string;
   /** 이 행동(상대를 공격)으로 상대의 대타가 이번 타격에 깨졌으면 true */
   substituteBroke?: boolean;
-  /** 이 행동의 데미지가 상대의 대타로 흡수됐으면(=본체 HP는 그대로) true */
+  /** 이 행동의 타 하나 이상이 상대의 대타로 흡수됐으면 true(연속기·부자유친은 깨진 뒤 본체 타가 이어질 수 있다 — bodyHitAfterSubstitute) */
   hitSubstitute?: boolean;
+  /** 대타가 깨진 뒤 본체에 닿은 타가 있었다(연속기·부자유친, 8.3 D3-fix-84) */
+  bodyHitAfterSubstitute?: boolean;
   /** 난동(ver.1.9): 이번 행동으로 난동을 끝까지 마쳤다 / 그 결과 혼란에 빠졌다 / 소란으로 깨운 포켓몬 종 id */
   rampageEnded?: boolean;
   rampageConfused?: boolean;

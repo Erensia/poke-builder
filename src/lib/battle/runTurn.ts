@@ -405,7 +405,7 @@ function hitReachedBody(action: ActionLogEntry): boolean {
     action.typeEffectiveness !== 0 &&
     !action.blockedByProtectMoveName &&
     !action.blockedBySubstituteMoveName &&
-    !action.hitSubstitute &&
+    (!action.hitSubstitute || !!action.bodyHitAfterSubstitute) &&
     !action.abilityAbsorbAbilityName &&
     !action.soundproofBlockedByAbilityName &&
     !action.bouncedMoveName

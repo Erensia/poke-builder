@@ -37,6 +37,7 @@ interface MirroredMoveEffectsInput {
   defenderKey: FighterKey;
   damage: number;
   hitSubstitute: boolean;
+  bodyHitAfterSubstitute: boolean;
   defenderMove: Move;
   actorKey: FighterKey;
   defenderBerriesBlocked: boolean;
@@ -72,6 +73,7 @@ interface MirroredCtx {
   defenderKey: FighterKey;
   damage: number;
   hitSubstitute: boolean;
+  bodyHitAfterSubstitute: boolean;
   defenderMove: Move;
   actorKey: FighterKey;
   defenderBerriesBlocked: boolean;
@@ -718,7 +720,7 @@ function inflictStatuses(c: MirroredCtx) {
     (c.effectiveMove.makesContact ?? false) &&
     c.hit &&
     c.damage > 0 &&
-    !c.hitSubstitute &&
+    (!c.hitSubstitute || c.bodyHitAfterSubstitute) &&
     !c.inflictedStatus &&
     !isImmuneToStatus("poison", c.defender.types, statusImmunitiesOf(c.defender, c.defenderAbility, activeWeather(c.state)), c.attackerAbility?.bypassesPoisonTypeImmunity) &&
     !isStatusBlockedByField(c.state.field, "poison", isGrounded(c.state, c.defender, c.defenderAbility)) &&
@@ -1892,6 +1894,7 @@ export function resolveMirroredMoveEffects(input: MirroredMoveEffectsInput) {
   c.defenderKey = input.defenderKey;
   c.damage = input.damage;
   c.hitSubstitute = input.hitSubstitute;
+  c.bodyHitAfterSubstitute = input.bodyHitAfterSubstitute;
   c.defenderMove = input.defenderMove;
   c.actorKey = input.actorKey;
   c.defenderBerriesBlocked = input.defenderBerriesBlocked;
