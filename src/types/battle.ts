@@ -581,6 +581,8 @@ export interface ActionLogEntry {
   soulBeatHpCost?: number;
   /** 소울비트 — 현재 HP가 소비량 이하라 실패했으면 true */
   soulBeatFailed?: boolean;
+  /** 배북·소울비트 — 오를 랭크가 없어(이미 한계) 비용 없이 실패했으면 true(8.3 D3-fix-89) */
+  costStatsMaxedFailed?: boolean;
   /** 떠도는영혼 — 접촉 피격으로 공격자와 특성을 맞바꿨으면 true */
   wanderingSpiritSwapped?: boolean;
   /** 모래뿜기 — 피격으로 날씨를 바꿨으면 그 날씨 */
