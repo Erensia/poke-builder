@@ -1,0 +1,174 @@
+diff --git a/src/components/turnLog/ActionEffectLines.tsx b/src/components/turnLog/ActionEffectLines.tsx
+index b260f318..3ec61efc 100644
+--- a/src/components/turnLog/ActionEffectLines.tsx
++++ b/src/components/turnLog/ActionEffectLines.tsx
+@@ -815,7 +815,7 @@ export function ActionEffectLines({
+         </div>
+       )}
+       {/* F-1 미러코트 반격 / 실패 */}
+-      {!action.blockedReason && !!action.counterDamage && (
++      {!action.blockedReason && !action.hitSubstitute && !!action.counterDamage && (
+         <div className="battle-turn-line is-muted">
+           {actorName}
+           {eunNeun(actorName)} 받은 데미지를 그대로 되돌려줬다! ({defHp(action.counterDamage)} 데미지)
+diff --git a/src/lib/battle/hitResolution.ts b/src/lib/battle/hitResolution.ts
+index cf2a69bf..a7abeab1 100644
+--- a/src/lib/battle/hitResolution.ts
++++ b/src/lib/battle/hitResolution.ts
+@@ -114,6 +114,7 @@ interface HitCtx {
+   damage: number;
+   damagePercent: number;
+   actualDamageDealt: number;
++  lastHitTookHp: boolean;
+   /** applyDrainHeal이 이미 회복에 반영한 actualDamageDealt 누계 — 타마다 호출돼 그 타 피해만 센다(8.3 D3-fix-48 E8-28) */
+   drainAccountedDamage: number;
+   isCritical: boolean;
+@@ -432,6 +433,14 @@ function defineEnduranceHelpers(c: HitCtx) {
+ 
+   c.applyEndurance = function applyEndurance(preHp: number): void {
+     if (c.defender.currentHp > 0 || preHp <= 0) return;
++    endure(preHp);
++    // 버텨 남긴 HP 1은 이 타가 깎은 것이 아니다(8.3 D3-fix-94)
++    if (c.defender.currentHp !== 1 || !c.lastHitTookHp) return;
++    c.actualDamageDealt -= 1;
++    const cat = c.effectiveMove.category;
++    if ((cat === "physical" || cat === "special") && c.defender.damageTakenThisTurn) c.defender.damageTakenThisTurn[cat] -= 1;
++  };
++  const endure = (preHp: number): void => {
+     const result = getEnduranceResult(c.defenderItem, preHp, c.defender.maxHp, c.defender.itemConsumed ?? false, c.random);
+     if (result.survives) {
+       c.defender.currentHp = 1;
+@@ -481,6 +490,7 @@ function defineEnduranceHelpers(c: HitCtx) {
+ function defineDamageHelpers(c: HitCtx) {
+   c.applyDamageToDefender = function applyDamageToDefender(amount: number): void {
+     c.subAbsorbedThisHit = false;
++    c.lastHitTookHp = false;
+     if (c.blockedBySubstitute && c.defender.substituteHp !== undefined) {
+       c.hitSubstitute = true;
+       c.subAbsorbedThisHit = true;
+@@ -509,10 +519,11 @@ function defineDamageHelpers(c: HitCtx) {
+     c.defenderHpBeforeLastHit = hpBeforeThisHit;
+     c.defender.currentHp = Math.max(0, c.defender.currentHp - amount);
+     c.actualDamageDealt += hpBeforeThisHit - c.defender.currentHp;
++    c.lastHitTookHp = true;
+     // 미러코트/카운터용: 실제 HP로 받은 데미지를 카테고리별로 누적(대타 흡수분은 위에서 이미
+     // return되어 제외). effectiveMove가 아니라 hitMove로 넘어와도 카테고리는 동일하다.
+     if (amount > 0 && (c.effectiveMove.category === "physical" || c.effectiveMove.category === "special") && c.defender.damageTakenThisTurn) {
+-      c.defender.damageTakenThisTurn[c.effectiveMove.category] += amount;
++      c.defender.damageTakenThisTurn = { physical: 0, special: 0, [c.effectiveMove.category]: hpBeforeThisHit - c.defender.currentHp };
+     }
+     // 분노의주먹(Move.rageFistPower)용: 이 포켓몬이 기술로 데미지를 받은 누적 횟수(다단히트는 타수만큼).
+     if (amount > 0) {
+@@ -991,6 +1002,19 @@ function resolveMainHit(c: HitCtx) {
+   }
+ }
+ 
++/** 반격 피해를 일반 데미지 기술과 같은 경로로 넣는다(8.3 D3-fix-94·E10-17) */
++function applyCounterDamage(c: HitCtx, amount: number) {
++  c.isDamaging = true;
++  const preHp = c.defender.currentHp;
++  c.applyDamageToDefender(amount);
++  c.applyEndurance(preHp);
++  c.counterDamage = c.actualDamageDealt;
++  triggerHitReactions(c, amount); // 탈이 막아도 맞은 타다(울퉁불퉁멧)
++  c.applyContactItemRecoil(amount);
++  c.damage = c.counterDamage;
++  c.damagePercent = c.counterDamage / c.defender.maxHp;
++}
++
+ /** 떨어뜨리기·미러코트/카운터·앙갚음·부자유친 같은 후속 데미지 */
+ function resolveCountersAndFollowUp(c: HitCtx) {
+ 
+@@ -1012,11 +1036,7 @@ function resolveCountersAndFollowUp(c: HitCtx) {
+     if (taken <= 0 || c.defender.types.includes(immuneType)) {
+       c.counterFailed = true;
+     } else {
+-      c.counterDamage = Math.min(c.defender.currentHp, taken * 2);
+-      c.defender.currentHp -= c.counterDamage;
+-      c.damage = c.counterDamage;
+-      c.actualDamageDealt = c.counterDamage;
+-      c.damagePercent = c.counterDamage / c.defender.maxHp;
++      applyCounterDamage(c, taken * 2);
+     }
+   }
+ 
+@@ -1028,14 +1048,7 @@ function resolveCountersAndFollowUp(c: HitCtx) {
+     if (taken <= 0) {
+       c.counterFailed = true;
+     } else {
+-      c.counterDamage = Math.min(
+-        c.defender.currentHp,
+-        Math.floor(taken * c.effectiveMove.countersAllCategories.multiplier),
+-      );
+-      c.defender.currentHp -= c.counterDamage;
+-      c.damage = c.counterDamage;
+-      c.actualDamageDealt = c.counterDamage;
+-      c.damagePercent = c.counterDamage / c.defender.maxHp;
++      applyCounterDamage(c, Math.floor(taken * c.effectiveMove.countersAllCategories.multiplier));
+     }
+   }
+ 
+@@ -1118,7 +1131,7 @@ function applyRecoilAndDrain(c: HitCtx) {
+   // 매직가드: 생명의구슬 반동도 무효화한다(위력·데미지 보너스는 그대로 — 우격다짐과 같은 결).
+   if (
+     c.isDamaging &&
+-    c.actualDamageDealt > 0 &&
++    (c.actualDamageDealt > 0 || c.enduredProtectMoveName !== undefined) &&
+     c.attackerItem?.selfRecoilFractionOfMaxHp &&
+     c.attacker.currentItemId === c.attackerItem.id && // 나쁜손버릇이 가져갔으면 반동 없음(8.3 D3-fix-78 R7)
+     !c.sheerForceAbilityName &&
+@@ -1135,7 +1148,7 @@ function applyRecoilAndDrain(c: HitCtx) {
+   // 조개껍질방울: 실제로 깎인 HP(actualDamageDealt)의 1/8만큼 회복(오버킬 시 부풀려지지 않게).
+   // 흡수기와는 별개 축이라 같은 행동에서 동시에 발동할 수 있다.
+   c.shellBellHealAmount = 0;
+-  if (c.isDamaging && c.actualDamageDealt > 0 && c.attacker.currentHp > 0 && c.attackerItem?.damageDealtHealDenominator) { // (8.3 D3-fix-83) 쓰러진 사용자는 회복하지 않는다(Showdown heal: !target.hp → false)
++  if (c.isDamaging && c.actualDamageDealt > 0 && c.attacker.currentHp > 0 && c.attackerItem?.damageDealtHealDenominator && !(c.hitSubstitute && !c.bodyHitAfterSubstitute) && !redCardDragsAttacker(c)) { // (8.3 D3-fix-83) 쓰러진 사용자는 회복하지 않는다(Showdown heal: !target.hp → false)
+     c.shellBellHealAmount = hasVolatile(c.attacker.volatile, "healBlock") ? 0 : Math.floor(c.actualDamageDealt / c.attackerItem.damageDealtHealDenominator);
+     c.attacker.currentHp = Math.min(c.attacker.maxHp, c.attacker.currentHp + c.shellBellHealAmount);
+   }
+@@ -1153,7 +1166,7 @@ function applyThiefAndSelfDestruct(c: HitCtx) {
+ 
+   if (
+     c.isDamaging &&
+-    c.actualDamageDealt > 0 &&
++    (c.actualDamageDealt > 0 || c.enduredProtectMoveName !== undefined) &&
+     !c.hitSubstitute &&
+     c.attackerAbility?.stealsItemOnDamagingHit &&
+     !c.attacker.currentItemId &&
+diff --git a/src/lib/battle/moveFailure.ts b/src/lib/battle/moveFailure.ts
+index 63d6df25..e452fd98 100644
+--- a/src/lib/battle/moveFailure.ts
++++ b/src/lib/battle/moveFailure.ts
+@@ -23,6 +23,7 @@ const FAILED_BLOCK_REASONS: ReadonlySet<ActionBlockReason> = new Set<ActionBlock
+ export function actionFailed(action: ActionLogEntry): boolean {
+   if (action.blockedReason) return FAILED_BLOCK_REASONS.has(action.blockedReason);
+   // 방어류에 막힌 건 실패가 아니다(빗나감 판정보다 먼저)
++  if (action.counterFailed) return true; // 받은 피해가 없는 반격은 방어 앞에서 실패한다(Showdown onTry)
+   if (action.blockedByProtectMoveName) return false;
+   const move = action.move;
+   // 기술별 "그러나 실패했다" 표시(…Failed) — 효과 실패 전부
+diff --git a/src/lib/battle/resolveAction.ts b/src/lib/battle/resolveAction.ts
+index 91f061de..c9b17fea 100644
+--- a/src/lib/battle/resolveAction.ts
++++ b/src/lib/battle/resolveAction.ts
+@@ -727,7 +727,7 @@ function finalizeAction(c: ActionCtx) {
+   // 매직미러로 반사된 기술은 원래 사용자의 대타가 막은 경우(bounceBlockedBySubstitute)도 같은 문구를 쓴다(8.3 D3-fix-45).
+   // 방어류(TryHit 우선도 3)가 먼저, 가루 면역·방진은 대타보다 먼저다(Showdown) — 겹치면 앞 단계 줄만 낸다(8.3 D3-fix-68 R2)
+   const powderBlocked = (c.blockedByPowderImmunity && !c.blockedByProtect) || !!c.bounceUserBlock?.powder;
+-  c.blockedBySubstituteMoveName = (c.blockedBySubstitute || !!c.bounceUserBlock?.substitute) && !c.hitSubstitute && !powderBlocked && isOpponentTargetingMove(c.effectiveMove) ? c.effectiveMove.name : undefined;
++  c.blockedBySubstituteMoveName = (c.blockedBySubstitute || !!c.bounceUserBlock?.substitute) && !c.hitSubstitute && !c.counterFailed && !powderBlocked && isOpponentTargetingMove(c.effectiveMove) ? c.effectiveMove.name : undefined;
+   const powderAbility = c.blockedByPowderImmunity ? c.powderBlockedByAbilityName : c.bounceUserBlock?.powderAbilityName;
+   c.powderBlockedByAbilityName = powderBlocked ? powderAbility : undefined;
+   c.powderBlockedMoveName = powderBlocked && !powderAbility ? c.effectiveMove.name : undefined; // 특성 이름이 있으면 풀 줄을 비운다(두 줄 방지)
+diff --git a/src/lib/battle/runTurn.ts b/src/lib/battle/runTurn.ts
+index f9bfce34..6ab26404 100644
+--- a/src/lib/battle/runTurn.ts
++++ b/src/lib/battle/runTurn.ts
+@@ -402,6 +402,7 @@ function hitReachedBody(action: ActionLogEntry): boolean {
+     action.hit &&
+     action.move.category !== "status" &&
+     !action.blockedReason &&
++    !action.counterFailed &&
+     action.typeEffectiveness !== 0 &&
+     !action.blockedByProtectMoveName &&
+     !action.blockedBySubstituteMoveName &&

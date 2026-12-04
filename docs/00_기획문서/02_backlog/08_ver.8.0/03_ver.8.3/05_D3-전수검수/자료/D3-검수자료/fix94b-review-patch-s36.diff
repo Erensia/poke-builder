@@ -1,0 +1,141 @@
+diff --git a/src/components/turnLog/ActionEffectLines.tsx b/src/components/turnLog/ActionEffectLines.tsx
+index b260f318..694ac3b7 100644
+--- a/src/components/turnLog/ActionEffectLines.tsx
++++ b/src/components/turnLog/ActionEffectLines.tsx
+@@ -509,6 +509,10 @@ export function ActionEffectLines({
+           </div>
+         );
+       })()}
++      {/* 상성 면역을 존중하는 변화기(전기자석파)가 타입에 무효 — Showdown `-immune`(8.3 D3-fix-95) */}
++      {!action.blockedReason && action.hit && action.statusMoveTypeImmune && (
++        <div className="battle-turn-line is-muted">{defenderName}에게는 효과가 없는 것 같다...</div>
++      )}
+       {/* 상태이상 전용 변화기가 면역에 막혔을 때(8.3 D3-fix-46 E8-24) — 특성이면 전용 줄, 그 밖(타입·필드·신비의부적·쾌청 얼음)은 "효과가 없는" 줄. 잠자기(self)는 사용자 이름 */}
+       {!action.blockedReason && action.hit && action.statusBlocked && (
+         <div className="battle-turn-line is-muted">
+diff --git a/src/lib/battle/mirroredEffects.ts b/src/lib/battle/mirroredEffects.ts
+index b31093bd..ab6e3809 100644
+--- a/src/lib/battle/mirroredEffects.ts
++++ b/src/lib/battle/mirroredEffects.ts
+@@ -15,6 +15,7 @@ import { moveHealAmount, swallowHealAmount, weatherHealAmount } from "@/lib/weat
+ import { FIELD_DURATION, isConfusionBlockedByField, isOpponentTargetingMove, isStatusBlockedByField, opponentEffectBlockers, type OpponentEffectBlockers } from "@/lib/fieldEffects";
+ import { getConfusionCureBerryResult, getExtraFlinchTriggered, getMentalHerbCureResult, getStatusCureBerryResult, healWithBigRoot, shouldTriggerWhiteHerb } from "@/lib/itemEffects";
+ import { isGrounded } from "./grounding";
++import { resolveMoveContext } from "@/lib/moveContext";
+ import { reflectSynchronize } from "./synchronize";
+ import { eatBerryNow } from "./fling";
+ import { type ItemEffectLog, type SpinCleared, type SpinClearedHazard } from "@/types/battle";
+@@ -1948,6 +1949,25 @@ export function resolveMirroredMoveEffects(input: MirroredMoveEffectsInput) {
+     // 반사된 기술은 반사한 쪽이 원래 사용자에게 새로 쓰는 것이라 사용자의 대타·황금몸·가루 면역·방음·방탄이 다시 판정한다(Showdown: 매직미러 → 면역 → 대타 순). 맞바뀐 뒤 attacker = 반사한 쪽(사용자의 틈새포착은 끼어들 수 없다).
+     // 덮어쓰지 않고 누적한다(S1) — 이 뒤 `!c.opponentEffectsBlocked` 게이트가 사용자의 차단을 존중한다.
+     c.bounceUserBlock = opponentEffectBlockers(c.move, c.attackerAbility, c.defender, c.defenderAbility);
++    // 상성 면역을 존중하는 변화기(전기자석파)는 원래 사용자의 타입으로 상성을 다시 본다 — 직접 경로(preHitEffects)와 같은 함수(8.3 D3-fix-95, E10-18)
++    // 흡수 특성은 TryHit 단계라 상성 면역·대타보다 먼저 막고 이득을 준다(Showdown 매직미러 → useMove → TryHit)
++    const bounceCtx = resolveMoveContext(c.attackerAbility, c.move, c.defender.types, c.defenderAbility, {
++      weather: activeWeather(c.state), defenderItem: c.defenderItem, defenderGrounded: isGrounded(c.state, c.defender, c.defenderAbility), field: c.state.field,
++    });
++    const absorb = bounceCtx.absorbedByDefenderAbility ? c.defenderAbility?.absorbsType : undefined;
++    if (absorb) {
++      for (const change of absorb.selfStatChanges ?? []) c.defender.stages = applyStageDelta(c.defender.stages, change.stat, contraryDelta(c.defender, change.delta));
++      if (absorb.boostsOwnMoveTypeMultiplier) c.defender.ownMoveTypeBoosts = { ...c.defender.ownMoveTypeBoosts, [absorb.type]: absorb.boostsOwnMoveTypeMultiplier };
++      let heal = 0;
++      if (absorb.healsFraction && !hasVolatile(c.defender.volatile, "healBlock")) {
++        heal = Math.min(c.defender.maxHp - c.defender.currentHp, Math.floor(c.defender.maxHp * absorb.healsFraction));
++        c.defender.currentHp += heal;
++      }
++      c.bounceUserBlock = { goldBodyAbilityName: undefined, substitute: false, powder: false, absorbedMoveType: absorb.type, absorbAbilityName: c.defenderAbility!.name, absorbHealAmount: heal, any: true };
++    } else if (c.move.respectsTypeImmunity && bounceCtx.typeEffectiveness === 0) {
++      // 상성 면역은 가루 면역·대타보다 먼저다(Showdown hitStepTypeImmunity) — 뒤 단계 사유는 지운다(로그 한 줄)
++      c.bounceUserBlock = { goldBodyAbilityName: undefined, substitute: false, powder: false, typeImmune: true, any: true };
++    }
+     c.opponentEffectsBlocked ||= c.bounceUserBlock.any;
+   }
+ 
+diff --git a/src/lib/battle/moveFailure.ts b/src/lib/battle/moveFailure.ts
+index 63d6df25..04685eea 100644
+--- a/src/lib/battle/moveFailure.ts
++++ b/src/lib/battle/moveFailure.ts
+@@ -47,6 +47,7 @@ export function actionFailed(action: ActionLogEntry): boolean {
+     action.curseSetFailed ||
+     action.futureSightFailed ||
+     action.blockedBySubstituteMoveName ||
++    action.statusMoveTypeImmune ||
+     action.statusBlocked
+   ) {
+     return true;
+diff --git a/src/lib/battle/preHitEffects.ts b/src/lib/battle/preHitEffects.ts
+index b8538df5..77298b8f 100644
+--- a/src/lib/battle/preHitEffects.ts
++++ b/src/lib/battle/preHitEffects.ts
+@@ -899,7 +899,8 @@ function resolveDynamicMoveType(c: PreHitCtx) {
+   c.absorbedByDefenderAbility = _d0.absorbedByDefenderAbility && !c.blockedByProtect;
+   if (c.absorbedByDefenderAbility) c.opponentEffectsBlocked = true;
+   // 8.3 B8: 타입 면역을 존중하는 변화기(전기자석파)는 상성 무효이면 효과가 막힌다(변화기는 보통 면역을 무시). opponentEffectsBlocked는 상성 배율 확정 전에 계산돼 여기서 보탠다.
+-  if (c.move.respectsTypeImmunity && c.typeEffectiveness === 0) c.opponentEffectsBlocked = true;
++  // 반사되는 기술은 반사한 쪽의 상성을 보지 않는다(Showdown: 매직미러 TryHit가 상성 면역보다 먼저) — 원래 사용자 기준 판정은 반사 구간이 한다(8.3 D3-fix-95)
++  if (c.move.respectsTypeImmunity && c.typeEffectiveness === 0 && !c.bouncedByMagicMirror) c.opponentEffectsBlocked = true;
+   // 짓궂은마음 면역(fix-64): 타입 면역(땅 타입에 전기자석파 등)·흡수 특성이 먼저다 — 그때는 짓궂은마음 면역으로 치지 않는다.
+   if (c.absorbedByDefenderAbility || (c.typeEffectiveness === 0 && (c.move.respectsTypeImmunity || c.move.category !== "status"))) c.blockedByPrankster = false;
+ }
+diff --git a/src/lib/battle/resolveAction.ts b/src/lib/battle/resolveAction.ts
+index 91f061de..22902d82 100644
+--- a/src/lib/battle/resolveAction.ts
++++ b/src/lib/battle/resolveAction.ts
+@@ -770,6 +770,7 @@ function collectResult(c: ActionCtx) {
+     opponentStatDrops: c.opponentStatDrops.length > 0 ? c.opponentStatDrops : undefined,
+     statusInflictFailed: c.statusInflictFailed || undefined,
+     statusBlocked: c.statusBlocked,
++    statusMoveTypeImmune: (c.bouncedByMagicMirror ? !!c.bounceUserBlock?.typeImmune : !!c.move.respectsTypeImmunity && c.typeEffectiveness === 0 && !c.abilityAbsorbedMoveType) || undefined,
+     protectStanceEntered: c.protectStanceEntered || undefined,
+     reflectedStatDropAbilityName: c.reflectedStatDropAbilityName,
+     reflectedStatDrops: c.reflectedStatDrops.length > 0 ? c.reflectedStatDrops : undefined,
+@@ -939,8 +940,8 @@ function collectResult(c: ActionCtx) {
+     abilityRaisedDefenderStatsAbilityName: c.abilityRaisedDefenderStatsAbilityName,
+     abilityRaisedDefenderStats: c.abilityRaisedDefenderStats.length ? c.abilityRaisedDefenderStats : undefined,
+     abilityLoweredDefenderStats: c.abilityLoweredDefenderStats.length ? c.abilityLoweredDefenderStats : undefined,
+-    abilityAbsorbedMoveType: c.abilityAbsorbedMoveType,
+-    abilityAbsorbAbilityName: c.abilityAbsorbAbilityName,
++    abilityAbsorbedMoveType: c.abilityAbsorbedMoveType ?? c.bounceUserBlock?.absorbedMoveType,
++    abilityAbsorbAbilityName: c.abilityAbsorbAbilityName ?? c.bounceUserBlock?.absorbAbilityName,
+     // 매직미러 반사 중 원래 사용자의 방음·방탄·황금몸이 막았으면 그 특성 이름을 같은 필드에 싣는다(반사 줄은 방어측=사용자인 사본으로 그려진다, 8.3 D3-fix-45 Q1).
+     soundproofBlockedByAbilityName: c.soundproofBlockedByAbilityName ?? c.bounceUserBlock?.soundproofAbilityName,
+     bulletproofBlockedByAbilityName: c.bulletproofBlockedByAbilityName ?? c.bounceUserBlock?.bulletproofAbilityName,
+@@ -967,7 +968,7 @@ function collectResult(c: ActionCtx) {
+     sandSpitWeather: c.sandSpitWeather,
+     seedSowerField: c.seedSowerField,
+     overwroteTargetType: c.overwroteTargetType,
+-    abilityAbsorbHealAmount: c.abilityAbsorbHealAmount || undefined,
++    abilityAbsorbHealAmount: (c.abilityAbsorbHealAmount || c.bounceUserBlock?.absorbHealAmount) || undefined,
+     resetAllStages: c.effectiveMove.resetsAllStages || undefined,
+     stolenItemName: c.stolenItemName,
+     unburdenSelfAbilityName: c.unburdenSelfAbilityName,
+diff --git a/src/lib/fieldEffects.ts b/src/lib/fieldEffects.ts
+index 099c3ffe..4192846c 100644
+--- a/src/lib/fieldEffects.ts
++++ b/src/lib/fieldEffects.ts
+@@ -142,6 +142,12 @@ export interface OpponentEffectBlockers {
+   powderAbilityName?: string;
+   soundproofAbilityName?: string;
+   bulletproofAbilityName?: string;
++  /** 반사된 전기자석파가 원래 사용자의 타입에 상성 무효(8.3 D3-fix-95) — 호출부(반사 구간)가 채운다 */
++  typeImmune?: boolean;
++  /** 원래 사용자의 흡수 특성(축전·피뢰침·전기엔진·타오르는불꽃·저수·건조피부·초식·흙먹기)이 반사된 기술을 흡수했다(TryHit 단계) — 호출부(반사 구간)가 채운다 */
++  absorbedMoveType?: PokemonType;
++  absorbAbilityName?: string;
++  absorbHealAmount?: number;
+   /** 위 사유 중 하나라도 있는가 */
+   any: boolean;
+ }
+diff --git a/src/types/battle.ts b/src/types/battle.ts
+index 52db3998..24bc345b 100644
+--- a/src/types/battle.ts
++++ b/src/types/battle.ts
+@@ -450,6 +450,8 @@ export interface ActionLogEntry {
+    * ("효과가 없는 것 같다…"). self = 자기 자신에게 거는 기술(잠자기). 데미지 기술의 부가 효과는 채우지 않는다.
+    */
+   statusBlocked?: { status: StatusConditionState["condition"] & string; kind: "ability" | "other"; abilityName?: string; self?: boolean };
++  /** 상성 면역을 존중하는 변화기(전기자석파)가 대상의 타입에 무효였다 — 직접 사용·매직미러 반사 공통("효과가 없는 것 같다", 8.3 D3-fix-95) */
++  statusMoveTypeImmune?: boolean;
+   /** 미러아머(reflectsOpponentStatDrops)가 이번 기술의 상대 랭크다운을 시전자에게 되받아쳤으면 그 특성 이름 */
+   reflectedStatDropAbilityName?: string;
+   /** reflectedStatDropAbilityName이 되돌린 랭크다운(시전자에게 적용된 것) — stat·폭(양수) */
