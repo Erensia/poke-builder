@@ -159,6 +159,7 @@ interface ActionCtx {
   stuffCheeksBerryHeal: number;
   stuffCheeksBerryName: string | undefined;
   costHpFailed: boolean;
+  costStatsMaxed: boolean;
   soulBeatHpCost: number;
   selfStatRises: { stat: BattleStatKey | AccuracyEvasionKey; delta: number; }[];
   selfStatsAtMax: BattleStatKey[];
@@ -307,6 +308,7 @@ function resolveMirroredPhase(c: ActionCtx) {
   c.stuffCheeksBerryHeal = mirrorResult.stuffCheeksBerryHeal;
   c.stuffCheeksBerryName = mirrorResult.stuffCheeksBerryName;
   c.costHpFailed = mirrorResult.costHpFailed;
+  c.costStatsMaxed = mirrorResult.costStatsMaxed;
   c.soulBeatHpCost = mirrorResult.soulBeatHpCost;
   c.selfStatRises = mirrorResult.selfStatRises;
   c.selfStatsAtMax = mirrorResult.selfStatsAtMax;
@@ -959,7 +961,8 @@ function collectResult(c: ActionCtx) {
     angerPointMaxedAbilityName: c.angerPointMaxedAbilityName,
     toxicDebrisAbilityName: c.toxicDebrisAbilityName,
     soulBeatHpCost: c.soulBeatHpCost || undefined,
-    soulBeatFailed: c.costHpFailed || undefined,
+    soulBeatFailed: (c.costHpFailed && !c.costStatsMaxed) || undefined,
+    costStatsMaxedFailed: c.costStatsMaxed || undefined,
     wanderingSpiritSwapped: c.wanderingSpiritSwapped || undefined,
     sandSpitWeather: c.sandSpitWeather,
     seedSowerField: c.seedSowerField,

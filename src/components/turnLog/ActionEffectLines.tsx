@@ -567,6 +567,7 @@ export function ActionEffectLines({
       {!action.blockedReason && action.soulBeatFailed && (
         <div className="battle-turn-line is-muted">하지만 HP가 부족해 실패했다!</div>
       )}
+      {!action.blockedReason && action.costStatsMaxedFailed && <div className="battle-turn-line is-muted">그러나 실패했다!</div>}
       {!action.blockedReason && !!action.soulBeatHpCost && (
         <div className="battle-turn-line is-muted">
           {actorName}

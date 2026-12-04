@@ -9670,7 +9670,7 @@
       "춤"
     ],
     "makesContact": false,
-    "costsHpFraction": 0.3333,
+    "costsHpFraction": 0.33,
     "statChanges": [
       {
         "target": "self",
