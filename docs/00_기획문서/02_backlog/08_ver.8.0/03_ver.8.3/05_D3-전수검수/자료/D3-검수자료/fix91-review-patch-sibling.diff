@@ -1,0 +1,128 @@
+diff --git a/src/lib/battle/hitResolution.ts b/src/lib/battle/hitResolution.ts
+index cf2a69b..2404d94 100644
+--- a/src/lib/battle/hitResolution.ts
++++ b/src/lib/battle/hitResolution.ts
+@@ -23,7 +23,7 @@ import { FIELD_DURATION, getFieldDamageMultiplier, isStatusBlockedByField } from
+ import { getBerryDefenseResult, getEnduranceResult, getItemCritStageBonus, getItemBasePowerMultiplier, getItemFinalMultiplier, getMentalHerbCureResult, healWithBigRoot } from "@/lib/itemEffects";
+ import { effectiveHeldItem } from "./turnOrderInputs";
+ import { STRUGGLE_MOVE, WEATHER_DURATION, layHazard, weatherRockBonusOfItem, setEffectiveAbility, activeWeather, applyMimicryForm, consumeItem, contraryDelta, hasLivingReserve, isFainted, isForcedSwitchBlocked, rollMultiHitCount, sideOf, statDropBlockStatsOf, statusImmunitiesOf, type BattleFighterState, type BattleState } from "./state";
+-import { triggerTerrainSeeds } from "./switching";
++import { applyAbilityGainEntry, triggerTerrainSeeds } from "./switching";
+ import { cureStatusWithBerry, reflectSynchronize } from "./synchronize";
+ 
+ interface HitResolutionInput {
+@@ -803,6 +803,8 @@ function defineAbilityHitEffect(c: HitCtx) {
+       setEffectiveAbility(c.defender, tmp);
+       c.wanderingSpiritSwapped = true;
+       ev.wanderingSpiritSwapped = true;
++      // Showdown wanderingspirit → battle.skillSwap(공격자, 보유자): 보유자(새 특성)의 Start → 공격자(떠도는영혼, 시작 효과 없음)
++      applyAbilityGainEntry(c.state, [c.state.a === c.defender ? "a" : "b"], c.terrainSeedMessages);
+       evAny = true;
+     }
+     // 모래뿜기(Sand Spit): 데미지를 주는 기술로 피격당하면 날씨를 5턴짜리로 바꾼다(맞을 때마다).
+diff --git a/src/lib/battle/mirroredEffects.ts b/src/lib/battle/mirroredEffects.ts
+index 5e58c6b..c574bed 100644
+--- a/src/lib/battle/mirroredEffects.ts
++++ b/src/lib/battle/mirroredEffects.ts
+@@ -20,7 +20,7 @@ import { eatBerryNow } from "./fling";
+ import { type ItemEffectLog, type SpinCleared, type SpinClearedHazard } from "@/types/battle";
+ import { cureConditionsBlockedByAbility, isFixedAbility, isUncopyableAbility } from "./abilityChange";
+ import { abilityStatusImmunitiesOf, SWITCH_PASS_MOVE_ID, layHazard, setEffectiveAbility, activeWeather, applyTransform, consumeItem, contraryDelta, contraryMoveFor, emptyHazardState, hasCourtChangeEffects, hasLivingReserve, isFainted, isItemRemovable, sideOf, statDropBlockStatsOf, statusImmunitiesOf, type BattleFighterState, type BattleState, clearNegativeStages, countLoweredStats, ownStatDropRises } from "./state";
+-import { triggerTerrainSeeds } from "./switching";
++import { applyAbilityGainEntry, triggerTerrainSeeds } from "./switching";
+ import { restFailure, statusBlockReason } from "./statusBlock";
+ 
+ interface MirroredMoveEffectsInput {
+@@ -1490,8 +1490,11 @@ function miscMoveEffects(c: MirroredCtx) {
+     if (c.attacker.transformed) {
+       c.transformFailed = true;
+     } else {
++      const before = c.attacker.effectiveAbilityId;
+       applyTransform(c.attacker, c.defender);
+       c.transformedIntoName = getPokemon(c.defender.slot.pokemonId)?.name ?? "상대";
++      // Showdown transformInto → setAbility(isTransform): 특성이 바뀌었으면 복사한 특성의 시작 효과
++      if (c.attacker.effectiveAbilityId !== before) applyAbilityGainEntry(c.state, [c.state.a === c.attacker ? "a" : "b"], c.terrainSeedMessages);
+     }
+   }
+ 
+@@ -1579,6 +1582,9 @@ function abilitySwapAndSubstitute(c: MirroredCtx) {
+   // 미러타입(상대 타입을 나에게). 폼 변화 특성·일루전은 바꿀 수 없고, 트레이스·괴짜·리시버는 복사·건네기의 원본이 될 수 없다.
+ 
+   c.abilityChangeFailed = false;
++  // 특성을 얻은 쪽의 시작 효과(8.3 D3-fix-91) — 문구는 행동 로그의 시드 문구 줄(terrainSeedMessages)에 싣는다
++  const keyOf = (f: BattleFighterState): FighterKey => (c.state.a === f ? "a" : "b");
++  const gainStart = (...fs: BattleFighterState[]) => applyAbilityGainEntry(c.state, fs.map(keyOf), c.terrainSeedMessages);
+   const nameOf = (id: string | null) => (id ? getAbility(id)?.name ?? id : undefined);
+   if (c.effectiveMove.swapsAbilityWithTarget && c.hit && !c.opponentEffectsBlocked && !isFainted(c.defender)) {
+     const mine = c.attacker.effectiveAbilityId;
+@@ -1593,6 +1599,7 @@ function abilitySwapAndSubstitute(c: MirroredCtx) {
+       c.abilityChange = { kind: "swap" };
+       c.noteCure(cureConditionsBlockedByAbility(c.attacker), "self");
+       c.noteCure(cureConditionsBlockedByAbility(c.defender), "opponent");
++      gainStart(c.defender, c.attacker); // Showdown battle.skillSwap: target의 Start → source의 Start
+     }
+   }
+   if (c.effectiveMove.givesAbilityToTarget && c.hit && !c.opponentEffectsBlocked && !isFainted(c.defender)) {
+@@ -1604,6 +1611,7 @@ function abilitySwapAndSubstitute(c: MirroredCtx) {
+       c.defender.abilitySuppressed = undefined;
+       c.abilityChange = { kind: "give", abilityName: nameOf(mine) };
+       c.noteCure(cureConditionsBlockedByAbility(c.defender), "opponent");
++      gainStart(c.defender);
+     }
+   }
+   if (!c.opponentEffectsBlocked && c.effectiveMove.copiesTargetAbility && !isFainted(c.defender)) {
+@@ -1615,6 +1623,7 @@ function abilitySwapAndSubstitute(c: MirroredCtx) {
+       c.attacker.abilitySuppressed = undefined;
+       c.abilityChange = { kind: "copy", abilityName: nameOf(theirs) };
+       c.noteCure(cureConditionsBlockedByAbility(c.attacker), "self");
++      gainStart(c.attacker);
+     }
+   }
+   if (c.effectiveMove.suppressesTargetAbility && c.hit && !c.opponentEffectsBlocked && !isFainted(c.defender)) {
+diff --git a/src/lib/battle/switching.ts b/src/lib/battle/switching.ts
+index 7050fb5..6de5d47 100644
+--- a/src/lib/battle/switching.ts
++++ b/src/lib/battle/switching.ts
+@@ -304,7 +304,7 @@ function moldBreakerAnnouncement(pokemonName: string, abilityName: string): stri
+  * 처리: 위협(상대 랭크 하락) · 가뭄류(날씨) · 일렉트릭메이커류(필드) · 트레이스(상대 특성 복사) ·
+  * 배리어프리(양쪽 편 스크린 제거, §6-3) · 총대장(쓰러진 같은 편 수, ver.1.8). (다운로드·기분파 등은 로스터에 없거나 다른 훅에서 처리.)
+  */
+-function applyEntryAbilityOnSwitchIn(state: BattleState, key: FighterKey, log: string[]): void {
++function applyEntryAbilityOnSwitchIn(state: BattleState, key: FighterKey, log: string[], gained = false): void {
+   const self = state[key];
+   const oppKey = opponentKey(key);
+   const opponent = state[oppKey];
+@@ -381,7 +381,7 @@ function applyEntryAbilityOnSwitchIn(state: BattleState, key: FighterKey, log: s
+   if (ability.copiesOpponentAbilityOnEntry) traceOpponentAbility(state, key, log);
+   // 괴짜(Imposter): 등장하자마자 상대로 변신한다(변신 기술과 같은 처리, state.ts의 배틀 시작
+   // 버전과 동일 — 여태 배틀 시작(리드)에만 있고 교체 등장엔 빠져 있던 처리를 여기 추가).
+-  if (ability.transformsIntoOpponentOnEntry && !self.transformed && !isFainted(opponent)) {
++  if (!gained && ability.transformsIntoOpponentOnEntry && !self.transformed && !isFainted(opponent)) {
+     applyTransform(self, opponent);
+     const opponentName = getPokemon(opponent.slot.pokemonId)?.name ?? "상대";
+     log.push(`${selfName}의 ${ability.name}! ${selfName}${eunNeun(selfName)} ${opponentName}${roEuro(opponentName)} 변신했다!`);
+@@ -446,12 +446,21 @@ export function applyMegaEvolution(state: BattleState, key: FighterKey, log: str
+ 
+   // 메가폼의 등장 특성 발동(가뭄·위협·트레이스 등). 교체 등장이 아니라 그 자리에서의 발동이지만
+   // 처리 내용은 동일하다 — 날씨/필드 덮어쓰기, 상대 랭크 하락, 상대 특성 복사 등.
+-  applyEntryAbilityOnSwitchIn(state, key, log);
+-  log.push(...triggerTerrainSeeds(state));
+-  finishEntryBundle(state, log); // 하양허브(8.3 D3-fix-49 E8-36): 메가 등장 직후 위협으로 내려간 능력을 복구
++  applyAbilityGainEntry(state, [key], log); // 하양허브(8.3 D3-fix-49 E8-36): 메가 등장 직후 위협으로 내려간 능력을 복구
+   return true;
+ }
+ 
++/**
++ * 특성을 그 자리에서 새로 얻었을 때(메가진화·스킬스왑·역할·동료만들기)의 시작 효과 — Showdown setAbility/skillSwap의 singleEvent('Start').
++ * keys 순서대로 등장 특성을 모두 돌린 뒤 시드·등장 묶음 끝(하양허브·트레이스 재시도)을 한 번만 돈다.
++ * 스킬스왑은 Showdown처럼 상대 → 사용자 순으로 넘긴다(나중에 얻은 쪽의 날씨·필드가 남는다). 괴짜는 onSwitchIn이라 얻어도 변신하지 않는다.
++ */
++export function applyAbilityGainEntry(state: BattleState, keys: FighterKey[], log: string[]): void {
++  for (const key of keys) applyEntryAbilityOnSwitchIn(state, key, log, true);
++  log.push(...triggerTerrainSeeds(state));
++  finishEntryBundle(state, log);
++}
++
+ /**
+  * 편(side)의 활성 슬롯을 toIndex로 바꾼다(Phase 8 §3). 물러나는 포켓몬의 "슬롯에 종속된"
+  * 휘발 상태(랭크·행동방해·차지·비축·연속기 잠금 등)를 본가 규칙대로 초기화하고, 나가는 쪽에
