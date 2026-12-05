@@ -20,7 +20,7 @@ import { eatBerryNow } from "./fling";
 import { type ItemEffectLog, type SpinCleared, type SpinClearedHazard } from "@/types/battle";
 import { cureConditionsBlockedByAbility, isFixedAbility, isUncopyableAbility } from "./abilityChange";
 import { abilityStatusImmunitiesOf, SWITCH_PASS_MOVE_ID, layHazard, setEffectiveAbility, activeWeather, applyTransform, consumeItem, contraryDelta, contraryMoveFor, emptyHazardState, hasCourtChangeEffects, hasLivingReserve, isFainted, isItemRemovable, sideOf, statDropBlockStatsOf, statusImmunitiesOf, type BattleFighterState, type BattleState, clearNegativeStages, countLoweredStats, ownStatDropRises } from "./state";
-import { triggerTerrainSeeds } from "./switching";
+import { applyAbilityGainEntry, triggerTerrainSeeds } from "./switching";
 import { restFailure, statusBlockReason } from "./statusBlock";
 
 interface MirroredMoveEffectsInput {
@@ -1504,8 +1504,11 @@ function miscMoveEffects(c: MirroredCtx) {
     if (c.attacker.transformed) {
       c.transformFailed = true;
     } else {
+      const before = c.attacker.effectiveAbilityId;
       applyTransform(c.attacker, c.defender);
       c.transformedIntoName = getPokemon(c.defender.slot.pokemonId)?.name ?? "상대";
+      // Showdown transformInto → setAbility(isTransform): 특성이 바뀌었으면 복사한 특성의 시작 효과
+      if (c.attacker.effectiveAbilityId !== before) applyAbilityGainEntry(c.state, [c.state.a === c.attacker ? "a" : "b"], c.terrainSeedMessages);
     }
   }
 
@@ -1593,6 +1596,9 @@ function abilitySwapAndSubstitute(c: MirroredCtx) {
   // 미러타입(상대 타입을 나에게). 폼 변화 특성·일루전은 바꿀 수 없고, 트레이스·괴짜·리시버는 복사·건네기의 원본이 될 수 없다.
 
   c.abilityChangeFailed = false;
+  // 특성을 얻은 쪽의 시작 효과(8.3 D3-fix-91) — 문구는 행동 로그의 시드 문구 줄(terrainSeedMessages)에 싣는다
+  const keyOf = (f: BattleFighterState): FighterKey => (c.state.a === f ? "a" : "b");
+  const gainStart = (...fs: BattleFighterState[]) => applyAbilityGainEntry(c.state, fs.map(keyOf), c.terrainSeedMessages);
   const nameOf = (id: string | null) => (id ? getAbility(id)?.name ?? id : undefined);
   if (c.effectiveMove.swapsAbilityWithTarget && c.hit && !c.opponentEffectsBlocked && !isFainted(c.defender)) {
     const mine = c.attacker.effectiveAbilityId;
@@ -1607,6 +1613,7 @@ function abilitySwapAndSubstitute(c: MirroredCtx) {
       c.abilityChange = { kind: "swap" };
       c.noteCure(cureConditionsBlockedByAbility(c.attacker), "self");
       c.noteCure(cureConditionsBlockedByAbility(c.defender), "opponent");
+      gainStart(c.defender, c.attacker); // Showdown battle.skillSwap: target의 Start → source의 Start
     }
   }
   if (c.effectiveMove.givesAbilityToTarget && c.hit && !c.opponentEffectsBlocked && !isFainted(c.defender)) {
@@ -1618,6 +1625,7 @@ function abilitySwapAndSubstitute(c: MirroredCtx) {
       c.defender.abilitySuppressed = undefined;
       c.abilityChange = { kind: "give", abilityName: nameOf(mine) };
       c.noteCure(cureConditionsBlockedByAbility(c.defender), "opponent");
+      gainStart(c.defender);
     }
   }
   if (!c.opponentEffectsBlocked && c.effectiveMove.copiesTargetAbility && !isFainted(c.defender)) {
@@ -1629,6 +1637,7 @@ function abilitySwapAndSubstitute(c: MirroredCtx) {
       c.attacker.abilitySuppressed = undefined;
       c.abilityChange = { kind: "copy", abilityName: nameOf(theirs) };
       c.noteCure(cureConditionsBlockedByAbility(c.attacker), "self");
+      gainStart(c.attacker);
     }
   }
   if (c.effectiveMove.suppressesTargetAbility && c.hit && !c.opponentEffectsBlocked && !isFainted(c.defender)) {

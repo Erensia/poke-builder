@@ -23,7 +23,7 @@ import { FIELD_DURATION, getFieldDamageMultiplier, isStatusBlockedByField } from
 import { getBerryDefenseResult, getEnduranceResult, getItemCritStageBonus, getItemBasePowerMultiplier, getItemFinalMultiplier, getMentalHerbCureResult, healWithBigRoot } from "@/lib/itemEffects";
 import { effectiveHeldItem } from "./turnOrderInputs";
 import { STRUGGLE_MOVE, WEATHER_DURATION, layHazard, weatherRockBonusOfItem, setEffectiveAbility, activeWeather, applyMimicryForm, consumeItem, contraryDelta, hasLivingReserve, isFainted, isForcedSwitchBlocked, rollMultiHitCount, sideOf, statDropBlockStatsOf, statusImmunitiesOf, type BattleFighterState, type BattleState } from "./state";
-import { triggerTerrainSeeds } from "./switching";
+import { applyAbilityGainEntry, triggerTerrainSeeds } from "./switching";
 import { cureStatusWithBerry, reflectSynchronize } from "./synchronize";
 
 interface HitResolutionInput {
@@ -805,6 +805,8 @@ function defineAbilityHitEffect(c: HitCtx) {
       setEffectiveAbility(c.defender, tmp);
       c.wanderingSpiritSwapped = true;
       ev.wanderingSpiritSwapped = true;
+      // Showdown wanderingspirit → battle.skillSwap(공격자, 보유자): 보유자(새 특성)의 Start → 공격자(떠도는영혼, 시작 효과 없음)
+      applyAbilityGainEntry(c.state, [c.state.a === c.defender ? "a" : "b"], c.terrainSeedMessages);
       evAny = true;
     }
     // 모래뿜기(Sand Spit): 데미지를 주는 기술로 피격당하면 날씨를 5턴짜리로 바꾼다(맞을 때마다).

@@ -304,7 +304,7 @@ function moldBreakerAnnouncement(pokemonName: string, abilityName: string): stri
  * 처리: 위협(상대 랭크 하락) · 가뭄류(날씨) · 일렉트릭메이커류(필드) · 트레이스(상대 특성 복사) ·
  * 배리어프리(양쪽 편 스크린 제거, §6-3) · 총대장(쓰러진 같은 편 수, ver.1.8). (다운로드·기분파 등은 로스터에 없거나 다른 훅에서 처리.)
  */
-function applyEntryAbilityOnSwitchIn(state: BattleState, key: FighterKey, log: string[]): void {
+function applyEntryAbilityOnSwitchIn(state: BattleState, key: FighterKey, log: string[], gained = false): void {
   const self = state[key];
   const oppKey = opponentKey(key);
   const opponent = state[oppKey];
@@ -381,7 +381,7 @@ function applyEntryAbilityOnSwitchIn(state: BattleState, key: FighterKey, log: s
   if (ability.copiesOpponentAbilityOnEntry) traceOpponentAbility(state, key, log);
   // 괴짜(Imposter): 등장하자마자 상대로 변신한다(변신 기술과 같은 처리, state.ts의 배틀 시작
   // 버전과 동일 — 여태 배틀 시작(리드)에만 있고 교체 등장엔 빠져 있던 처리를 여기 추가).
-  if (ability.transformsIntoOpponentOnEntry && !self.transformed && !isFainted(opponent)) {
+  if (!gained && ability.transformsIntoOpponentOnEntry && !self.transformed && !isFainted(opponent)) {
     applyTransform(self, opponent);
     const opponentName = getPokemon(opponent.slot.pokemonId)?.name ?? "상대";
     log.push(`${selfName}의 ${ability.name}! ${selfName}${eunNeun(selfName)} ${opponentName}${roEuro(opponentName)} 변신했다!`);
@@ -446,10 +446,19 @@ export function applyMegaEvolution(state: BattleState, key: FighterKey, log: str
 
   // 메가폼의 등장 특성 발동(가뭄·위협·트레이스 등). 교체 등장이 아니라 그 자리에서의 발동이지만
   // 처리 내용은 동일하다 — 날씨/필드 덮어쓰기, 상대 랭크 하락, 상대 특성 복사 등.
-  applyEntryAbilityOnSwitchIn(state, key, log);
-  log.push(...triggerTerrainSeeds(state));
-  finishEntryBundle(state, log); // 하양허브(8.3 D3-fix-49 E8-36): 메가 등장 직후 위협으로 내려간 능력을 복구
+  applyAbilityGainEntry(state, [key], log); // 하양허브 복구까지(8.3 D3-fix-49 E8-36)
   return true;
+}
+
+/**
+ * 특성을 그 자리에서 새로 얻었을 때(메가진화·스킬스왑·역할·동료만들기)의 시작 효과 — Showdown setAbility/skillSwap의 singleEvent('Start').
+ * keys 순서대로 등장 특성을 모두 돌린 뒤 시드·등장 묶음 끝(하양허브·트레이스 재시도)을 한 번만 돈다.
+ * 스킬스왑은 Showdown처럼 상대 → 사용자 순으로 넘긴다(나중에 얻은 쪽의 날씨·필드가 남는다). 괴짜는 onSwitchIn이라 얻어도 변신하지 않는다.
+ */
+export function applyAbilityGainEntry(state: BattleState, keys: FighterKey[], log: string[]): void {
+  for (const key of keys) applyEntryAbilityOnSwitchIn(state, key, log, true);
+  log.push(...triggerTerrainSeeds(state));
+  finishEntryBundle(state, log);
 }
 
 /**
