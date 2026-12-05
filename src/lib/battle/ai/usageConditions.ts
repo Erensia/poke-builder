@@ -55,7 +55,7 @@ export function isUsageBlocked(state: BattleState, fighter: BattleFighterState, 
   ) {
     return true;
   }
-  if (move.selfFaints && (abilityOf(fighter)?.preventsSelfFaintMoves || abilityOf(opponent)?.preventsSelfFaintMoves)) return true;
+  if (move.selfFaints && !move.selfFaintsOnlyIfHit && (abilityOf(fighter)?.preventsSelfFaintMoves || abilityOf(opponent)?.preventsSelfFaintMoves)) return true;
   return false;
 }
 

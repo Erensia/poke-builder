@@ -128,6 +128,8 @@ export interface Move {
   maxHits?: number;
   /** 자폭·대폭발처럼 명중/기절 여부와 무관하게 사용자가 반드시 기절하는 기술만 채운다 */
   selfFaints?: boolean;
+  /** 추억의선물: Showdown `selfdestruct: "ifHit"` — 상대에게 닿았을 때만 기절. `selfFaints`와 함께 쓴다 */
+  selfFaintsOnlyIfHit?: boolean;
   /**
    * 유턴·볼트체인지·톤보가에리처럼, 명중해서 효과를 준 뒤(대상 기절 여부 무관) 사용측이 교대
    * 포켓몬과 교체하는 기술만 채운다. runTurn이 이 플래그가 붙은 행동의 성공을 확인하면
