@@ -301,7 +301,7 @@ function noTargetApplies(c: PreHitCtx, final: boolean): boolean {
 
 function noTargetGate(c: PreHitCtx, final: boolean, extra?: Partial<ActionLogEntry>) {
   if (!noTargetApplies(c, final)) return undefined;
-  if (c.move.selfFaints && !c.attackerAbility?.preventsSelfFaintMoves) c.attacker.currentHp = 0;
+  if (c.move.selfFaints && !c.move.selfFaintsOnlyIfHit && !c.attackerAbility?.preventsSelfFaintMoves) c.attacker.currentHp = 0;
   return { value: c.blocked("usageCondition", 0, extra) };
 }
 
@@ -407,7 +407,7 @@ function checkMoveTryGates(c: PreHitCtx) {
     return { value: c.blocked("usageCondition") };
   }
   // 습기: 자신이든 상대든 이 특성이 있으면 자폭류 기술(대폭발 등) 자체를 쓸 수 없다.
-  if (c.move.selfFaints && (c.attackerAbility?.preventsSelfFaintMoves || c.defenderAbility?.preventsSelfFaintMoves)) {
+  if (c.move.selfFaints && !c.move.selfFaintsOnlyIfHit && (c.attackerAbility?.preventsSelfFaintMoves || c.defenderAbility?.preventsSelfFaintMoves)) {
     return { value: c.blocked("usageCondition") };
   }
 }
@@ -1305,7 +1305,7 @@ function rollHit(c: PreHitCtx) {
   if (!c.hit) {
     // 자폭류(대폭발 등)는 빗나가도 사용자가 반드시 기절한다 (본가 규칙). 데미지가 아예 없는
     // 경로라 승자 판정에 영향을 줄 순서 문제도 없다 — 그냥 여기서 바로 처리해도 된다.
-    if (c.effectiveMove.selfFaints) {
+    if (c.effectiveMove.selfFaints && !c.effectiveMove.selfFaintsOnlyIfHit) {
       c.attacker.currentHp = 0;
     }
     // 무릎차기: 빗나가면 사용자가 최대 HP 절반을 잃는다(E-2). "의욕이 넘쳐 땅에 부딪혔다!"

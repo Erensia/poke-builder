@@ -41,6 +41,7 @@ interface HitResolutionInput {
   typeEffectiveness: number;
   blockedByProtect: boolean;
   blockedBySubstitute: boolean;
+  opponentEffectsBlocked?: boolean;
   unseenFistPiercing: boolean;
   hitChance: number | null;
   /** 연속기 2타째 이후의 적중 확률(8.3 D3-fix-8) */
@@ -86,6 +87,7 @@ interface HitCtx {
   typeEffectiveness: number;
   blockedByProtect: boolean;
   blockedBySubstitute: boolean;
+  opponentEffectsBlocked?: boolean;
   unseenFistPiercing: boolean;
   hitChance: number | null;
   perHitChance: number | null;
@@ -1170,7 +1172,7 @@ function applyThiefAndSelfDestruct(c: HitCtx) {
   // 자폭류(대폭발 등): 명중했으면 반드시 데미지를 먼저 입힌 "다음" 사용자가 기절한다.
   // 순서가 중요하다 — 이 데미지로 상대가 이미 쓰러졌다면, 실제 게임처럼 "상대를 먼저 쓰러뜨린 뒤
   // 반동으로 자신도 쓰러진 것"으로 취급되어야 승자 판정(runTurn)이 이 행동의 주체를 승자로 잡는다.
-  if (c.effectiveMove.selfFaints) {
+  if (c.effectiveMove.selfFaints && !(c.effectiveMove.selfFaintsOnlyIfHit && c.opponentEffectsBlocked)) {
     c.attacker.currentHp = 0;
   }
   // 목숨걸기(트랙 M5): 데미지를 줬을 때만 기절(빗나감·면역·방어로 막힘이면 그대로)
@@ -1208,6 +1210,7 @@ export function resolveHitAndApplyDamage(input: HitResolutionInput) {
   c.typeEffectiveness = input.typeEffectiveness;
   c.blockedByProtect = input.blockedByProtect;
   c.blockedBySubstitute = input.blockedBySubstitute;
+  c.opponentEffectsBlocked = input.opponentEffectsBlocked;
   c.unseenFistPiercing = input.unseenFistPiercing;
   c.hitChance = input.hitChance;
   c.perHitChance = input.perHitChance;

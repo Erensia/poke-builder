@@ -4844,6 +4844,7 @@
       }
     ],
     "selfFaints": true,
+    "selfFaintsOnlyIfHit": true,
     "makesContact": false,
     "notReflectable": true
   },
