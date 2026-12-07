@@ -72,6 +72,8 @@ export function resolveMoveContext(
   defenderAbility: Ability | undefined,
   options: MoveContextOptions = {},
 ): MoveContext {
+  // 원격(Showdown longreach.onModifyMove): 접촉 판정을 지운다. 엔진 피해·평가기·AI가 모두 이 함수를 지나고, 셸암즈의 물리 판정보다도 뒤다(8.3 D3-fix-98)
+  if (attackerAbility?.movesIgnoreContact && move.makesContact) move = { ...move, makesContact: false };
   const { weather, defenderItem, attackerHpFraction, defenderHpIsFull = true, defenderHasStatusCondition = false, field, defenderGrounded, attackerItem, attackerSpeciesId } = options;
   const abilityOffense = resolveAbilityOffense(attackerAbility, move, weather, attackerHpFraction);
   const effectiveMove = abilityOffense.overrideMoveType ? { ...move, type: abilityOffense.overrideMoveType } : move;
