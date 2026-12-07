@@ -377,6 +377,8 @@ interface DamageOptions {
   abilityMultiplier?: number;
   /** 공격 스탯 단계 배율(맹화류·선파워) — 공격 스탯에 곱해 내린다. abilityMultiplier(위력 단계)에는 넣지 않는다. 생략하면 1 */
   attackStatMultiplier?: number;
+  /** 의욕: 체인이 아니라 스탯에 바로 곱한다(Showdown hustle `this.modify(atk, 1.5)`) — attackStatMultiplier 체인보다 먼저 */
+  attackStatDirectMultiplier?: number;
   itemMultiplier?: number;
   weatherMultiplier?: number;
   /** 필드(그래스/미스트/사이코/일렉트릭)로 인한 배율. 날씨와 별개 축이라 곱셈 슬롯을 따로 둔다 */
@@ -426,6 +428,7 @@ export function computeDamage(
     typeEffectiveness = 1,
     abilityMultiplier = 1,
     attackStatMultiplier = 1,
+    attackStatDirectMultiplier = 1,
     itemMultiplier = 1,
     weatherMultiplier = 1,
     fieldMultiplier = 1,
@@ -455,7 +458,7 @@ export function computeDamage(
   const defenseMultiplier = rankStageMultiplier(isCritical ? Math.min(0, defenseStage) : defenseStage);
 
   // 공격 스탯 단계 특성(맹화류·선파워 ×1.5)은 랭크까지 내린 스탯에 곱해 다시 내린다(2.5 사용자 사례: 129×1.5=193.5 → 193)
-  const attackStat = modify4096(Math.floor(rawAttackStat * attackMultiplier + 1e-9), attackStatMultiplier);
+  const attackStat = modify4096(modify4096(Math.floor(rawAttackStat * attackMultiplier + 1e-9), attackStatDirectMultiplier), attackStatMultiplier);
 
   const stab = move.type && attackerTypes.includes(move.type) ? stabMultiplier : 1;
 

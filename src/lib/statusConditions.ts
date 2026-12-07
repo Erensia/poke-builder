@@ -90,27 +90,14 @@ export function computeStatusEndOfTurnDamage(state: StatusConditionState, maxHp:
 
 /**
  * 근성 특성이거나 객기 기술이면 화상의 물리 공격력 감소 효과를 무시한다 (사용자 확인).
- * 근성의 상태이상 시 물리 공격 1.5배는 ver.1.9부터 반영(사용자 결정 — 본가 규칙): computeStatusAttackMultiplier의
+ * 근성의 상태이상 시 물리 공격 1.5배는 ver.1.9부터 반영(사용자 결정 — 본가 규칙): statusedAttackBoost의
  * statusedPhysicalBoost(특성 데이터 physicalAttackMultiplierWhenStatused).
  */
 export function ignoresBurnAttackPenalty(attackerAbilityId: string | undefined, moveId: string): boolean {
   return attackerAbilityId === "근성" || moveId === "객기";
 }
 
-/**
- * 화상은 물리 공격력을 0.5배로 낮춘다 — 근성/객기면 예외(ignoresBurnAttackPenalty).
- * statusedPhysicalBoost(근성 1.5): 주 상태이상이면 물리 공격에 곱한다(ver.1.9).
- */
-export function computeStatusAttackMultiplier(
-  condition: StatusCondition | null,
-  moveCategory: MoveCategory | null,
-  ignorePenalty = false,
-  statusedPhysicalBoost = 1,
-): number {
-  return statusedAttackBoost(condition, moveCategory, statusedPhysicalBoost) * burnDamageMultiplier(condition, moveCategory, ignorePenalty);
-}
-
-/** 근성류: 주 상태이상이면 물리 공격 ×boost. 정수 데미지 공식에서는 위력 단계에 곱한다 */
+/** 근성류: 주 상태이상이면 물리 공격 ×boost. 정수 데미지 공식에서는 공격 스탯 단계에 곱한다(8.3 D3-fix-97) */
 export function statusedAttackBoost(
   condition: StatusCondition | null,
   moveCategory: MoveCategory | null,

@@ -870,7 +870,7 @@ function resolveDynamicMoveType(c: PreHitCtx) {
     ...moveAfterWeatherBall,
     type: fieldPulse.type,
     power:
-      fieldPulse.power === null ? null : Math.round(fieldPulse.power * fieldPowerMultiplier * analyticMultiplier * stakeoutMultiplier),
+      fieldPulse.power === null ? null : Math.round(fieldPulse.power * fieldPowerMultiplier * analyticMultiplier),
   };
 
   // evaluateSlotMatchup(1턴 스냅샷 판정)과 같은 로직을 공유 — 특성 배율/타입 변경/자속/상대 상성
@@ -888,9 +888,9 @@ function resolveDynamicMoveType(c: PreHitCtx) {
     attackerSpeciesId: c.attacker.slot.pokemonId,
   });
   c.contextEffectiveMove = _d0.effectiveMove;
-  c.abilityOffenseMultiplier = _d0.abilityOffenseMultiplier;
+  c.abilityOffenseMultiplier = _d0.abilityOffenseMultiplier * stakeoutMultiplier;
   c.contextBasePower = fieldAdjustedMove.power;
-  c.statOffenseMultiplier = _d0.statOffenseMultiplier;
+  c.statOffenseMultiplier = _d0.statOffenseMultiplier * stakeoutMultiplier;
   c.abilityDefenseMultiplier = _d0.abilityDefenseMultiplier;
   c.finalDefenseMultiplier = _d0.finalDefenseMultiplier;
   c.stabMultiplier = _d0.stabMultiplier;

@@ -75,8 +75,8 @@ export default async function ({ server, data, ev, dec, pts, mon, battle, opt, c
       const sc = await server.ssrLoadModule("/src/lib/statusConditions.ts");
       check(
         "1.9: 근성 — 상태이상이면 물리 ×1.5(화상 반감 없음), 근성 없으면 화상 ×0.5",
-        guts > 1.4 && guts < 1.6 && burnOnly > 0.45 && burnOnly < 0.55 && sc.computeStatusAttackMultiplier("poison", "physical", true, 1.5) === 1.5 &&
-          sc.computeStatusAttackMultiplier("poison", "special", true, 1.5) === 1,
+        guts > 1.4 && guts < 1.6 && burnOnly > 0.45 && burnOnly < 0.55 && sc.statusedAttackBoost("poison", "physical", 1.5) === 1.5 &&
+          sc.statusedAttackBoost("poison", "special", 1.5) === 1,
         `근성 화상 ×${guts.toFixed(2)} 화상만 ×${burnOnly.toFixed(2)}`,
       );
     }

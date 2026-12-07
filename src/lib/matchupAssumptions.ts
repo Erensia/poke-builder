@@ -28,7 +28,7 @@ export function assumedMatchupOptions(attacker: MatchupSlot, defender: MatchupSl
     critical: !!attacker.critAssumed,
     attackerTypeToMoveType: !!attacker.typeShiftAssumed,
     defenderHpIsFull: defender.fullHpAssumed ?? true,
-    extraOffenseMultiplier: move ? statusedAttackBoost(status, move.category, attacker.ability ? getAbility(attacker.ability)?.physicalAttackMultiplierWhenStatused : undefined) : 1,
+    extraAttackStatMultiplier: move ? statusedAttackBoost(status, move.category, attacker.ability ? getAbility(attacker.ability)?.physicalAttackMultiplierWhenStatused : undefined) : 1,
     finalOffenseMultiplier: move ? burnDamageMultiplier(status, move.category, ignoresBurnAttackPenalty(attacker.ability ?? undefined, move.id)) : 1,
   };
 }

@@ -466,9 +466,9 @@ function prepareObservations(input: InferenceInput): { prepared: PreparedObserva
       prepared.push({ parts: null, key: null, fixed: obs.move.fixedDamage, before: obs.before, after: obs.after, endTurn: endTurnSixteenths(endTurn), berry, baseDef: baseStats.def, baseSpd: baseStats.spd });
       return;
     }
-    // 근성류 상승은 위력 단계, 화상 ×0.5는 최종 단계(2.4 B3) — 물리/특수에 따라 달라서 셸암즈는 분류마다 다시 구한다
+    // 근성류 상승은 공격 스탯 단계(8.3 D3-fix-97), 화상 ×0.5는 최종 단계(2.4 B3) — 물리/특수에 따라 달라서 셸암즈는 분류마다 다시 구한다
     const statusMultipliers = (move: Move) => ({
-      extraOffenseMultiplier: statusedAttackBoost(
+      extraAttackStatMultiplier: statusedAttackBoost(
         attackerStatus ?? null,
         move.category,
         attacker.ability ? getAbility(attacker.ability)?.physicalAttackMultiplierWhenStatused : undefined,
