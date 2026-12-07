@@ -375,14 +375,12 @@ function defineResolveHit(c: HitCtx) {
       abilityMultiplier: chain4096(
         "power",
         c.abilityOffenseMultiplier / c.statOffenseMultiplier,
-        statusAttackMultiplier,
-        c.ownMoveTypeBoostMultiplier,
         c.rivalryMultiplier,
-        hustleMultiplier,
         overlordMultiplier,
         1 / defenseShares.powerShare,
       ),
-      attackStatMultiplier: chain4096("other", c.statOffenseMultiplier, 1 / defenseShares.attackStatShare),
+      attackStatMultiplier: chain4096("other", c.statOffenseMultiplier, statusAttackMultiplier, c.ownMoveTypeBoostMultiplier, 1 / defenseShares.attackStatShare),
+      attackStatDirectMultiplier: hustleMultiplier,
       // 부자유친 둘째 타: 위력이 아니라 기본 피해(+2 직후)에 ×0.25 (Showdown modifyDamage)
       bondMultiplier: followUp ? c.attackerAbility?.followUpHitPowerMultiplier : undefined,
       weatherMultiplier,

@@ -592,8 +592,10 @@ export function performSwitch(
   outgoing.smackedDown = undefined;
   // 분노의주먹 카운터: 교체하면 0부터 다시 센다(8.3 D3-fix-38, Showdown champions `clearVolatile`의 `timesAttacked = 0`)
   outgoing.timesHitByMoves = undefined;
+  // 타오르는불꽃 강화는 휘발 상태라 물러나면 사라진다(Showdown flashfire 조건)
+  outgoing.ownMoveTypeBoosts = {};
   // 유지: currentHp · status(주 상태이상) · remainingPp · itemConsumed · currentItemId ·
-  //       consumedBerryId · ownMoveTypeBoosts ·
+  //       consumedBerryId ·
   //       disguiseBroken · hungerMode.
   //   스크린(§6-3)·희망사항(§6-2)은 편(BattleSide.screens / .wish)에 있어 교체해도 유지된다.
   //   후속: transformed·transformedWeightKg(변신 원복 — 메타몽 전용이라 미도입).

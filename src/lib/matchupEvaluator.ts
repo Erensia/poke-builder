@@ -148,8 +148,10 @@ export interface SlotMatchupOptions {
    */
   attackerRuntime?: RuntimeCombatant;
   defenderRuntime?: RuntimeCombatant;
-  /** 배틀 AI용 — 화상·타오르는불꽃 등 실전 전용 공격 배율(자동 계산 배율에 추가로 곱한다) */
+  /** 배틀 AI용 — 화상·충전·총대장 등 실전 전용 공격 배율(자동 계산 배율에 추가로 곱한다) */
   extraOffenseMultiplier?: number;
+  /** 공격 스탯 단계 공격측 배율(근성·타오르는불꽃 — Showdown onModifyAtk/SpA). 결정력에는 똑같이 곱하고 정수 공식에서는 공격 스탯 체인에 넣는다 */
+  extraAttackStatMultiplier?: number;
   /**
    * 최종 보정 단계(상성 뒤)에 곱하는 공격측 배율 — 화상(물리 ×0.5). 결정력에는 extraOffenseMultiplier와 똑같이 곱하고, 정수 데미지 공식
    * (damageParts)에서는 위력 단계가 아니라 최종 단계로 들어간다(2.4 B3 사례 ⑧).
@@ -251,6 +253,7 @@ interface SlotMatchupCtx {
   attackerRuntime: RuntimeCombatant | undefined;
   defenderRuntime: RuntimeCombatant | undefined;
   extraOffenseMultiplier: number;
+  extraAttackStatMultiplier: number;
   finalOffenseMultiplier: number;
   attackerForm: EffectiveForm;
   defenderForm: EffectiveForm;
@@ -612,7 +615,7 @@ function computeOffense(c: SlotMatchupCtx) {
   c.attackTypesForStab = offenseTypes(c.attackerForm.types, c.attackerAbility, c.effectiveMoveFinal, c.attackerTypeToMoveType);
   const rawOffensePower = computeOffensePower(c.attackerRealStats, c.attackTypesForStab, c.effectiveMoveFinal, {
     abilityMultiplier:
-      (c.manualAbilityMultiplier ?? c.abilityOffenseMultiplier) * c.rivalryMultiplier * c.hustleMultiplier * c.extraOffenseMultiplier * c.finalOffenseMultiplier * c.critMultiplier * (c.effectiveMove.bonusVsMinimize && c.defenderMinimized ? 2 : 1),
+      (c.manualAbilityMultiplier ?? c.abilityOffenseMultiplier) * c.rivalryMultiplier * c.hustleMultiplier * c.extraOffenseMultiplier * c.extraAttackStatMultiplier * c.finalOffenseMultiplier * c.critMultiplier * (c.effectiveMove.bonusVsMinimize && c.defenderMinimized ? 2 : 1),
     itemMultiplier: c.itemMultiplier ?? autoItemMultiplier,
     weatherMultiplier: c.manualWeatherMultiplier ?? c.autoWeatherDamageMultiplier,
     fieldMultiplier: c.manualFieldMultiplier ?? c.autoFieldDamageMultiplier,
@@ -702,7 +705,8 @@ function buildDamageParts(c: SlotMatchupCtx) {
   c.damageParts = hitPowers.length > 0 && attackTerm > 0
       ? {
           hitPowers,
-          attackTerm: modify4096(Math.floor(attackTerm + 1e-9), chain4096("other", abilityStatMultiplier, 1 / defenseShares.attackStatShare)),
+          // 의욕은 스탯에 바로 곱하고(Showdown hustle), 그 뒤 공격 스탯 체인(맹화류·근성·타오르는불꽃·방어측 몫)을 한 번 곱한다(8.3 D3-fix-97)
+          attackTerm: modify4096(modify4096(Math.floor(attackTerm + 1e-9), c.hustleMultiplier), chain4096("other", abilityStatMultiplier, c.extraAttackStatMultiplier, 1 / defenseShares.attackStatShare)),
           ...(followUpHit ? { hitBondMultipliers: [1, c.attackerAbility!.followUpHitPowerMultiplier!] } : {}),
           defenseKey: c.defenseKey,
           defenseRankMultiplier: rankStageMultiplier(c.bulkDefenderStages[c.defenseKey]),
@@ -710,7 +714,6 @@ function buildDamageParts(c: SlotMatchupCtx) {
             "power",
             (c.manualAbilityMultiplier ?? c.abilityOffenseMultiplier) / abilityStatMultiplier,
             c.rivalryMultiplier,
-            c.hustleMultiplier,
             c.extraOffenseMultiplier,
             itemBaseMultiplier,
             c.manualFieldMultiplier ?? c.autoFieldDamageMultiplier,
@@ -816,6 +819,7 @@ export function evaluateSlotMatchup(
   c.attackerRuntime = c.options.attackerRuntime;
   c.defenderRuntime = c.options.defenderRuntime;
   c.extraOffenseMultiplier = c.options.extraOffenseMultiplier === undefined ? 1 : c.options.extraOffenseMultiplier;
+  c.extraAttackStatMultiplier = c.options.extraAttackStatMultiplier ?? 1;
   c.finalOffenseMultiplier = c.options.finalOffenseMultiplier === undefined ? 1 : c.options.finalOffenseMultiplier;
   resolveFormsAndAbilities(c);
   resolveVariablePowerMove(c);
@@ -911,6 +915,7 @@ interface SoloOffensePowerOptions {
   /** 2.2 F1 — evaluateSlotMatchup의 attackerTypeToMoveType과 같은 뜻 */
   attackerTypeToMoveType?: boolean;
   extraOffenseMultiplier?: number;
+  extraAttackStatMultiplier?: number;
   /** 최종 보정 단계 공격측 배율(화상) — SlotMatchupOptions.finalOffenseMultiplier와 같은 뜻 */
   finalOffenseMultiplier?: number;
 }
@@ -950,6 +955,7 @@ export function computeSoloOffensePower(
     critical = false,
     attackerTypeToMoveType,
     extraOffenseMultiplier = 1,
+    extraAttackStatMultiplier = 1,
     finalOffenseMultiplier = 1,
   } = options;
 
@@ -1098,7 +1104,7 @@ export function computeSoloOffensePower(
       : 1;
 
   return computeOffensePower(attackerRealStats, offenseTypes(attackerForm.types, attackerAbility, effectiveMoveFinal, attackerTypeToMoveType), effectiveMoveFinal, {
-    abilityMultiplier: abilityOffenseMultiplier * hustleMultiplier * extraOffenseMultiplier * finalOffenseMultiplier * critMultiplier,
+    abilityMultiplier: abilityOffenseMultiplier * hustleMultiplier * extraOffenseMultiplier * extraAttackStatMultiplier * finalOffenseMultiplier * critMultiplier,
     itemMultiplier: autoItemMultiplier,
     weatherMultiplier: autoWeatherDamageMultiplier,
     fieldMultiplier: autoFieldDamageMultiplier,

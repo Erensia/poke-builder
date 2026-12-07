@@ -503,6 +503,8 @@ export function setEffectiveAbility(fighter: BattleFighterState, abilityId: stri
   const before = fighter.effectiveAbilityId;
   fighter.effectiveAbilityId = abilityId;
   if (before !== abilityId && before && getAbility(before)?.doublesSpeedOnItemLoss) fighter.unburdenActive = undefined;
+  // 타오르는불꽃: 특성이 떠나면 불꽃 강화도 끝난다(Showdown flashfire `onEnd` → removeVolatile)
+  if (before !== abilityId) fighter.ownMoveTypeBoosts = {};
 }
 
 /**

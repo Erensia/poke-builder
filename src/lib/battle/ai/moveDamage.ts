@@ -12,7 +12,7 @@ import { type Ability } from "@/types/ability";
 import { type Item } from "@/types/item";
 import { resolveMoveContext } from "@/lib/moveContext";
 import { isOpponentTargetingMove, isPriorityMoveBlockedByField } from "@/lib/fieldEffects";
-import { computeStatusAttackMultiplier, ignoresBurnAttackPenalty } from "@/lib/statusConditions";
+import { burnDamageMultiplier, ignoresBurnAttackPenalty, statusedAttackBoost } from "@/lib/statusConditions";
 import { faintedAllyPowerValue, supremeOverlordMultiplier } from "@/lib/battlePower";
 import { abilityOf, activeWeather, hasSheerForceSecondaryEffect, fighterWeightKg, isFainted, type BattleFighterState, type BattleSide, type BattleState } from "../state";
 import { computeBattleHitChance } from "../hitChance";
@@ -336,12 +336,9 @@ function estimateMoveHitsCore(ctx: MoveHitContext, baseMove: Move): MoveHitEstim
 
   const ownTypeBoost = move.type ? (attacker.ownMoveTypeBoosts[move.type] ?? 1) : 1;
   const electroBoost = attacker.electroChargedForElectric && move.type === "전기" ? 2 : 1;
-  const burnMultiplier = computeStatusAttackMultiplier(
-    attacker.status.condition,
-    move.category,
-    ignoresBurnAttackPenalty(attackerAbility?.id, move.id),
-    attackerAbility?.physicalAttackMultiplierWhenStatused,
-  );
+  // 근성(공격 스탯 단계)과 화상(지금 자리)을 나눈다(8.3 D3-fix-97)
+  const gutsMultiplier = statusedAttackBoost(attacker.status.condition, move.category, attackerAbility?.physicalAttackMultiplierWhenStatused);
+  const burnMultiplier = burnDamageMultiplier(attacker.status.condition, move.category, ignoresBurnAttackPenalty(attackerAbility?.id, move.id));
   // 총대장: 엔진(hitResolution)과 같은 배율. 나와 있는 포켓몬은 등장 때 센 값, 대기 포켓몬(교체 후보·파티 대면표)은
   // "지금 나온다면" 셀 값 — 같은 편 기절 수 — 으로 본다.
   const overlordMultiplier = supremeOverlordMultiplier(attackerAbility, supremeOverlordCountFor(state, attacker));
@@ -382,7 +379,8 @@ function estimateMoveHitsCore(ctx: MoveHitContext, baseMove: Move): MoveHitEstim
     defenderItemConsumed: !!defender.itemConsumed,
     attackerRuntime: runtimeOf(attacker, ctx.attackerTypes, state),
     defenderRuntime: runtimeOf(defender, defenderTypes, state),
-    extraOffenseMultiplier: ownTypeBoost * electroBoost * burnMultiplier * overlordMultiplier * avalancheMultiplier * echoMultiplier * analyticMultiplier,
+    extraAttackStatMultiplier: ownTypeBoost * gutsMultiplier,
+    extraOffenseMultiplier: electroBoost * burnMultiplier * overlordMultiplier * avalancheMultiplier * echoMultiplier * analyticMultiplier,
     skipVerdict: true,
   };
   const result = evaluateSlotMatchup(attacker.slot, move, defender.slot, matchupOptions);

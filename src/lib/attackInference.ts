@@ -277,8 +277,8 @@ function prepareObservations(input: AttackInferenceInput): { prepared: PreparedO
       defenderHpIsFull: obs.hpBefore >= myMaxHp,
       defenderItemConsumed: itemConsumed,
       attackerStatus: attackerStatus ?? null,
-      // 근성류 상승은 위력 단계, 화상 ×0.5는 최종 단계(2.4 B3) — 방어 역산과 같은 처리
-      extraOffenseMultiplier: statusedAttackBoost(
+      // 근성류 상승은 공격 스탯 단계(8.3 D3-fix-97), 화상 ×0.5는 최종 단계(2.4 B3) — 방어 역산과 같은 처리
+      extraAttackStatMultiplier: statusedAttackBoost(
         attackerStatus ?? null,
         obs.move.category,
         attackerAtHit.ability ? getAbility(attackerAtHit.ability)?.physicalAttackMultiplierWhenStatused : undefined,
@@ -305,7 +305,7 @@ function prepareObservations(input: AttackInferenceInput): { prepared: PreparedO
       const asCategory = (category: "physical" | "special"): Move => ({ ...obs.move, category, makesContact: category === "physical", dynamicCategoryByHigherDamage: undefined });
       const optionsFor = (move: Move) => ({
         ...options,
-        extraOffenseMultiplier: statusedAttackBoost(attackerStatus ?? null, move.category, attackerAtHit.ability ? getAbility(attackerAtHit.ability)?.physicalAttackMultiplierWhenStatused : undefined),
+        extraAttackStatMultiplier: statusedAttackBoost(attackerStatus ?? null, move.category, attackerAtHit.ability ? getAbility(attackerAtHit.ability)?.physicalAttackMultiplierWhenStatused : undefined),
         finalOffenseMultiplier: burnDamageMultiplier(attackerStatus ?? null, move.category, ignoresBurnAttackPenalty(attackerAtHit.ability ?? undefined, move.id)),
         skipVerdict: true,
       });

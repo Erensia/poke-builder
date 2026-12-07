@@ -572,6 +572,7 @@
       {
         "scope": "offense",
         "multiplier": 2,
+        "stage": "attackStat",
         "condition": { "moveCategoryIn": ["physical"] }
       }
     ]
@@ -988,6 +989,7 @@
       {
         "scope": "offense",
         "multiplier": 2,
+        "stage": "attackStat",
         "condition": {
           "moveCategoryIn": [
             "physical"
@@ -1650,6 +1652,7 @@
       {
         "scope": "offense",
         "multiplier": 1.5,
+        "stage": "attackStat",
         "condition": {
           "moveTypeIn": [
             "불꽃"
