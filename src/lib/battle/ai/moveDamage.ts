@@ -228,7 +228,7 @@ function selfHpRateOf(ctx: MoveHitContext, move: Move, estimate: MoveHitEstimate
   const lifeOrb = attackerItem?.selfRecoilFractionOfMaxHp;
   const sheerForce = !!attackerAbility?.tradesSecondaryEffectForPower && hasSheerForceSecondaryEffect(move);
   if (lifeOrb && !magicGuard && !sheerForce) loss += hit * maxHp * lifeOrb;
-  if ((move.makesContact ?? false) && !magicGuard) {
+  if ((move.makesContact ?? false) && !magicGuard && !attackerAbility?.movesIgnoreContact) {
     let perHit = 0;
     if (defenderItem?.contactAttackerDamageDenominator) perHit += maxHp / defenderItem.contactAttackerDamageDenominator;
     const trigger = defenderAbility?.hitTrigger;
@@ -240,7 +240,8 @@ function selfHpRateOf(ctx: MoveHitContext, move: Move, estimate: MoveHitEstimate
   if (move.drainFraction !== undefined) {
     // 해감액 피해는 큰뿌리 보정 전 값(8.3 D3-fix-81, Showdown liquidooze.onSourceTryHeal은 보정 전 damage를 쓴다)
     const drained = dealt * move.drainFraction;
-    loss += defenderAbility?.reverseDrainHealsToDamage ? drained : -drained * getDrainHealMultiplier(attackerItem);
+    // 매직가드는 해감액 피해를 받지 않는다(회복도 없음 — 엔진 applyDrainHeal과 같게)
+    loss += defenderAbility?.reverseDrainHealsToDamage ? (magicGuard ? 0 : drained) : -drained * getDrainHealMultiplier(attackerItem);
   }
   if (attackerItem?.damageDealtHealDenominator) loss -= dealt / attackerItem.damageDealtHealDenominator;
   return loss / maxHp;

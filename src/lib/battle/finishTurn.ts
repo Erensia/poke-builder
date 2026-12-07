@@ -190,7 +190,9 @@ function applyLeechSeedDamage(ctx: EndOfTurnFighterContext): void {
   const healer = state[opponentKey(key)];
   if (seedDamage > 0 && !isFainted(healer) && !hasVolatile(healer.volatile, "healBlock")) {
     if (fighterAbility?.reverseDrainHealsToDamage) {
-      // 해감액: 씨뿌리기로 빨아들이려던 상대가 회복 대신 같은 양의 데미지를 입는다.
+      // 해감액: 씨뿌리기로 빨아들이려던 상대가 회복 대신 같은 양의 데미지를 입는다. 매직가드면 피해도 회복도 없다(Showdown magicguard.onDamage, 8.3 D3-fix-98)
+      const healerAbility = healer.effectiveAbilityId ? getAbility(healer.effectiveAbilityId) : undefined;
+      if (healerAbility?.negatesIndirectDamage) return;
       const oozeDmg = Math.min(healer.currentHp, seedDamage);
       healer.currentHp -= oozeDmg;
       endOfTurn.push({

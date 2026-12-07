@@ -228,7 +228,8 @@ function volatileResidualFraction(fighter: BattleFighterState, hp: number, oppon
     const opponentAbility = abilityOf(opponent);
     if (!opponentAbility?.negatesIndirectDamage) {
       const drained = Math.floor(opponent.maxHp / LEECH_SEED_DENOMINATOR);
-      damage += opponentAbility?.reverseDrainHealsToDamage ? drained : -drained;
+      // 해감액 피해는 매직가드면 없다(회복도 없음 — finishTurn applyLeechSeedDamage와 같게, 8.3 D3-fix-98)
+      damage += opponentAbility?.reverseDrainHealsToDamage ? (ability?.negatesIndirectDamage ? 0 : drained) : -drained;
     }
   }
   return damage / hp;

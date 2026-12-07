@@ -122,22 +122,26 @@ interface PreHitCtx {
   protectContactInflictedStatus: StatusConditionState["condition"] | undefined;
 }
 
-/** 송전·오라휠 타입, 틀깨기·원격·긴장감·곡예 등 이번 행동에 쓸 특성 바인딩 준비 */
-function setupAbilityBindings(c: PreHitCtx) {
-
+/**
+ * 이번 행동의 c.move 치환(송전 타입·오라휠 모양 타입·원격 접촉 제거). 잠꼬대·흉내쟁이가 c.move를 바꾼 뒤에도 다시 부른다 —
+ * Showdown은 부른 기술도 useMove의 ModifyType·ModifyMove를 다시 거친다(8.3 D3-fix-98). 같은 치환을 두 번 해도 결과가 같다.
+ */
+function rewriteMoveForAction(c: PreHitCtx) {
   // 송전: 지난(같은 턴 먼저 움직인) 상대가 송전을 성공시켰으면 이번 공격의 타입이 전기로 강제된다.
   // 자속·상성 전부 새 타입 기준으로 계산되도록 여기서 move 자체를 갈아끼운다(변화기는 제외).
   if (c.attacker.moveTypeOverrideThisTurn && c.move.category !== "status" && c.move.type !== null) {
     c.move = { ...c.move, type: c.attacker.moveTypeOverrideThisTurn };
   }
-
   // 오라휠(모르페코): 꼬르륵스위치 모양에 따라 타입을 전기/악으로 바꾼다(모양 없으면 full=전기).
   if (c.move.hungerSwitchType) {
-    c.move = {
-      ...c.move,
-      type: c.attacker.hungerMode === "hangry" ? c.move.hungerSwitchType.hangry : c.move.hungerSwitchType.full,
-    };
+    c.move = { ...c.move, type: c.attacker.hungerMode === "hangry" ? c.move.hungerSwitchType.hangry : c.move.hungerSwitchType.full };
   }
+  // 원격: 접촉 판정을 지운다. 접촉 조건은 대부분 effectiveMove(resolveMoveContext가 다시 지운다)를 보고, c.move는 부리캐논 화상이 본다.
+  if (c.attackerAbility?.movesIgnoreContact && c.move.makesContact) c.move = { ...c.move, makesContact: false };
+}
+
+/** 기술 치환(rewriteMoveForAction), 틀깨기·긴장감·곡예 등 이번 행동에 쓸 특성 바인딩 준비 */
+function setupAbilityBindings(c: PreHitCtx) {
 
   // 일찍기상(잠듦 해제 확률 스케줄에 필요)·습기(자폭기 차단, 아래 0번)는 상태이상 판정보다도
   // 먼저 필요해서, attackerAbility/defenderAbility 전체를 원래보다 앞당겨 여기서 구해둔다.
@@ -151,12 +155,8 @@ function setupAbilityBindings(c: PreHitCtx) {
   // 빠져 있어, 공격측이 틀깨기면 여기서 defenderAbility가 undefined가 되고 반사도 자연히 무산된다.)
   c.defenderAbility = resolveEffectiveDefenderAbility(c.attackerAbility, rawDefenderAbility);
 
-  // 원격(Long Reach): 공격측이 이 특성이면 이번 기술의 접촉 판정을 통째로 없앤다. 이후 아래
-  // 모든 접촉 조건(hitTrigger·록키헬멧·단단한발톱·킹실드 접촉 페널티·부리캐논 화상 등)이
-  // effectiveMove/move의 makesContact를 보므로, 여기서 move를 갈아끼우면 전부 자동 반영된다.
-  if (c.attackerAbility?.movesIgnoreContact && c.move.makesContact) {
-    c.move = { ...c.move, makesContact: false };
-  }
+  // 공격측 특성(원격)이 정해진 여기서 이번 행동의 기술 치환을 한다.
+  rewriteMoveForAction(c);
 
   // 긴장감: "이 특성을 가진 쪽의 상대"가 나무열매를 못 쓴다 — 방향이 헷갈리기 쉬운데, 내(공격측)
   // 나무열매가 막히는 건 상대(방어측)가 긴장감을 가졌을 때고, 상대(방어측) 나무열매가 막히는 건
@@ -700,6 +700,8 @@ function handleChargeAndCopyMoves(c: PreHitCtx) {
     payPressure(c, c.move.id, copied); // 프레셔는 호출된 기술의 대상으로 판정하고 흉내쟁이 슬롯에서 뺀다(8.3 D3-fix-50)
     c.move = copied;
   }
+
+  rewriteMoveForAction(c);
 
   // 잠꼬대·흉내쟁이가 부른 기술은 위 게이트를 거치지 않았으므로 쓰러진 대상에 대해 한 번 더 판정한다(8.3 D3-fix-56 R-i). 부른 기술 이름은 로그에 남긴다.
   if (c.sleepTalkCalledMoveName || c.copycatCalledMoveName) {
