@@ -4854,7 +4854,7 @@
     "type": "에스퍼",
     "category": "status",
     "power": null,
-    "accuracy": 100,
+    "accuracy": null,
     "pp": 8,
     "priority": -7,
     "effect": "이상한 공간을 만든다. 5턴 동안 느린 포켓몬부터 행동할 수 있다.",
@@ -8614,12 +8614,18 @@
     "accuracy": 100,
     "pp": 12,
     "priority": 0,
-    "effect": "조개 속에 숨겨둔 무기로 상대를 노린다. 물리·특수 중 데미지가 큰 쪽 판정으로 공격하며, 물리면 접촉기, 특수면 비접촉기가 된다. 두 값이 같으면 무작위로 정해진다.",
+    "effect": "조개 속에 숨겨둔 무기로 상대를 노린다. 물리·특수 중 데미지가 큰 쪽 판정으로 공격하며, 물리면 접촉기, 특수면 비접촉기가 된다. 두 값이 같으면 무작위로 정해진다. 20% 확률로 상대를 독 상태로 만든다.",
     "tags": [
       "접촉"
     ],
     "makesContact": true,
-    "dynamicCategoryByHigherDamage": true
+    "dynamicCategoryByHigherDamage": true,
+    "inflictsStatus": [
+      {
+        "status": "poison",
+        "chance": 20
+      }
+    ]
   },
   {
     "id": "스피드스왑",
@@ -10130,6 +10136,7 @@
     "type": "풀",
     "category": "status",
     "power": null,
+    "accuracy": null,
     "pp": 16,
     "priority": 0,
     "effect": "어마어마하게 매운 엑기스를 발사한다. 상대의 공격을 2랭크 오르게 하고 방어를 2랭크 낮춘다.",
@@ -10419,7 +10426,7 @@
     "type": "노말",
     "category": "status",
     "power": null,
-    "accuracy": 100,
+    "accuracy": null,
     "pp": 12,
     "priority": 0,
     "effect": "이상한 힘으로 서로의 필드 효과를 교체한다.",
