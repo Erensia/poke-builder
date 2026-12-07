@@ -899,7 +899,8 @@ function resolveDynamicMoveType(c: PreHitCtx) {
   c.absorbedByDefenderAbility = _d0.absorbedByDefenderAbility && !c.blockedByProtect;
   if (c.absorbedByDefenderAbility) c.opponentEffectsBlocked = true;
   // 8.3 B8: 타입 면역을 존중하는 변화기(전기자석파)는 상성 무효이면 효과가 막힌다(변화기는 보통 면역을 무시). opponentEffectsBlocked는 상성 배율 확정 전에 계산돼 여기서 보탠다.
-  if (c.move.respectsTypeImmunity && c.typeEffectiveness === 0) c.opponentEffectsBlocked = true;
+  // 반사되는 기술은 반사한 쪽의 상성을 보지 않는다(Showdown: 매직미러 TryHit가 상성 면역보다 먼저) — 원래 사용자 기준 판정은 반사 구간이 한다(8.3 D3-fix-95)
+  if (c.move.respectsTypeImmunity && c.typeEffectiveness === 0 && !c.bouncedByMagicMirror) c.opponentEffectsBlocked = true;
   // 짓궂은마음 면역(fix-64): 타입 면역(땅 타입에 전기자석파 등)·흡수 특성이 먼저다 — 그때는 짓궂은마음 면역으로 치지 않는다.
   if (c.absorbedByDefenderAbility || (c.typeEffectiveness === 0 && (c.move.respectsTypeImmunity || c.move.category !== "status"))) c.blockedByPrankster = false;
 }

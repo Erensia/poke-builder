@@ -15,6 +15,7 @@ import { moveHealAmount, swallowHealAmount, weatherHealAmount } from "@/lib/weat
 import { FIELD_DURATION, isConfusionBlockedByField, isOpponentTargetingMove, isStatusBlockedByField, opponentEffectBlockers, type OpponentEffectBlockers } from "@/lib/fieldEffects";
 import { getConfusionCureBerryResult, getExtraFlinchTriggered, getMentalHerbCureResult, getStatusCureBerryResult, healWithBigRoot, shouldTriggerWhiteHerb } from "@/lib/itemEffects";
 import { isGrounded } from "./grounding";
+import { resolveMoveContext } from "@/lib/moveContext";
 import { reflectSynchronize } from "./synchronize";
 import { eatBerryNow } from "./fling";
 import { type ItemEffectLog, type SpinCleared, type SpinClearedHazard } from "@/types/battle";
@@ -1957,6 +1958,25 @@ export function resolveMirroredMoveEffects(input: MirroredMoveEffectsInput) {
     // 반사된 기술은 반사한 쪽이 원래 사용자에게 새로 쓰는 것이라 사용자의 대타·황금몸·가루 면역·방음·방탄이 다시 판정한다(Showdown: 매직미러 → 면역 → 대타 순). 맞바뀐 뒤 attacker = 반사한 쪽(사용자의 틈새포착은 끼어들 수 없다).
     // 덮어쓰지 않고 누적한다(S1) — 이 뒤 `!c.opponentEffectsBlocked` 게이트가 사용자의 차단을 존중한다.
     c.bounceUserBlock = opponentEffectBlockers(c.move, c.attackerAbility, c.defender, c.defenderAbility);
+    // 상성 면역을 존중하는 변화기(전기자석파)는 원래 사용자의 타입으로 상성을 다시 본다 — 직접 경로(preHitEffects)와 같은 함수(8.3 D3-fix-95, E10-18)
+    // 흡수 특성은 TryHit 단계라 상성 면역·대타보다 먼저 막고 이득을 준다(Showdown 매직미러 → useMove → TryHit)
+    const bounceCtx = resolveMoveContext(c.attackerAbility, c.move, c.defender.types, c.defenderAbility, {
+      weather: activeWeather(c.state), defenderItem: c.defenderItem, defenderGrounded: isGrounded(c.state, c.defender, c.defenderAbility), field: c.state.field,
+    });
+    const absorb = bounceCtx.absorbedByDefenderAbility ? c.defenderAbility?.absorbsType : undefined;
+    if (absorb) {
+      for (const change of absorb.selfStatChanges ?? []) c.defender.stages = applyStageDelta(c.defender.stages, change.stat, contraryDelta(c.defender, change.delta));
+      if (absorb.boostsOwnMoveTypeMultiplier) c.defender.ownMoveTypeBoosts = { ...c.defender.ownMoveTypeBoosts, [absorb.type]: absorb.boostsOwnMoveTypeMultiplier };
+      let heal = 0;
+      if (absorb.healsFraction && !hasVolatile(c.defender.volatile, "healBlock")) {
+        heal = Math.min(c.defender.maxHp - c.defender.currentHp, Math.floor(c.defender.maxHp * absorb.healsFraction));
+        c.defender.currentHp += heal;
+      }
+      c.bounceUserBlock = { goldBodyAbilityName: undefined, substitute: false, powder: false, absorbedMoveType: absorb.type, absorbAbilityName: c.defenderAbility!.name, absorbHealAmount: heal, any: true };
+    } else if (c.move.respectsTypeImmunity && bounceCtx.typeEffectiveness === 0) {
+      // 상성 면역은 가루 면역·대타보다 먼저다(Showdown hitStepTypeImmunity) — 뒤 단계 사유는 지운다(로그 한 줄)
+      c.bounceUserBlock = { goldBodyAbilityName: undefined, substitute: false, powder: false, typeImmune: true, any: true };
+    }
     c.opponentEffectsBlocked ||= c.bounceUserBlock.any;
   }
 
