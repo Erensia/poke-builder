@@ -199,11 +199,6 @@ export function getEnduranceResult(
   return { survives: false, consumes: false };
 }
 
-/** 왕의징표석: 데미지를 주는 데 성공하면 이 확률로 상대에게 추가 풀죽음을 건다(기술 자체 확률과 별개) */
-export function getExtraFlinchTriggered(item: Item | undefined, random: () => number): boolean {
-  return !!item?.extraFlinchChance && random() * 100 < item.extraFlinchChance;
-}
-
 /** 구애스카프(1.5)·검은철구(0.5) 등 실효 스피드 배율. 없으면 1배 */
 export function getItemSpeedMultiplier(item: Item | undefined): number {
   return item?.speedMultiplier ?? 1;

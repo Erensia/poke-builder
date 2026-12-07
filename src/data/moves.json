@@ -7277,6 +7277,7 @@
   },
   {
     "id": "충전",
+    "setsCharge": true,
     "pressureExempt": true,
     "name": "충전",
     "type": "전기",

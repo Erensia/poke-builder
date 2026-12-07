@@ -5,7 +5,7 @@ import { BATTLE_STAT_KEYS, type BattleStatKey } from "@/types/battleStats";
 import { NO_STATUS_CONDITION } from "@/types/status";
 import { type Ability } from "@/types/ability";
 import { type Item } from "@/types/item";
-import { getAbility, getItem, getMove } from "@/lib/data";
+import { getAbility, getItem, getMove, getPokemon } from "@/lib/data";
 import { applyStageDelta } from "@/lib/statStages";
 import { advanceStatusTurn, computeStatusEndOfTurnDamage, inflictStatus } from "@/lib/statusConditions";
 import { consumeVolatileTurn, hasVolatile } from "@/lib/volatileConditions";
@@ -13,14 +13,14 @@ import { rivalryDamageMultiplier } from "@/lib/battlePower";
 import { resolveMoveContext } from "@/lib/moveContext";
 import { computeFieldEndOfTurnHeal } from "@/lib/fieldEffects";
 import { calmRampageIfAsleep } from "./rampage";
-import { getHpThresholdBerryHeal, healWithBigRoot, shouldTriggerWhiteHerb } from "@/lib/itemEffects";
+import { getHpThresholdBerryHeal, getStatusCureBerryResult, healWithBigRoot, shouldTriggerWhiteHerb } from "@/lib/itemEffects";
 import { NO_STATUS_SELF_CURE_ABILITY_NAMES, SANDSTORM_IMMUNE_ABILITY_NAMES, abilityOf, activeWeather, applyForecastForm, consumeItem, contraryDelta, hasLivingReserve, isFainted, isForcedSwitchBlocked, isSideWiped, opponentKey, sideOf, statDropBlockStatsOf, type BattleFighterState, type BattleState, clearNegativeStages, countLoweredStats, ownStatDropRises } from "./state";
 import { statusBlockReason } from "./statusBlock";
 import { type RunTurnContext, type RunTurnOutcome } from "./runTurn";
 import { actionFailed } from "./moveFailure";
 import { computeBattleHitChance } from "./hitChance";
 import { resolveHitAndApplyDamage } from "./hitResolution";
-import { forceRandomSwitch } from "./switching";
+import { forceRandomSwitch, triggerTerrainSeeds } from "./switching";
 import { type ActionLogEntry, type MegaEvolutionLogEntry, type SwitchLogEntry } from "@/types/battle";
 
 interface EndOfTurnFighterContext {
@@ -771,6 +771,38 @@ function applyBerryHpThresholdHeal(ctx: EndOfTurnFighterContext): void {
   }
 }
 
+/** 턴 끝 도구 재판정(8.3 D3-fix-96 S3, Showdown Update): 상태 치료 열매(리샘열매는 혼란도)·시몬열매·멘탈허브가 지금 조건에 맞으면 발동 */
+function applyHeldItemRecheck(ctx: EndOfTurnFighterContext): void {
+  const { key, fighter, fighterItem, fighterBerriesBlocked, endOfTurn } = ctx;
+  if (isFainted(fighter) || !fighterItem || fighter.itemConsumed) return;
+  const pname = getPokemon(fighter.slot.pokemonId)?.name ?? "포켓몬";
+  const isBerry = fighterItem.name.endsWith("열매");
+  let line: string | undefined;
+  if (isBerry && !fighterBerriesBlocked) {
+    const cureStatus = getStatusCureBerryResult(fighterItem, fighter.status.condition, false);
+    const cureConf = !!fighterItem.curesConfusionOnInflict && hasVolatile(fighter.volatile, "confusion");
+    if (cureStatus || cureConf) {
+      if (cureStatus) fighter.status = { ...NO_STATUS_CONDITION };
+      if (cureConf) {
+        const { confusion: _c, ...rest } = fighter.volatile.active;
+        fighter.volatile = { active: rest };
+      }
+      consumeItem(fighter);
+      line = `${pname}의 ${fighterItem.name}! ${cureStatus && cureConf ? "상태이상과 혼란이 나았다!" : cureStatus ? "상태이상이 나았다!" : "혼란이 풀렸다!"}`;
+    }
+  } else if (fighterItem.curesMentalVolatilesOnInflict) {
+    const MENTAL = ["attract", "taunt", "encore", "torment", "disable", "healBlock"] as const;
+    if (MENTAL.some((v) => hasVolatile(fighter.volatile, v))) {
+      const active = { ...fighter.volatile.active };
+      for (const v of MENTAL) delete active[v];
+      fighter.volatile = { active };
+      consumeItem(fighter);
+      line = `${pname}의 ${fighterItem.name}! 방해가 풀렸다!`;
+    }
+  }
+  if (line) endOfTurn.push({ actor: key, damage: 0, remainingHp: fighter.currentHp, fainted: false, heldItemEffectLine: line });
+}
+
 /**
  * 수확(Harvest): 턴 종료 시, 소비한 나무열매가 있고 지금 무도구면 확률로 그 열매를 되돌린다.
  * 쾌청(큰햇살)이면 sunChance(수확=100), 그 외 chance(50). 날씨부정이면 쾌청 취급하지 않는다.
@@ -813,6 +845,9 @@ function applyPickup(ctx: EndOfTurnFighterContext): void {
   foe.lastConsumedItemId = undefined;
   if (foe.consumedBerryId === id) foe.consumedBerryId = undefined; // 수확과 lastItem 공유 정합
   endOfTurn.push({ actor: key, damage: 0, remainingHp: fighter.currentHp, fainted: false, pickupItemName: getItem(id)?.name ?? id });
+  // 시드는 Showdown setItem → onStart로 줍는 순간 발동(order 28) — 매직룸 종료 등 일반 재판정에서는 발동하지 않는다
+  const seedLines = triggerTerrainSeeds(state);
+  if (seedLines.length) endOfTurn.push({ actor: key, damage: 0, remainingHp: fighter.currentHp, fainted: false, heldItemEffectLine: seedLines.join(" ") });
 }
 
 /**
@@ -976,6 +1011,7 @@ const EOT_HANDLERS: readonly EotHandler[] = [
   { order: 28, sub: 2, run: applyCudChew },
   { order: 29, run: applyHungerSwitchToggle },
   { order: 29, sub: 1, run: applyWhiteHerbRestore },
+  { order: 30, run: applyHeldItemRecheck }, // 같은 (order, sub) 묶음 — 새 묶음은 동속 동전을 하나 더 뽑는다. HP 열매 앞이라 볼주머니 줄도 같은 턴에 나간다
   { order: 30, run: applyBerryHpThresholdHeal },
 ];
 

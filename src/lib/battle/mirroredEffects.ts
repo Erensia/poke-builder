@@ -13,7 +13,7 @@ import { hasVolatile, inflictVolatile } from "@/lib/volatileConditions";
 import { rankStageMultiplier } from "@/lib/battlePower";
 import { moveHealAmount, swallowHealAmount, weatherHealAmount } from "@/lib/weatherEffects";
 import { FIELD_DURATION, isConfusionBlockedByField, isOpponentTargetingMove, isStatusBlockedByField, opponentEffectBlockers, type OpponentEffectBlockers } from "@/lib/fieldEffects";
-import { getConfusionCureBerryResult, getExtraFlinchTriggered, getMentalHerbCureResult, getStatusCureBerryResult, healWithBigRoot, shouldTriggerWhiteHerb } from "@/lib/itemEffects";
+import { getConfusionCureBerryResult, getMentalHerbCureResult, getStatusCureBerryResult, healWithBigRoot, shouldTriggerWhiteHerb } from "@/lib/itemEffects";
 import { isGrounded } from "./grounding";
 import { resolveMoveContext } from "@/lib/moveContext";
 import { reflectSynchronize } from "./synchronize";
@@ -39,6 +39,7 @@ interface MirroredMoveEffectsInput {
   damage: number;
   hitSubstitute: boolean;
   bodyHitAfterSubstitute: boolean;
+  bodyHitCount: number;
   defenderMove: Move;
   actorKey: FighterKey;
   defenderBerriesBlocked: boolean;
@@ -75,6 +76,7 @@ interface MirroredCtx {
   damage: number;
   hitSubstitute: boolean;
   bodyHitAfterSubstitute: boolean;
+  bodyHitCount: number;
   defenderMove: Move;
   actorKey: FighterKey;
   defenderBerriesBlocked: boolean;
@@ -1130,16 +1132,21 @@ function bindingAndFlinch(c: MirroredCtx) {
   // 풀죽음 확률(있다면)과는 완전히 별개 판정이라, 기술이 이미 풀죽음을 걸었으면 중복으로 다시
   // 걸 필요가 없다(로그에 "풀죽음!"이 두 번 찍히는 것만 방지 — 결과 자체는 어차피 동일).
   // 악취: 왕의징표석과 같은 축의 특성 버전 — 공격측이 이 특성이면 이 확률로 추가 풀죽음.
-  const stenchFlinchTriggered =
-    c.attackerAbility?.flinchChanceOnHit !== undefined && c.random() * 100 < c.attackerAbility.flinchChanceOnHit;
+  // 8.3 D3-fix-96(L13 N1·D1): Showdown은 kingsrock·stench의 onModifyMove에서 기술에 풀죽음 부가효과가 이미 있으면 아무것도 얹지 않고(걸렸든 안 걸렸든),
+  // 도구·특성이 둘 다여도 10% 하나만 얹는다. 부가효과라 타마다·본체에 맞은 타에만 굴린다(대타가 흡수한 타 제외) — 일찍 성공해도 나머지 굴림은 소비한다.
+  const extraFlinchChance = c.attackerItem?.extraFlinchChance ?? c.attackerAbility?.flinchChanceOnHit;
+  let extraFlinchRolled = false;
   if (
+    extraFlinchChance !== undefined &&
+    !c.effectiveMove.inflictsVolatile?.some((v) => v.volatile === "flinch") &&
     c.isDamaging &&
     c.damage > 0 &&
-    c.inflictedVolatile !== "flinch" &&
     !isFainted(c.defender) &&
-    !c.defenderAbility?.immuneToFlinch &&
-    (getExtraFlinchTriggered(c.attackerItem, c.random) || stenchFlinchTriggered)
+    !c.defenderAbility?.immuneToFlinch
   ) {
+    for (let i = 0; i < c.bodyHitCount; i++) if (c.random() * 100 < extraFlinchChance) extraFlinchRolled = true;
+  }
+  if (extraFlinchRolled) {
     if (c.defenderAbility?.blocksSecondaryEffects) {
       // 인분: 왕의징표석·악취가 얹는 추가 풀죽음도 추가효과라 무산된다(굴림은 이미 소비 — 결과만 버린다).
       c.secondaryBlockedByAbilityName = c.defenderAbility.name;
@@ -1386,6 +1393,8 @@ function statSwapEffects(c: MirroredCtx) {
 
 /** 섬뜩한주문·경혈찌르기·부식가스·자기장조작·변신·뿌리박기·씨뿌리기·속박·특성 지정 */
 function miscMoveEffects(c: MirroredCtx) {
+  // 충전(8.3 D3-fix-96 S1): 사용하면 충전 상태 — Showdown volatileStatus 'charge'(이미 있으면 onRestart, 문구만)
+  if (c.effectiveMove.setsCharge && c.hit) c.attacker.electroChargedForElectric = true;
   // 섬뜩한주문(ver.1.9): 데미지 기술의 추가효과 — 상대가 쓰러졌거나 인분이면 무산, 실패 문구 없음.
   const spiteIsSecondary = c.effectiveMove.category !== "status";
   if (
@@ -1918,6 +1927,7 @@ export function resolveMirroredMoveEffects(input: MirroredMoveEffectsInput) {
   c.damage = input.damage;
   c.hitSubstitute = input.hitSubstitute;
   c.bodyHitAfterSubstitute = input.bodyHitAfterSubstitute;
+  c.bodyHitCount = input.bodyHitCount;
   c.defenderMove = input.defenderMove;
   c.actorKey = input.actorKey;
   c.defenderBerriesBlocked = input.defenderBerriesBlocked;

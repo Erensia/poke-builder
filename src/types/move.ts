@@ -111,6 +111,8 @@ export interface Move {
    * 상대 진영 설치기 중 `mustpressure`가 없는 끈적끈적네트). `mustpressure` 4종(압정뿌리기·스텔스록·독압정·봉인)과 저주(사용자 타입 규칙)에는 붙이지 않는다. (8.3 D3-fix-50)
    */
   pressureExempt?: true;
+  /** 충전(Charge): 사용 시 충전 상태(BattleFighterState.electroChargedForElectric)를 켠다 — 다음 전기 기술 ×2(8.3 D3-fix-96 S1) */
+  setsCharge?: true;
   /**
    * 트리플악셀처럼 맞을 때마다 위력이 달라지는 다단히트 기술의 타수별 위력.
    * [1타 위력, 2타 위력, 3타 위력, ...]. power는 이 배열의 첫 값과 같다.

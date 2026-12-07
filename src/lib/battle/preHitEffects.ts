@@ -1131,14 +1131,12 @@ function applyConditionalPower(c: PreHitCtx) {
 
   // 전기로바꾸기(Electromorphosis): 충전 상태에서 쓰는 전기타입 기술은 위력 2배(1회 소모).
 
-  if (
-    c.attacker.electroChargedForElectric &&
-    c.effectiveMove.type === "전기" &&
-    c.effectiveMove.power !== null
-  ) {
-    c.effectiveMove = { ...c.effectiveMove, power: c.effectiveMove.power * 2 };
+  if (c.attacker.electroChargedForElectric && c.effectiveMove.type === "전기" && c.effectiveMove.id !== "충전") {
+    if (c.effectiveMove.power !== null) {
+      c.effectiveMove = { ...c.effectiveMove, power: c.effectiveMove.power * 2 };
+      c.electromorphosisEmpoweredAbilityName = c.attackerAbility?.chargesOnDamageTaken ? c.attackerAbility.name : undefined;
+    }
     c.attacker.electroChargedForElectric = false;
-    c.electromorphosisEmpoweredAbilityName = c.attackerAbility?.name;
   }
 
   // 타오르는불꽃 발동 이후로 자신(=현재 공격자)이 쓰는 그 타입 기술의 위력이 올라있으면 반영.
@@ -1478,26 +1476,31 @@ export function resolvePreHitEffects(
   c.ppPaid = false;
   c.firstTurnOnlyFailed = false;
   prepareBlocked(c);
+  // 충전 소모(Showdown charge.onMoveAborted·onAfterMove): 행동이 막히거나 기술이 실패해도 고른 기술이 전기면 소모 — 충전 자신은 제외
+  const abortCharge = <T,>(v: T): T => {
+    if (c.attacker.electroChargedForElectric && c.move.type === "전기" && c.move.id !== "충전") c.attacker.electroChargedForElectric = false;
+    return v;
+  };
   {
     const r = checkUsageGates(c);
-    if (r) return r.value;
+    if (r) return abortCharge(r.value);
   }
   {
     const r = checkActionBlockers(c);
-    if (r) return r.value;
+    if (r) return abortCharge(r.value);
   }
   payMovePp(c);
   applyStanceChange(c, c.move);
   {
     const r = handleChargeAndCopyMoves(c);
-    if (r) return r.value;
+    if (r) return abortCharge(r.value);
   }
   applyStanceChange(c, c.move); // 호출 기술(잠꼬대·흉내쟁이)은 위 단계에서 c.move로 바뀌어 있다 — 정해진 뒤 한 번 더(같은 폼이면 무동작)
   checkDefenderImmunities(c);
   resolveDynamicMoveType(c);
   {
     const r = resolveVariablePower(c);
-    if (r) return r.value;
+    if (r) return abortCharge(r.value);
   }
   applyConditionalPower(c);
   recordUsageEffects(c);

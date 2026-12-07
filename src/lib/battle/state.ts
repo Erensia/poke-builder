@@ -194,8 +194,7 @@ export interface BattleFighterState {
    * 변신(Move.transformsIntoTarget)·괴짜(Ability.transformsIntoOpponentOnEntry, 교체 등장 포함
    * ver.1.6)로 상대로 변신한 상태면 true. 타입·5실능(HP 제외)·특성·능력 랭크·기술(PP 5)을 상대
    * 것으로 갈아치운 뒤 이 플래그를 세운다. slot.pokemonId는 원본 그대로 두므로(종 자체는 안
-   * 바뀜) 몸무게·종별타입 기술은 원본 종 기준으로 남는다 — 변신 사용자가 메타몽뿐이라 실질
-   * 영향이 없어 단순화했다.
+   * 바뀜) 종별타입 기술은 원본 종 기준으로 남는다(몸무게는 transformedWeightKg로 대상 것을 복사 — 8.3 D3-fix-96 S9).
    * 알려진 한계: 교체로 물러나도 이 플래그와 복제된 값들이 원상복귀되지 않는다(원래 "교체 없는
    * 1v1" 가정하에 설계됨 — ver.1.6에서 교체 등장 지원이 추가되며 이 가정이 깨졌지만 아직
    * 미수정). 즉 한 번 변신한 메타몽은 교체로 물러났다 다시 나와도 계속 변신 상태로 남고, 다시
@@ -238,6 +237,8 @@ export interface BattleFighterState {
    * (resolveAction의 blockedBySubstitute 참고).
    */
   substituteHp?: number;
+  /** 변신(8.3 D3-fix-96 S9): 변신 대상의 몸무게(kg) — Showdown transformInto weighthg 복사 */
+  transformedWeightKg?: number;
   /**
    * 이번 턴에 방어류(방어/판별/버티기/킹실드) 기술이 성공적으로 발동했으면 채워진다. 같은 턴
    * 나중에 움직이는 상대의 공격을 이 값에 따라 처리한 뒤, runTurn이 매 턴 시작 시 항상
@@ -806,7 +807,7 @@ export function consumeItem(fighter: BattleFighterState, usedByHolder = true, ea
   if (consumedId && usedByHolder) fighter.usedItemThisTurn = true;
   fighter.itemConsumed = true;
   fighter.currentItemId = null;
-  if (consumedId) fighter.lastConsumedItemId = consumedId;
+  if (consumedId && usedByHolder) fighter.lastConsumedItemId = consumedId;
   // 곡예(8.3 D3-fix-9): 도구를 쓰는 모든 경로가 이 함수를 지나므로(행동 중·턴 종료·등장 중) 여기서 켠다 — Showdown `onAfterUseItem`.
   // 남의 도구를 먹는 효과(벌레먹기·쪼아대기·던지기 열매)는 이 함수를 먹는 쪽에 부르지 않는다(eatBerryNow는 효과만).
   if (consumedId && abilityOf(fighter)?.doublesSpeedOnItemLoss) fighter.unburdenActive = true;
@@ -1015,8 +1016,8 @@ export function balloonEntryAnnouncement(fighter: BattleFighterState): string | 
  * 변신(Move.transformsIntoTarget)·괴짜(Ability.transformsIntoOpponentOnEntry) 공통 처리 —
  * self를 target으로 변신시킨다. 타입·5실능(HP 제외)·특성·능력 랭크(급소율 포함)·기술 목록을
  * target 것으로 복사하고, 복사한 기술의 PP는 각 min(5, 원래 최대 PP)로 채운다. 현재 HP·maxHp·
- * 주 상태이상은 유지. slot.pokemonId(종 자체)는 바꾸지 않는다 — 변신 사용자가 메타몽뿐이라
- * 몸무게·종별타입 기술 정도만 원본 종 기준으로 남고 실질 영향이 없다. transformedIntoPokemonId만
+ * 주 상태이상은 유지. slot.pokemonId(종 자체)는 바꾸지 않는다 — 종별타입 기술 정도만 원본 종 기준으로 남고,
+ * 몸무게는 transformedWeightKg로 대상 것을 복사한다(Showdown weighthg, 8.3 D3-fix-96). transformedIntoPokemonId만
  * 따로 세워서 BattleBoard가 이름은 그대로 두고 스프라이트·타입 배지만 대상 종으로 보여준다.
  */
 export function applyTransform(self: BattleFighterState, target: BattleFighterState): void {
@@ -1037,6 +1038,7 @@ export function applyTransform(self: BattleFighterState, target: BattleFighterSt
     Object.keys(target.remainingPp).map((id) => [id, Math.min(5, getMove(id)?.pp ?? 5)]),
   );
   self.transformed = true;
+  self.transformedWeightKg = fighterWeightKg(target);
   // target이 이미 변신 중이면(메타몽 vs 메타몽처럼) target이 지금 보이는 모습을 그대로 물려받는다.
   self.transformedIntoPokemonId = target.transformedIntoPokemonId ?? target.slot.pokemonId;
   // target이 변신 시점에 메가진화 상태였으면 그 메가스톤까지 그대로 복제(이미지 표시용).
@@ -1287,6 +1289,7 @@ export function hasUsableMove(fighter: BattleFighterState): boolean {
  * (메가진화는 실제로 선언했을 때만). 엔진 위력 계산과 AI 피해 예측이 같은 값을 쓰도록 공용으로 둔다(8.3 fix-71 R1).
  */
 export function fighterWeightKg(fighter: BattleFighterState): number | undefined {
+  if (fighter.transformedWeightKg !== undefined) return fighter.transformedWeightKg;
   const pk = getPokemon(fighter.slot.pokemonId);
   if (!pk) return undefined;
   if (fighter.isHeroForm && pk.heroForm?.weightKg !== undefined) return pk.heroForm.weightKg;

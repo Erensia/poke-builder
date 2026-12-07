@@ -596,7 +596,7 @@ export function performSwitch(
   //       consumedBerryId · ownMoveTypeBoosts ·
   //       disguiseBroken · hungerMode.
   //   스크린(§6-3)·희망사항(§6-2)은 편(BattleSide.screens / .wish)에 있어 교체해도 유지된다.
-  //   후속: transformed(변신 원복 — 메타몽 전용이라 미도입).
+  //   후속: transformed·transformedWeightKg(변신 원복 — 메타몽 전용이라 미도입).
 
   // 문어굳히기/물고버티기/검은눈빛 + 헤롱헤롱·속박(8.3 D3-fix-19): 이 편이 자리를 비우면(교체·기절 후 교체 모두 이 함수를 지난다),
   // 자리를 비운 쪽이 상대에게 걸어놨던 효과가 풀린다(Showdown: attract.onUpdate는 source가 !isActive면 제거, partiallytrapped는 source 이탈이면 피해 없이 종료).
