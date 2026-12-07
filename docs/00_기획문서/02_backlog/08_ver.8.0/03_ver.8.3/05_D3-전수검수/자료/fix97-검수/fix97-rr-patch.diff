@@ -1,0 +1,322 @@
+diff --git a/src/components/MatchupPage.tsx b/src/components/MatchupPage.tsx
+index 4fe7f71..146272e 100644
+--- a/src/components/MatchupPage.tsx
++++ b/src/components/MatchupPage.tsx
+@@ -182,7 +182,7 @@ function useMatchupPageState() {
+         attackerStatLoweredThisTurn: assumeOptions.attackerStatLoweredThisTurn,
+         critical: assumeOptions.critical,
+         attackerTypeToMoveType: assumeOptions.attackerTypeToMoveType,
+-        extraOffenseMultiplier: assumeOptions.extraOffenseMultiplier,
++        extraAttackStatMultiplier: assumeOptions.extraAttackStatMultiplier,
+         finalOffenseMultiplier: assumeOptions.finalOffenseMultiplier,
+       },
+     );
+diff --git a/src/data/abilities.json b/src/data/abilities.json
+index abb7f59..0e0eb43 100644
+--- a/src/data/abilities.json
++++ b/src/data/abilities.json
+@@ -571,7 +571,7 @@
+     "modifiers": [
+       {
+         "scope": "offense",
+-        "multiplier": 2,
++        "multiplier": 2, "stage": "attackStat",
+         "condition": { "moveCategoryIn": ["physical"] }
+       }
+     ]
+@@ -987,7 +987,7 @@
+     "modifiers": [
+       {
+         "scope": "offense",
+-        "multiplier": 2,
++        "multiplier": 2, "stage": "attackStat",
+         "condition": {
+           "moveCategoryIn": [
+             "physical"
+@@ -1649,7 +1649,7 @@
+     "modifiers": [
+       {
+         "scope": "offense",
+-        "multiplier": 1.5,
++        "multiplier": 1.5, "stage": "attackStat",
+         "condition": {
+           "moveTypeIn": [
+             "불꽃"
+diff --git a/src/lib/attackInference.ts b/src/lib/attackInference.ts
+index d4bce3d..ce43f40 100644
+--- a/src/lib/attackInference.ts
++++ b/src/lib/attackInference.ts
+@@ -277,8 +277,8 @@ function prepareObservations(input: AttackInferenceInput): { prepared: PreparedO
+       defenderHpIsFull: obs.hpBefore >= myMaxHp,
+       defenderItemConsumed: itemConsumed,
+       attackerStatus: attackerStatus ?? null,
+-      // 근성류 상승은 위력 단계, 화상 ×0.5는 최종 단계(2.4 B3) — 방어 역산과 같은 처리
+-      extraOffenseMultiplier: statusedAttackBoost(
++      // 근성류 상승은 공격 스탯 단계(8.3 D3-fix-97), 화상 ×0.5는 최종 단계(2.4 B3) — 방어 역산과 같은 처리
++      extraAttackStatMultiplier: statusedAttackBoost(
+         attackerStatus ?? null,
+         obs.move.category,
+         attackerAtHit.ability ? getAbility(attackerAtHit.ability)?.physicalAttackMultiplierWhenStatused : undefined,
+@@ -305,7 +305,7 @@ function prepareObservations(input: AttackInferenceInput): { prepared: PreparedO
+       const asCategory = (category: "physical" | "special"): Move => ({ ...obs.move, category, makesContact: category === "physical", dynamicCategoryByHigherDamage: undefined });
+       const optionsFor = (move: Move) => ({
+         ...options,
+-        extraOffenseMultiplier: statusedAttackBoost(attackerStatus ?? null, move.category, attackerAtHit.ability ? getAbility(attackerAtHit.ability)?.physicalAttackMultiplierWhenStatused : undefined),
++        extraAttackStatMultiplier: statusedAttackBoost(attackerStatus ?? null, move.category, attackerAtHit.ability ? getAbility(attackerAtHit.ability)?.physicalAttackMultiplierWhenStatused : undefined),
+         finalOffenseMultiplier: burnDamageMultiplier(attackerStatus ?? null, move.category, ignoresBurnAttackPenalty(attackerAtHit.ability ?? undefined, move.id)),
+         skipVerdict: true,
+       });
+diff --git a/src/lib/battle/ai/moveDamage.ts b/src/lib/battle/ai/moveDamage.ts
+index 7a30dad..979da9d 100644
+--- a/src/lib/battle/ai/moveDamage.ts
++++ b/src/lib/battle/ai/moveDamage.ts
+@@ -12,7 +12,7 @@ import { type Ability } from "@/types/ability";
+ import { type Item } from "@/types/item";
+ import { resolveMoveContext } from "@/lib/moveContext";
+ import { isOpponentTargetingMove, isPriorityMoveBlockedByField } from "@/lib/fieldEffects";
+-import { computeStatusAttackMultiplier, ignoresBurnAttackPenalty } from "@/lib/statusConditions";
++import { burnDamageMultiplier, ignoresBurnAttackPenalty, statusedAttackBoost } from "@/lib/statusConditions";
+ import { faintedAllyPowerValue, supremeOverlordMultiplier } from "@/lib/battlePower";
+ import { abilityOf, activeWeather, hasSheerForceSecondaryEffect, fighterWeightKg, isFainted, type BattleFighterState, type BattleSide, type BattleState } from "../state";
+ import { computeBattleHitChance } from "../hitChance";
+@@ -336,12 +336,9 @@ function estimateMoveHitsCore(ctx: MoveHitContext, baseMove: Move): MoveHitEstim
+ 
+   const ownTypeBoost = move.type ? (attacker.ownMoveTypeBoosts[move.type] ?? 1) : 1;
+   const electroBoost = attacker.electroChargedForElectric && move.type === "전기" ? 2 : 1;
+-  const burnMultiplier = computeStatusAttackMultiplier(
+-    attacker.status.condition,
+-    move.category,
+-    ignoresBurnAttackPenalty(attackerAbility?.id, move.id),
+-    attackerAbility?.physicalAttackMultiplierWhenStatused,
+-  );
++  // 근성(공격 스탯 단계)과 화상(지금 자리)을 나눈다(8.3 D3-fix-97)
++  const gutsMultiplier = statusedAttackBoost(attacker.status.condition, move.category, attackerAbility?.physicalAttackMultiplierWhenStatused);
++  const burnMultiplier = burnDamageMultiplier(attacker.status.condition, move.category, ignoresBurnAttackPenalty(attackerAbility?.id, move.id));
+   // 총대장: 엔진(hitResolution)과 같은 배율. 나와 있는 포켓몬은 등장 때 센 값, 대기 포켓몬(교체 후보·파티 대면표)은
+   // "지금 나온다면" 셀 값 — 같은 편 기절 수 — 으로 본다.
+   const overlordMultiplier = supremeOverlordMultiplier(attackerAbility, supremeOverlordCountFor(state, attacker));
+@@ -382,7 +379,8 @@ function estimateMoveHitsCore(ctx: MoveHitContext, baseMove: Move): MoveHitEstim
+     defenderItemConsumed: !!defender.itemConsumed,
+     attackerRuntime: runtimeOf(attacker, ctx.attackerTypes, state),
+     defenderRuntime: runtimeOf(defender, defenderTypes, state),
+-    extraOffenseMultiplier: ownTypeBoost * electroBoost * burnMultiplier * overlordMultiplier * avalancheMultiplier * echoMultiplier * analyticMultiplier,
++    extraAttackStatMultiplier: ownTypeBoost * gutsMultiplier,
++    extraOffenseMultiplier: electroBoost * burnMultiplier * overlordMultiplier * avalancheMultiplier * echoMultiplier * analyticMultiplier,
+     skipVerdict: true,
+   };
+   const result = evaluateSlotMatchup(attacker.slot, move, defender.slot, matchupOptions);
+diff --git a/src/lib/battle/hitResolution.ts b/src/lib/battle/hitResolution.ts
+index 4d458eb..4855f8c 100644
+--- a/src/lib/battle/hitResolution.ts
++++ b/src/lib/battle/hitResolution.ts
+@@ -375,14 +375,12 @@ function defineResolveHit(c: HitCtx) {
+       abilityMultiplier: chain4096(
+         "power",
+         c.abilityOffenseMultiplier / c.statOffenseMultiplier,
+-        statusAttackMultiplier,
+-        c.ownMoveTypeBoostMultiplier,
+         c.rivalryMultiplier,
+-        hustleMultiplier,
+         overlordMultiplier,
+         1 / defenseShares.powerShare,
+       ),
+-      attackStatMultiplier: chain4096("other", c.statOffenseMultiplier, 1 / defenseShares.attackStatShare),
++      attackStatMultiplier: chain4096("other", c.statOffenseMultiplier, statusAttackMultiplier, c.ownMoveTypeBoostMultiplier, 1 / defenseShares.attackStatShare),
++      attackStatDirectMultiplier: hustleMultiplier,
+       // 부자유친 둘째 타: 위력이 아니라 기본 피해(+2 직후)에 ×0.25 (Showdown modifyDamage)
+       bondMultiplier: followUp ? c.attackerAbility?.followUpHitPowerMultiplier : undefined,
+       weatherMultiplier,
+diff --git a/src/lib/battle/preHitEffects.ts b/src/lib/battle/preHitEffects.ts
+index 6c7de00..8df6702 100644
+--- a/src/lib/battle/preHitEffects.ts
++++ b/src/lib/battle/preHitEffects.ts
+@@ -870,7 +870,7 @@ function resolveDynamicMoveType(c: PreHitCtx) {
+     ...moveAfterWeatherBall,
+     type: fieldPulse.type,
+     power:
+-      fieldPulse.power === null ? null : Math.round(fieldPulse.power * fieldPowerMultiplier * analyticMultiplier * stakeoutMultiplier),
++      fieldPulse.power === null ? null : Math.round(fieldPulse.power * fieldPowerMultiplier * analyticMultiplier),
+   };
+ 
+   // evaluateSlotMatchup(1턴 스냅샷 판정)과 같은 로직을 공유 — 특성 배율/타입 변경/자속/상대 상성
+@@ -888,9 +888,9 @@ function resolveDynamicMoveType(c: PreHitCtx) {
+     attackerSpeciesId: c.attacker.slot.pokemonId,
+   });
+   c.contextEffectiveMove = _d0.effectiveMove;
+-  c.abilityOffenseMultiplier = _d0.abilityOffenseMultiplier;
++  c.abilityOffenseMultiplier = _d0.abilityOffenseMultiplier * stakeoutMultiplier;
+   c.contextBasePower = fieldAdjustedMove.power;
+-  c.statOffenseMultiplier = _d0.statOffenseMultiplier;
++  c.statOffenseMultiplier = _d0.statOffenseMultiplier * stakeoutMultiplier;
+   c.abilityDefenseMultiplier = _d0.abilityDefenseMultiplier;
+   c.finalDefenseMultiplier = _d0.finalDefenseMultiplier;
+   c.stabMultiplier = _d0.stabMultiplier;
+diff --git a/src/lib/battle/state.ts b/src/lib/battle/state.ts
+index 581a6e1..35be2a5 100644
+--- a/src/lib/battle/state.ts
++++ b/src/lib/battle/state.ts
+@@ -503,6 +503,8 @@ export function setEffectiveAbility(fighter: BattleFighterState, abilityId: stri
+   const before = fighter.effectiveAbilityId;
+   fighter.effectiveAbilityId = abilityId;
+   if (before !== abilityId && before && getAbility(before)?.doublesSpeedOnItemLoss) fighter.unburdenActive = undefined;
++  // 타오르는불꽃: 특성이 떠나면 불꽃 강화도 끝난다(Showdown flashfire `onEnd` → removeVolatile)
++  if (before !== abilityId) fighter.ownMoveTypeBoosts = {};
+ }
+ 
+ /**
+diff --git a/src/lib/battle/switching.ts b/src/lib/battle/switching.ts
+index b2522a1..e95b4d1 100644
+--- a/src/lib/battle/switching.ts
++++ b/src/lib/battle/switching.ts
+@@ -592,8 +592,10 @@ export function performSwitch(
+   outgoing.smackedDown = undefined;
+   // 분노의주먹 카운터: 교체하면 0부터 다시 센다(8.3 D3-fix-38, Showdown champions `clearVolatile`의 `timesAttacked = 0`)
+   outgoing.timesHitByMoves = undefined;
++  // 타오르는불꽃 강화는 휘발 상태라 물러나면 사라진다(Showdown flashfire 조건)
++  outgoing.ownMoveTypeBoosts = {};
+   // 유지: currentHp · status(주 상태이상) · remainingPp · itemConsumed · currentItemId ·
+-  //       consumedBerryId · ownMoveTypeBoosts ·
++  //       consumedBerryId ·
+   //       disguiseBroken · hungerMode.
+   //   스크린(§6-3)·희망사항(§6-2)은 편(BattleSide.screens / .wish)에 있어 교체해도 유지된다.
+   //   후속: transformed·transformedWeightKg(변신 원복 — 메타몽 전용이라 미도입).
+diff --git a/src/lib/battlePower.ts b/src/lib/battlePower.ts
+index 1d2281b..579c66c 100644
+--- a/src/lib/battlePower.ts
++++ b/src/lib/battlePower.ts
+@@ -377,6 +377,8 @@ interface DamageOptions {
+   abilityMultiplier?: number;
+   /** 공격 스탯 단계 배율(맹화류·선파워) — 공격 스탯에 곱해 내린다. abilityMultiplier(위력 단계)에는 넣지 않는다. 생략하면 1 */
+   attackStatMultiplier?: number;
++  /** 의욕: 체인이 아니라 스탯에 바로 곱한다(Showdown hustle `this.modify(atk, 1.5)`) — attackStatMultiplier 체인보다 먼저 */
++  attackStatDirectMultiplier?: number;
+   itemMultiplier?: number;
+   weatherMultiplier?: number;
+   /** 필드(그래스/미스트/사이코/일렉트릭)로 인한 배율. 날씨와 별개 축이라 곱셈 슬롯을 따로 둔다 */
+@@ -426,6 +428,7 @@ export function computeDamage(
+     typeEffectiveness = 1,
+     abilityMultiplier = 1,
+     attackStatMultiplier = 1,
++    attackStatDirectMultiplier = 1,
+     itemMultiplier = 1,
+     weatherMultiplier = 1,
+     fieldMultiplier = 1,
+@@ -455,7 +458,7 @@ export function computeDamage(
+   const defenseMultiplier = rankStageMultiplier(isCritical ? Math.min(0, defenseStage) : defenseStage);
+ 
+   // 공격 스탯 단계 특성(맹화류·선파워 ×1.5)은 랭크까지 내린 스탯에 곱해 다시 내린다(2.5 사용자 사례: 129×1.5=193.5 → 193)
+-  const attackStat = modify4096(Math.floor(rawAttackStat * attackMultiplier + 1e-9), attackStatMultiplier);
++  const attackStat = modify4096(modify4096(Math.floor(rawAttackStat * attackMultiplier + 1e-9), attackStatDirectMultiplier), attackStatMultiplier);
+ 
+   const stab = move.type && attackerTypes.includes(move.type) ? stabMultiplier : 1;
+ 
+diff --git a/src/lib/defenseInference.ts b/src/lib/defenseInference.ts
+index 10e642a..15be77a 100644
+--- a/src/lib/defenseInference.ts
++++ b/src/lib/defenseInference.ts
+@@ -466,9 +466,9 @@ function prepareObservations(input: InferenceInput): { prepared: PreparedObserva
+       prepared.push({ parts: null, key: null, fixed: obs.move.fixedDamage, before: obs.before, after: obs.after, endTurn: endTurnSixteenths(endTurn), berry, baseDef: baseStats.def, baseSpd: baseStats.spd });
+       return;
+     }
+-    // 근성류 상승은 위력 단계, 화상 ×0.5는 최종 단계(2.4 B3) — 물리/특수에 따라 달라서 셸암즈는 분류마다 다시 구한다
++    // 근성류 상승은 공격 스탯 단계(8.3 D3-fix-97), 화상 ×0.5는 최종 단계(2.4 B3) — 물리/특수에 따라 달라서 셸암즈는 분류마다 다시 구한다
+     const statusMultipliers = (move: Move) => ({
+-      extraOffenseMultiplier: statusedAttackBoost(
++      extraAttackStatMultiplier: statusedAttackBoost(
+         attackerStatus ?? null,
+         move.category,
+         attacker.ability ? getAbility(attacker.ability)?.physicalAttackMultiplierWhenStatused : undefined,
+diff --git a/src/lib/matchupAssumptions.ts b/src/lib/matchupAssumptions.ts
+index a40d78e..6d7f2fd 100644
+--- a/src/lib/matchupAssumptions.ts
++++ b/src/lib/matchupAssumptions.ts
+@@ -28,7 +28,7 @@ export function assumedMatchupOptions(attacker: MatchupSlot, defender: MatchupSl
+     critical: !!attacker.critAssumed,
+     attackerTypeToMoveType: !!attacker.typeShiftAssumed,
+     defenderHpIsFull: defender.fullHpAssumed ?? true,
+-    extraOffenseMultiplier: move ? statusedAttackBoost(status, move.category, attacker.ability ? getAbility(attacker.ability)?.physicalAttackMultiplierWhenStatused : undefined) : 1,
++    extraAttackStatMultiplier: move ? statusedAttackBoost(status, move.category, attacker.ability ? getAbility(attacker.ability)?.physicalAttackMultiplierWhenStatused : undefined) : 1,
+     finalOffenseMultiplier: move ? burnDamageMultiplier(status, move.category, ignoresBurnAttackPenalty(attacker.ability ?? undefined, move.id)) : 1,
+   };
+ }
+diff --git a/src/lib/matchupEvaluator.ts b/src/lib/matchupEvaluator.ts
+index f94971e..fc9277a 100644
+--- a/src/lib/matchupEvaluator.ts
++++ b/src/lib/matchupEvaluator.ts
+@@ -150,6 +150,8 @@ export interface SlotMatchupOptions {
+   defenderRuntime?: RuntimeCombatant;
+   /** 배틀 AI용 — 화상·타오르는불꽃 등 실전 전용 공격 배율(자동 계산 배율에 추가로 곱한다) */
+   extraOffenseMultiplier?: number;
++  /** 공격 스탯 단계 공격측 배율(근성·타오르는불꽃 — Showdown onModifyAtk/SpA). 결정력에는 똑같이 곱하고 정수 공식에서는 공격 스탯 체인에 넣는다 */
++  extraAttackStatMultiplier?: number;
+   /**
+    * 최종 보정 단계(상성 뒤)에 곱하는 공격측 배율 — 화상(물리 ×0.5). 결정력에는 extraOffenseMultiplier와 똑같이 곱하고, 정수 데미지 공식
+    * (damageParts)에서는 위력 단계가 아니라 최종 단계로 들어간다(2.4 B3 사례 ⑧).
+@@ -251,6 +253,7 @@ interface SlotMatchupCtx {
+   attackerRuntime: RuntimeCombatant | undefined;
+   defenderRuntime: RuntimeCombatant | undefined;
+   extraOffenseMultiplier: number;
++  extraAttackStatMultiplier: number;
+   finalOffenseMultiplier: number;
+   attackerForm: EffectiveForm;
+   defenderForm: EffectiveForm;
+@@ -612,7 +615,7 @@ function computeOffense(c: SlotMatchupCtx) {
+   c.attackTypesForStab = offenseTypes(c.attackerForm.types, c.attackerAbility, c.effectiveMoveFinal, c.attackerTypeToMoveType);
+   const rawOffensePower = computeOffensePower(c.attackerRealStats, c.attackTypesForStab, c.effectiveMoveFinal, {
+     abilityMultiplier:
+-      (c.manualAbilityMultiplier ?? c.abilityOffenseMultiplier) * c.rivalryMultiplier * c.hustleMultiplier * c.extraOffenseMultiplier * c.finalOffenseMultiplier * c.critMultiplier * (c.effectiveMove.bonusVsMinimize && c.defenderMinimized ? 2 : 1),
++      (c.manualAbilityMultiplier ?? c.abilityOffenseMultiplier) * c.rivalryMultiplier * c.hustleMultiplier * c.extraOffenseMultiplier * c.extraAttackStatMultiplier * c.finalOffenseMultiplier * c.critMultiplier * (c.effectiveMove.bonusVsMinimize && c.defenderMinimized ? 2 : 1),
+     itemMultiplier: c.itemMultiplier ?? autoItemMultiplier,
+     weatherMultiplier: c.manualWeatherMultiplier ?? c.autoWeatherDamageMultiplier,
+     fieldMultiplier: c.manualFieldMultiplier ?? c.autoFieldDamageMultiplier,
+@@ -702,7 +705,8 @@ function buildDamageParts(c: SlotMatchupCtx) {
+   c.damageParts = hitPowers.length > 0 && attackTerm > 0
+       ? {
+           hitPowers,
+-          attackTerm: modify4096(Math.floor(attackTerm + 1e-9), chain4096("other", abilityStatMultiplier, 1 / defenseShares.attackStatShare)),
++          // 의욕은 스탯에 바로 곱하고(Showdown hustle), 그 뒤 공격 스탯 체인(맹화류·근성·타오르는불꽃·방어측 몫)을 한 번 곱한다(8.3 D3-fix-97)
++          attackTerm: modify4096(modify4096(Math.floor(attackTerm + 1e-9), c.hustleMultiplier), chain4096("other", abilityStatMultiplier, c.extraAttackStatMultiplier, 1 / defenseShares.attackStatShare)),
+           ...(followUpHit ? { hitBondMultipliers: [1, c.attackerAbility!.followUpHitPowerMultiplier!] } : {}),
+           defenseKey: c.defenseKey,
+           defenseRankMultiplier: rankStageMultiplier(c.bulkDefenderStages[c.defenseKey]),
+@@ -710,7 +714,6 @@ function buildDamageParts(c: SlotMatchupCtx) {
+             "power",
+             (c.manualAbilityMultiplier ?? c.abilityOffenseMultiplier) / abilityStatMultiplier,
+             c.rivalryMultiplier,
+-            c.hustleMultiplier,
+             c.extraOffenseMultiplier,
+             itemBaseMultiplier,
+             c.manualFieldMultiplier ?? c.autoFieldDamageMultiplier,
+@@ -816,6 +819,7 @@ export function evaluateSlotMatchup(
+   c.attackerRuntime = c.options.attackerRuntime;
+   c.defenderRuntime = c.options.defenderRuntime;
+   c.extraOffenseMultiplier = c.options.extraOffenseMultiplier === undefined ? 1 : c.options.extraOffenseMultiplier;
++  c.extraAttackStatMultiplier = c.options.extraAttackStatMultiplier ?? 1;
+   c.finalOffenseMultiplier = c.options.finalOffenseMultiplier === undefined ? 1 : c.options.finalOffenseMultiplier;
+   resolveFormsAndAbilities(c);
+   resolveVariablePowerMove(c);
+@@ -911,6 +915,7 @@ interface SoloOffensePowerOptions {
+   /** 2.2 F1 — evaluateSlotMatchup의 attackerTypeToMoveType과 같은 뜻 */
+   attackerTypeToMoveType?: boolean;
+   extraOffenseMultiplier?: number;
++  extraAttackStatMultiplier?: number;
+   /** 최종 보정 단계 공격측 배율(화상) — SlotMatchupOptions.finalOffenseMultiplier와 같은 뜻 */
+   finalOffenseMultiplier?: number;
+ }
+@@ -950,6 +955,7 @@ export function computeSoloOffensePower(
+     critical = false,
+     attackerTypeToMoveType,
+     extraOffenseMultiplier = 1,
++    extraAttackStatMultiplier = 1,
+     finalOffenseMultiplier = 1,
+   } = options;
+ 
+@@ -1098,7 +1104,7 @@ export function computeSoloOffensePower(
+       : 1;
+ 
+   return computeOffensePower(attackerRealStats, offenseTypes(attackerForm.types, attackerAbility, effectiveMoveFinal, attackerTypeToMoveType), effectiveMoveFinal, {
+-    abilityMultiplier: abilityOffenseMultiplier * hustleMultiplier * extraOffenseMultiplier * finalOffenseMultiplier * critMultiplier,
++    abilityMultiplier: abilityOffenseMultiplier * hustleMultiplier * extraOffenseMultiplier * extraAttackStatMultiplier * finalOffenseMultiplier * critMultiplier,
+     itemMultiplier: autoItemMultiplier,
+     weatherMultiplier: autoWeatherDamageMultiplier,
+     fieldMultiplier: autoFieldDamageMultiplier,
