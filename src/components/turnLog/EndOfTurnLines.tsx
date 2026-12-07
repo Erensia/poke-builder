@@ -211,6 +211,8 @@ export function EndOfTurnLine({
           {turnName(e.actor)}의 픽업! {e.pickupItemName}
           {eulReul(e.pickupItemName)} 주웠다!
         </>
+      ) : e.heldItemEffectLine ? (
+        <>{e.heldItemEffectLine}</>
       ) : e.harvestRestoredBerryName ? (
         <>
           {turnName(e.actor)}의 수확! {e.harvestRestoredBerryName}

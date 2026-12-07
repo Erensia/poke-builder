@@ -125,6 +125,7 @@ interface ActionCtx {
   hitNegatedByAbilityName: string | undefined;
   hitSubstitute: boolean;
   bodyHitAfterSubstitute: boolean;
+  bodyHitCount: number;
   illusionBrokenSpeciesId: string | undefined;
   isCritical: boolean;
   isDamaging: boolean;
@@ -298,7 +299,7 @@ interface ActionCtx {
 function resolveMirroredPhase(c: ActionCtx) {
 
   const mirrorResult = resolveMirroredMoveEffects({
-    abilityLoweredAttackerDropCount: c.abilityLoweredAttackerDropCount, bouncedByMagicMirror: c.bouncedByMagicMirror, destinyBondWasArmed: c.destinyBondWasArmed, move: c.move, effectiveMove: c.effectiveMove, opponentEffectsBlocked: c.opponentEffectsBlocked, random: c.random, state: c.state, hit: c.hit, movesSecond: c.movesSecond, defenderKey: c.defenderKey, damage: c.damage, hitSubstitute: c.hitSubstitute, bodyHitAfterSubstitute: c.bodyHitAfterSubstitute, defenderMove: c.defenderMove, actorKey: c.actorKey, defenderBerriesBlocked: c.defenderBerriesBlocked, attackerBerriesBlocked: c.attackerBerriesBlocked, blockedByProtect: c.blockedByProtect, sheerForceAbilityName: c.sheerForceAbilityName, isDamaging: c.isDamaging, selfCuredStatus: c.selfCuredStatus, terrainSeedMessages: c.terrainSeedMessages, defenderAbility: c.defenderAbility, attacker: c.attacker, defender: c.defender, attackerAbility: c.attackerAbility, attackerItem: c.attackerItem, defenderItem: c.defenderItem, abilityInflictedStatusOnAttacker: c.abilityInflictedStatusOnAttacker, abilityInflictedStatusAbilityName: c.abilityInflictedStatusAbilityName, statusCureBerryItemName: c.statusCureBerryItemName, mentalMoveBlockedByAbilityName: c.mentalMoveBlockedByAbilityName,
+    abilityLoweredAttackerDropCount: c.abilityLoweredAttackerDropCount, bouncedByMagicMirror: c.bouncedByMagicMirror, destinyBondWasArmed: c.destinyBondWasArmed, move: c.move, effectiveMove: c.effectiveMove, opponentEffectsBlocked: c.opponentEffectsBlocked, random: c.random, state: c.state, hit: c.hit, movesSecond: c.movesSecond, defenderKey: c.defenderKey, damage: c.damage, hitSubstitute: c.hitSubstitute, bodyHitAfterSubstitute: c.bodyHitAfterSubstitute, bodyHitCount: c.bodyHitCount, defenderMove: c.defenderMove, actorKey: c.actorKey, defenderBerriesBlocked: c.defenderBerriesBlocked, attackerBerriesBlocked: c.attackerBerriesBlocked, blockedByProtect: c.blockedByProtect, sheerForceAbilityName: c.sheerForceAbilityName, isDamaging: c.isDamaging, selfCuredStatus: c.selfCuredStatus, terrainSeedMessages: c.terrainSeedMessages, defenderAbility: c.defenderAbility, attacker: c.attacker, defender: c.defender, attackerAbility: c.attackerAbility, attackerItem: c.attackerItem, defenderItem: c.defenderItem, abilityInflictedStatusOnAttacker: c.abilityInflictedStatusOnAttacker, abilityInflictedStatusAbilityName: c.abilityInflictedStatusAbilityName, statusCureBerryItemName: c.statusCureBerryItemName, mentalMoveBlockedByAbilityName: c.mentalMoveBlockedByAbilityName,
   });
   c.bouncedMoveName = mirrorResult.bouncedMoveName;
   c.bounceUserBlock = mirrorResult.bounceUserBlock;
@@ -1142,6 +1143,7 @@ export function resolveAction(
   c.hitNegatedByAbilityName = _d0.hitNegatedByAbilityName;
   c.hitSubstitute = _d0.hitSubstitute;
   c.bodyHitAfterSubstitute = _d0.bodyHitAfterSubstitute;
+  c.bodyHitCount = _d0.bodyHitCount;
   c.illusionBrokenSpeciesId = _d0.illusionBrokenSpeciesId;
   c.isCritical = _d0.isCritical;
   c.isDamaging = _d0.isDamaging;
