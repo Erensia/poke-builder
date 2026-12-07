@@ -450,6 +450,8 @@ export interface ActionLogEntry {
    * ("효과가 없는 것 같다…"). self = 자기 자신에게 거는 기술(잠자기). 데미지 기술의 부가 효과는 채우지 않는다.
    */
   statusBlocked?: { status: StatusConditionState["condition"] & string; kind: "ability" | "other"; abilityName?: string; self?: boolean };
+  /** 상성 면역을 존중하는 변화기(전기자석파)가 대상의 타입에 무효였다 — 직접 사용·매직미러 반사 공통("효과가 없는 것 같다", 8.3 D3-fix-95) */
+  statusMoveTypeImmune?: boolean;
   /** 미러아머(reflectsOpponentStatDrops)가 이번 기술의 상대 랭크다운을 시전자에게 되받아쳤으면 그 특성 이름 */
   reflectedStatDropAbilityName?: string;
   /** reflectedStatDropAbilityName이 되돌린 랭크다운(시전자에게 적용된 것) — stat·폭(양수) */

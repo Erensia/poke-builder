@@ -142,6 +142,12 @@ export interface OpponentEffectBlockers {
   powderAbilityName?: string;
   soundproofAbilityName?: string;
   bulletproofAbilityName?: string;
+  /** 반사된 전기자석파가 원래 사용자의 타입에 상성 무효(8.3 D3-fix-95) — 호출부(반사 구간)가 채운다 */
+  typeImmune?: boolean;
+  /** 원래 사용자의 흡수 특성(축전·피뢰침·전기엔진·타오르는불꽃·저수·건조피부·초식·흙먹기)이 반사된 기술을 흡수했다(TryHit 단계) — 호출부(반사 구간)가 채운다 */
+  absorbedMoveType?: PokemonType;
+  absorbAbilityName?: string;
+  absorbHealAmount?: number;
   /** 위 사유 중 하나라도 있는가 */
   any: boolean;
 }

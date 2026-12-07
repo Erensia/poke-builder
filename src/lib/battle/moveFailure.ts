@@ -30,6 +30,8 @@ export function actionFailed(action: ActionLogEntry): boolean {
   for (const [key, value] of Object.entries(action)) {
     if (value === true && key.endsWith("Failed")) return true;
   }
+  // 매직미러에 반사된 기술은 원래 사용자에게 실패다(Showdown TryHit → false)
+  if (action.bouncedMoveName) return true;
   // 빗나감(명중 실패·차지 무적)
   if (!action.hit) return true;
   // 타입·특성 무효
@@ -48,6 +50,7 @@ export function actionFailed(action: ActionLogEntry): boolean {
     action.curseSetFailed ||
     action.futureSightFailed ||
     action.blockedBySubstituteMoveName ||
+    action.statusMoveTypeImmune ||
     action.statusBlocked
   ) {
     return true;

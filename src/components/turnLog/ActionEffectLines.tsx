@@ -509,6 +509,10 @@ export function ActionEffectLines({
           </div>
         );
       })()}
+      {/* 상성 면역을 존중하는 변화기(전기자석파)가 타입에 무효 — Showdown `-immune`(8.3 D3-fix-95) */}
+      {!action.blockedReason && action.hit && action.statusMoveTypeImmune && !action.blockedByProtectMoveName && (
+        <div className="battle-turn-line is-muted">{defenderName}에게는 효과가 없는 것 같다...</div>
+      )}
       {/* 상태이상 전용 변화기가 면역에 막혔을 때(8.3 D3-fix-46 E8-24) — 특성이면 전용 줄, 그 밖(타입·필드·신비의부적·쾌청 얼음)은 "효과가 없는" 줄. 잠자기(self)는 사용자 이름 */}
       {!action.blockedReason && action.hit && action.statusBlocked && (
         <div className="battle-turn-line is-muted">
@@ -738,7 +742,7 @@ export function ActionEffectLines({
       )}
       {/* 변화기 등이 대타에 통째로 막혀 본체에 아무것도 못 했을 때
           (데미지 자체가 없어 hitSubstitute가 안 뜸) — 소리 기술 제외. */}
-      {!action.blockedReason && action.blockedBySubstituteMoveName && (
+      {!action.blockedReason && action.blockedBySubstituteMoveName && !action.statusMoveTypeImmune && (
         <div className="battle-turn-line is-muted">
           {actorName}의 {action.blockedBySubstituteMoveName}
           {eunNeun(action.blockedBySubstituteMoveName)} 실패했다!
