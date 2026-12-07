@@ -727,7 +727,7 @@ function finalizeAction(c: ActionCtx) {
   // 매직미러로 반사된 기술은 원래 사용자의 대타가 막은 경우(bounceBlockedBySubstitute)도 같은 문구를 쓴다(8.3 D3-fix-45).
   // 방어류(TryHit 우선도 3)가 먼저, 가루 면역·방진은 대타보다 먼저다(Showdown) — 겹치면 앞 단계 줄만 낸다(8.3 D3-fix-68 R2)
   const powderBlocked = (c.blockedByPowderImmunity && !c.blockedByProtect) || !!c.bounceUserBlock?.powder;
-  c.blockedBySubstituteMoveName = (c.blockedBySubstitute || !!c.bounceUserBlock?.substitute) && !c.hitSubstitute && !powderBlocked && isOpponentTargetingMove(c.effectiveMove) ? c.effectiveMove.name : undefined;
+  c.blockedBySubstituteMoveName = (c.blockedBySubstitute || !!c.bounceUserBlock?.substitute) && !c.hitSubstitute && !c.counterFailed && !powderBlocked && isOpponentTargetingMove(c.effectiveMove) ? c.effectiveMove.name : undefined;
   const powderAbility = c.blockedByPowderImmunity ? c.powderBlockedByAbilityName : c.bounceUserBlock?.powderAbilityName;
   c.powderBlockedByAbilityName = powderBlocked ? powderAbility : undefined;
   c.powderBlockedMoveName = powderBlocked && !powderAbility ? c.effectiveMove.name : undefined; // 특성 이름이 있으면 풀 줄을 비운다(두 줄 방지)

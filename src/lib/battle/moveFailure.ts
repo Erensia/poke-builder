@@ -23,6 +23,7 @@ const FAILED_BLOCK_REASONS: ReadonlySet<ActionBlockReason> = new Set<ActionBlock
 export function actionFailed(action: ActionLogEntry): boolean {
   if (action.blockedReason) return FAILED_BLOCK_REASONS.has(action.blockedReason);
   // 방어류에 막힌 건 실패가 아니다(빗나감 판정보다 먼저)
+  if (action.counterFailed) return true; // 받은 피해가 없는 반격은 방어 앞에서 실패한다(Showdown onTry)
   if (action.blockedByProtectMoveName) return false;
   const move = action.move;
   // 기술별 "그러나 실패했다" 표시(…Failed) — 효과 실패 전부
