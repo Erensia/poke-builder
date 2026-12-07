@@ -1,0 +1,41 @@
+diff --git a/src/lib/battle/hitResolution.ts b/src/lib/battle/hitResolution.ts
+index 8179781..4f1d3a5 100644
+--- a/src/lib/battle/hitResolution.ts
++++ b/src/lib/battle/hitResolution.ts
+@@ -114,6 +114,8 @@ interface HitCtx {
+   damage: number;
+   damagePercent: number;
+   actualDamageDealt: number;
++  /** actualDamageDealt 중 대타가 흡수한 몫(조개껍질방울은 본체 몫만 — Showdown totalDamage는 대타 피해를 세지 않는다) */
++  subDamageDealt: number;
+   lastHitTookHp: boolean;
+   /** applyDrainHeal이 이미 회복에 반영한 actualDamageDealt 누계 — 타마다 호출돼 그 타 피해만 센다(8.3 D3-fix-48 E8-28) */
+   drainAccountedDamage: number;
+@@ -497,6 +499,7 @@ function defineDamageHelpers(c: HitCtx) {
+       const substituteHpBefore = c.defender.substituteHp;
+       c.defender.substituteHp = Math.max(0, c.defender.substituteHp - amount);
+       c.actualDamageDealt += substituteHpBefore - c.defender.substituteHp;
++      c.subDamageDealt += substituteHpBefore - c.defender.substituteHp;
+       if (c.defender.substituteHp <= 0) {
+         c.defender.substituteHp = undefined;
+         c.substituteBroke = true;
+@@ -1157,8 +1160,9 @@ function applyRecoilAndDrain(c: HitCtx) {
+   // 조개껍질방울: 실제로 깎인 HP(actualDamageDealt)의 1/8만큼 회복(오버킬 시 부풀려지지 않게).
+   // 흡수기와는 별개 축이라 같은 행동에서 동시에 발동할 수 있다.
+   c.shellBellHealAmount = 0;
+-  if (c.isDamaging && c.actualDamageDealt > 0 && c.attacker.currentHp > 0 && c.attackerItem?.damageDealtHealDenominator && !(c.hitSubstitute && !c.bodyHitAfterSubstitute) && !redCardDragsAttacker(c)) { // (8.3 D3-fix-83) 쓰러진 사용자는 회복하지 않는다(Showdown heal: !target.hp → false)
+-    c.shellBellHealAmount = hasVolatile(c.attacker.volatile, "healBlock") ? 0 : Math.floor(c.actualDamageDealt / c.attackerItem.damageDealtHealDenominator);
++  const bodyDamageDealt = c.actualDamageDealt - c.subDamageDealt;
++  if (c.isDamaging && bodyDamageDealt > 0 && c.attacker.currentHp > 0 && c.attackerItem?.damageDealtHealDenominator && !redCardDragsAttacker(c)) { // (8.3 D3-fix-83) 쓰러진 사용자는 회복하지 않는다(Showdown heal: !target.hp → false)
++    c.shellBellHealAmount = hasVolatile(c.attacker.volatile, "healBlock") ? 0 : Math.floor(bodyDamageDealt / c.attackerItem.damageDealtHealDenominator);
+     c.attacker.currentHp = Math.min(c.attacker.maxHp, c.attacker.currentHp + c.shellBellHealAmount);
+   }
+ }
+@@ -1270,6 +1274,7 @@ export function resolveHitAndApplyDamage(input: HitResolutionInput) {
+   // applyDamageToDefender(대타 포함)와 카운터류처럼 defender.currentHp를 직접 건드리는
+   // 모든 지점에서 이 값을 같이 채운다.
+   c.actualDamageDealt = 0;
++  c.subDamageDealt = 0;
+   c.drainAccountedDamage = 0;
+   c.drainHealAmount = 0;
+   c.liquidOozeDamage = 0;
