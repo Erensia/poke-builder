@@ -815,10 +815,10 @@ export function ActionEffectLines({
         </div>
       )}
       {/* F-1 미러코트 반격 / 실패 */}
-      {!action.blockedReason && !!action.counterDamage && (
+      {!action.blockedReason && (!action.hitSubstitute || action.bodyHitAfterSubstitute) && !!action.counterDamage && (
         <div className="battle-turn-line is-muted">
           {actorName}
-          {eunNeun(actorName)} 받은 데미지를 그대로 되돌려줬다! ({defHp(action.counterDamage)} 데미지)
+          {eunNeun(actorName)} 받은 데미지를 그대로 되돌려줬다! ({defHp(action.bodyHitAfterSubstitute ? action.followUpHitDamage ?? 0 : action.counterDamage)} 데미지)
         </div>
       )}
       {!action.blockedReason && action.counterFailed && (

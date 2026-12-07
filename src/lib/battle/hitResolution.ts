@@ -116,6 +116,9 @@ interface HitCtx {
   damage: number;
   damagePercent: number;
   actualDamageDealt: number;
+  /** actualDamageDealt 중 대타가 흡수한 몫(조개껍질방울은 본체 몫만 — Showdown totalDamage는 대타 피해를 세지 않는다) */
+  subDamageDealt: number;
+  lastHitTookHp: boolean;
   /** applyDrainHeal이 이미 회복에 반영한 actualDamageDealt 누계 — 타마다 호출돼 그 타 피해만 센다(8.3 D3-fix-48 E8-28) */
   drainAccountedDamage: number;
   isCritical: boolean;
@@ -434,6 +437,14 @@ function defineEnduranceHelpers(c: HitCtx) {
 
   c.applyEndurance = function applyEndurance(preHp: number): void {
     if (c.defender.currentHp > 0 || preHp <= 0) return;
+    endure(preHp);
+    // 버텨 남긴 HP 1은 이 타가 깎은 것이 아니다(8.3 D3-fix-94)
+    if (c.defender.currentHp !== 1 || !c.lastHitTookHp) return;
+    c.actualDamageDealt -= 1;
+    const cat = c.effectiveMove.category;
+    if ((cat === "physical" || cat === "special") && c.defender.damageTakenThisTurn) c.defender.damageTakenThisTurn[cat] -= 1;
+  };
+  const endure = (preHp: number): void => {
     const result = getEnduranceResult(c.defenderItem, preHp, c.defender.maxHp, c.defender.itemConsumed ?? false, c.random);
     if (result.survives) {
       c.defender.currentHp = 1;
@@ -483,12 +494,14 @@ function defineEnduranceHelpers(c: HitCtx) {
 function defineDamageHelpers(c: HitCtx) {
   c.applyDamageToDefender = function applyDamageToDefender(amount: number): void {
     c.subAbsorbedThisHit = false;
+    c.lastHitTookHp = false;
     if (c.blockedBySubstitute && c.defender.substituteHp !== undefined) {
       c.hitSubstitute = true;
       c.subAbsorbedThisHit = true;
       const substituteHpBefore = c.defender.substituteHp;
       c.defender.substituteHp = Math.max(0, c.defender.substituteHp - amount);
       c.actualDamageDealt += substituteHpBefore - c.defender.substituteHp;
+      c.subDamageDealt += substituteHpBefore - c.defender.substituteHp;
       if (c.defender.substituteHp <= 0) {
         c.defender.substituteHp = undefined;
         c.substituteBroke = true;
@@ -511,10 +524,11 @@ function defineDamageHelpers(c: HitCtx) {
     c.defenderHpBeforeLastHit = hpBeforeThisHit;
     c.defender.currentHp = Math.max(0, c.defender.currentHp - amount);
     c.actualDamageDealt += hpBeforeThisHit - c.defender.currentHp;
+    c.lastHitTookHp = true;
     // 미러코트/카운터용: 실제 HP로 받은 데미지를 카테고리별로 누적(대타 흡수분은 위에서 이미
     // return되어 제외). effectiveMove가 아니라 hitMove로 넘어와도 카테고리는 동일하다.
     if (amount > 0 && (c.effectiveMove.category === "physical" || c.effectiveMove.category === "special") && c.defender.damageTakenThisTurn) {
-      c.defender.damageTakenThisTurn[c.effectiveMove.category] += amount;
+      c.defender.damageTakenThisTurn = { physical: 0, special: 0, [c.effectiveMove.category]: hpBeforeThisHit - c.defender.currentHp };
     }
     // 분노의주먹(Move.rageFistPower)용: 이 포켓몬이 기술로 데미지를 받은 누적 횟수(다단히트는 타수만큼).
     if (amount > 0) {
@@ -995,6 +1009,28 @@ function resolveMainHit(c: HitCtx) {
   }
 }
 
+/** 반격 피해를 일반 데미지 기술과 같은 경로로 넣는다(8.3 D3-fix-94·E10-17) */
+function applyCounterHit(c: HitCtx, amount: number) {
+  const preHp = c.defender.currentHp;
+  c.applyDamageToDefender(amount);
+  c.applyEndurance(preHp);
+  triggerHitReactions(c, amount); // 탈이 막아도 맞은 타다(울퉁불퉁멧)
+  c.applyContactItemRecoil(amount);
+}
+function applyCounterDamage(c: HitCtx, amount: number) {
+  c.isDamaging = true;
+  applyCounterHit(c, amount);
+  // 부자유친(§3-8): 둘째 타도 같은 값(damageCallback — 감소 없음)
+  if (c.attackerAbility?.followUpHitPowerMultiplier && !isFainted(c.defender) && !isFainted(c.attacker)) {
+    const before = c.actualDamageDealt;
+    applyCounterHit(c, amount);
+    c.followUpHitDamage = c.actualDamageDealt - before;
+  }
+  c.counterDamage = c.actualDamageDealt;
+  c.damage = c.counterDamage;
+  c.damagePercent = c.counterDamage / c.defender.maxHp;
+}
+
 /** 떨어뜨리기·미러코트/카운터·앙갚음·부자유친 같은 후속 데미지 */
 function resolveCountersAndFollowUp(c: HitCtx) {
 
@@ -1010,17 +1046,14 @@ function resolveCountersAndFollowUp(c: HitCtx) {
   // 전부 무시. 받은 데미지가 없거나(0) 상대가 면역 타입(특수 카운터=악, 물리 카운터=고스트)이면 실패.
   c.counterDamage = 0;
   c.counterFailed = false;
+  c.followUpHitDamage = 0;
   if (c.effectiveMove.counters) {
     const taken = c.attacker.damageTakenThisTurn?.[c.effectiveMove.counters] ?? 0;
     const immuneType = c.effectiveMove.counters === "special" ? "악" : "고스트";
     if (taken <= 0 || c.defender.types.includes(immuneType)) {
       c.counterFailed = true;
     } else {
-      c.counterDamage = Math.min(c.defender.currentHp, taken * 2);
-      c.defender.currentHp -= c.counterDamage;
-      c.damage = c.counterDamage;
-      c.actualDamageDealt = c.counterDamage;
-      c.damagePercent = c.counterDamage / c.defender.maxHp;
+      applyCounterDamage(c, taken * 2);
     }
   }
 
@@ -1032,21 +1065,13 @@ function resolveCountersAndFollowUp(c: HitCtx) {
     if (taken <= 0) {
       c.counterFailed = true;
     } else {
-      c.counterDamage = Math.min(
-        c.defender.currentHp,
-        Math.floor(taken * c.effectiveMove.countersAllCategories.multiplier),
-      );
-      c.defender.currentHp -= c.counterDamage;
-      c.damage = c.counterDamage;
-      c.actualDamageDealt = c.counterDamage;
-      c.damagePercent = c.counterDamage / c.defender.maxHp;
+      applyCounterDamage(c, Math.floor(taken * c.effectiveMove.countersAllCategories.multiplier));
     }
   }
 
   // 부자유친: 단일타 기술이 실제로 데미지를 준 뒤(다단히트/고정데미지는 제외 — 본가에서도 이미
   // 여러 번 때리는 기술과는 안 겹침), 같은 컨텍스트로 위력만 배율만큼 줄인 추가타를 한 번 더
   // 날린다. 첫 타로 이미 상대가 쓰러졌으면 추가타는 나가지 않는다.
-  c.followUpHitDamage = 0;
   if (
     c.isDamaging &&
     !c.blockedByProtect &&
@@ -1122,7 +1147,7 @@ function applyRecoilAndDrain(c: HitCtx) {
   // 매직가드: 생명의구슬 반동도 무효화한다(위력·데미지 보너스는 그대로 — 우격다짐과 같은 결).
   if (
     c.isDamaging &&
-    c.actualDamageDealt > 0 &&
+    (c.actualDamageDealt > 0 || c.enduredProtectMoveName !== undefined) &&
     c.attackerItem?.selfRecoilFractionOfMaxHp &&
     c.attacker.currentItemId === c.attackerItem.id && // 나쁜손버릇이 가져갔으면 반동 없음(8.3 D3-fix-78 R7)
     !c.sheerForceAbilityName &&
@@ -1139,8 +1164,9 @@ function applyRecoilAndDrain(c: HitCtx) {
   // 조개껍질방울: 실제로 깎인 HP(actualDamageDealt)의 1/8만큼 회복(오버킬 시 부풀려지지 않게).
   // 흡수기와는 별개 축이라 같은 행동에서 동시에 발동할 수 있다.
   c.shellBellHealAmount = 0;
-  if (c.isDamaging && c.actualDamageDealt > 0 && c.attacker.currentHp > 0 && c.attackerItem?.damageDealtHealDenominator) { // (8.3 D3-fix-83) 쓰러진 사용자는 회복하지 않는다(Showdown heal: !target.hp → false)
-    c.shellBellHealAmount = hasVolatile(c.attacker.volatile, "healBlock") ? 0 : Math.floor(c.actualDamageDealt / c.attackerItem.damageDealtHealDenominator);
+  const bodyDamageDealt = c.actualDamageDealt - c.subDamageDealt;
+  if (c.isDamaging && bodyDamageDealt > 0 && c.attacker.currentHp > 0 && c.attackerItem?.damageDealtHealDenominator && !redCardDragsAttacker(c)) { // (8.3 D3-fix-83) 쓰러진 사용자는 회복하지 않는다(Showdown heal: !target.hp → false)
+    c.shellBellHealAmount = hasVolatile(c.attacker.volatile, "healBlock") ? 0 : Math.floor(bodyDamageDealt / c.attackerItem.damageDealtHealDenominator);
     c.attacker.currentHp = Math.min(c.attacker.maxHp, c.attacker.currentHp + c.shellBellHealAmount);
   }
 }
@@ -1157,7 +1183,7 @@ function applyThiefAndSelfDestruct(c: HitCtx) {
 
   if (
     c.isDamaging &&
-    c.actualDamageDealt > 0 &&
+    (c.actualDamageDealt > 0 || c.enduredProtectMoveName !== undefined) &&
     !c.hitSubstitute &&
     c.attackerAbility?.stealsItemOnDamagingHit &&
     !c.attacker.currentItemId &&
@@ -1253,6 +1279,7 @@ export function resolveHitAndApplyDamage(input: HitResolutionInput) {
   // applyDamageToDefender(대타 포함)와 카운터류처럼 defender.currentHp를 직접 건드리는
   // 모든 지점에서 이 값을 같이 채운다.
   c.actualDamageDealt = 0;
+  c.subDamageDealt = 0;
   c.drainAccountedDamage = 0;
   c.drainHealAmount = 0;
   c.liquidOozeDamage = 0;

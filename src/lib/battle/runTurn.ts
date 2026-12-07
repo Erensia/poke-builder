@@ -402,6 +402,7 @@ function hitReachedBody(action: ActionLogEntry): boolean {
     action.hit &&
     action.move.category !== "status" &&
     !action.blockedReason &&
+    !action.counterFailed &&
     action.typeEffectiveness !== 0 &&
     !action.blockedByProtectMoveName &&
     !action.blockedBySubstituteMoveName &&
