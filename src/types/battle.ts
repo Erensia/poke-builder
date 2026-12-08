@@ -206,6 +206,8 @@ export interface ActionLogEntry {
   bouncedMoveName?: string;
   /** 매직미러 반사를 일으킨 특성 이름(매직미러) — 로그 문구용 */
   bouncedByAbilityName?: string;
+  /** 매직미러로 되받은 쪽이 회복봉인·지옥찌르기·중력 때문에 그 기술을 못 썼으면 그 사유(8.3 D3-fix-99) */
+  bouncerRestrictionKind?: "healBlock" | "throatChop" | "gravity";
   /**
    * 인분처럼 방어측 특성이 이 기술의 추가효과를 무산시켰으면 그 특성 이름. 실제로 무산된 추가효과가
    * 하나라도 있을 때만 채워진다(추가효과가 없는 기술엔 안 뜬다).

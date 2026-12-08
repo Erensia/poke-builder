@@ -804,6 +804,7 @@ function collectResult(c: ActionCtx) {
     berryEatFailed: c.berryEatFailed || undefined,
     bouncedMoveName: c.bouncedMoveName,
     bouncedByAbilityName: c.bouncedByAbilityName,
+    bouncerRestrictionKind: c.bounceUserBlock?.bouncerRestriction,
     secondaryBlockedByAbilityName: c.secondaryBlockedByAbilityName,
     destroyedField: c.destroyedField,
     setTrickRoom: c.trickRoomSetFailed || c.trickRoomEnded ? undefined : c.effectiveMove.setsTrickRoom,

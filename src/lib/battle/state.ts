@@ -794,8 +794,21 @@ export function isHealingMove(move: Move): boolean {
     !!move.drainsFromTargetAttackStat ||
     move.drainFraction !== undefined ||
     !!move.setsHealingWish ||
-    !!move.inflictsVolatile?.some((v) => v.volatile === "wish")
+    !!move.inflictsVolatile?.some((v) => v.volatile === "wish") ||
+    !!move.revivesFaintedAlly
   );
+}
+
+/**
+ * 회복봉인·지옥찌르기(6.3 B2)·중력(트랙 M4): 회복 기술 / 소리 기술 / 공중으로 뛰어오르는 기술은 못 쓴다.
+ * Showdown은 셋을 onModifyMove로도 막아, 잠꼬대·흉내쟁이가 부른 기술과 매직미러가 되받는 기술에도 걸린다(8.3 D3-fix-99).
+ * 앙코르·도발·사슬묶기·트집·봉인은 고른 기술만 본다(onBeforeMove·onDisableMove).
+ */
+export function moveRestrictionOf(fighter: BattleFighterState, move: Move, state: BattleState): "healBlock" | "throatChop" | "gravity" | undefined {
+  if (hasVolatile(fighter.volatile, "healBlock") && isHealingMove(move)) return "healBlock";
+  if (hasVolatile(fighter.volatile, "throatChop") && (move.classification ?? []).includes("소리")) return "throatChop";
+  if (state.gravityTurnsRemaining !== undefined && move.blockedByGravity) return "gravity";
+  return undefined;
 }
 
 /** 도구를 지니고 있고 메가스톤이 아니며 점착(preventsItemLoss)이 아니면 떨어뜨리기·빼앗기·먹기 대상이 된다 */

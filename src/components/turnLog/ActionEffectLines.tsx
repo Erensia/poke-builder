@@ -28,6 +28,7 @@ export function ActionEffectLines({
   percentOnly?: boolean;
 }) {
   const { actorHp, defHp } = useActionHp(action);
+  const restrictionKind = action.bouncerRestrictionKind ?? action.moveRestrictionKind;
   return (
     <>
       {/* PR-C1: 전광쌍격 — 사용 후 자기 타입 소실(빗나가도 표시) */}
@@ -142,24 +143,24 @@ export function ActionEffectLines({
           {actorName}의 {action.move.name}{eunNeun(action.move.name)} 실패했다!
         </div>
       )}
-      {/* 도발/사슬묶기/앙코르로 이번 선택 자체가 막혔을 때 — 어떤 제약 때문인지 구분해서 보여준다 */}
-      {action.blockedReason === "moveRestricted" && (
+      {/* 도발/사슬묶기/앙코르로 이번 선택 자체가 막혔을 때 — 어떤 제약 때문인지 구분해서 보여준다. 매직미러로 되받은 쪽이 못 쓴 경우(반사 뷰라 actorName = 되받은 쪽)도 같은 줄 */}
+      {(action.blockedReason === "moveRestricted" || action.bouncerRestrictionKind) && (
         <div className="battle-turn-line is-muted">
-          {action.moveRestrictionKind === "taunt" &&
+          {restrictionKind === "taunt" &&
             `${actorName}${eunNeun(actorName)} 도발에 걸려 변화기를 쓸 수 없다!`}
-          {action.moveRestrictionKind === "disable" &&
+          {restrictionKind === "disable" &&
             `${actorName}의 ${action.move.name}${eunNeun(action.move.name)} 사슬묶기에 봉인돼있다!`}
-          {action.moveRestrictionKind === "encore" &&
+          {restrictionKind === "encore" &&
             `${actorName}${eunNeun(actorName)} 앙코르 때문에 이 기술을 쓸 수 없다!`}
-          {action.moveRestrictionKind === "torment" &&
+          {restrictionKind === "torment" &&
             `${actorName}${eunNeun(actorName)} 트집 때문에 같은 기술을 연속으로 쓸 수 없다!`}
-          {action.moveRestrictionKind === "imprison" &&
+          {restrictionKind === "imprison" &&
             `${actorName}${eunNeun(actorName)} 봉인 때문에 ${action.move.name}${eulReul(action.move.name)} 사용하지 못한다!`}
-          {action.moveRestrictionKind === "healBlock" &&
+          {restrictionKind === "healBlock" &&
             `${actorName}${eunNeun(actorName)} 회복봉인 때문에 ${action.move.name}${eulReul(action.move.name)} 사용하지 못한다!`}
-          {action.moveRestrictionKind === "throatChop" &&
+          {restrictionKind === "throatChop" &&
             `${actorName}${eunNeun(actorName)} 소리 봉인 때문에 ${action.move.name}${eulReul(action.move.name)} 사용하지 못한다!`}
-          {action.moveRestrictionKind === "gravity" &&
+          {restrictionKind === "gravity" &&
             `${actorName}${eunNeun(actorName)} 중력 때문에 ${action.move.name}${eulReul(action.move.name)} 사용하지 못한다!`}
         </div>
       )}
