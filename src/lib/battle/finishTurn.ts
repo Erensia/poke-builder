@@ -14,7 +14,7 @@ import { resolveMoveContext } from "@/lib/moveContext";
 import { computeFieldEndOfTurnHeal } from "@/lib/fieldEffects";
 import { calmRampageIfAsleep } from "./rampage";
 import { getHpThresholdBerryHeal, getStatusCureBerryResult, healWithBigRoot, shouldTriggerWhiteHerb } from "@/lib/itemEffects";
-import { NO_STATUS_SELF_CURE_ABILITY_NAMES, SANDSTORM_IMMUNE_ABILITY_NAMES, abilityOf, activeWeather, applyForecastForm, consumeItem, contraryDelta, hasLivingReserve, isFainted, isForcedSwitchBlocked, isSideWiped, opponentKey, sideOf, statDropBlockStatsOf, type BattleFighterState, type BattleState, clearNegativeStages, countLoweredStats, ownStatDropRises } from "./state";
+import { NO_STATUS_SELF_CURE_ABILITY_NAMES, SANDSTORM_IMMUNE_ABILITY_NAMES, abilityOf, healFighter, activeWeather, applyForecastForm, consumeItem, contraryDelta, hasLivingReserve, isFainted, isForcedSwitchBlocked, isSideWiped, opponentKey, sideOf, statDropBlockStatsOf, type BattleFighterState, type BattleState, clearNegativeStages, countLoweredStats, ownStatDropRises } from "./state";
 import { statusBlockReason } from "./statusBlock";
 import { type RunTurnContext, type RunTurnOutcome } from "./runTurn";
 import { actionFailed } from "./moveFailure";
@@ -81,13 +81,9 @@ function applyFieldEndOfTurnHeal(ctx: EndOfTurnFighterContext): void {
 /** 먹다남은음식: 턴 종료 시 항상(생존해 있으면) 최대 HP의 1/6 회복 */
 function applyLeftoversHeal(ctx: EndOfTurnFighterContext): void {
   const { key, fighter, fighterItem, endOfTurn } = ctx;
-  if (!fighterItem?.endOfTurnHealDenominator || hasVolatile(fighter.volatile, "healBlock")) return;
-  const itemHeal = Math.min(
-    fighter.maxHp - fighter.currentHp,
-    Math.floor(fighter.maxHp / fighterItem.endOfTurnHealDenominator),
-  );
+  if (!fighterItem?.endOfTurnHealDenominator) return;
+  const itemHeal = healFighter(fighter, Math.floor(fighter.maxHp / fighterItem.endOfTurnHealDenominator));
   if (itemHeal > 0) {
-    fighter.currentHp += itemHeal;
     endOfTurn.push({
       actor: key,
       damage: 0,
@@ -106,13 +102,9 @@ function applyLeftoversHeal(ctx: EndOfTurnFighterContext): void {
 function applyWeatherHealAbility(ctx: EndOfTurnFighterContext): void {
   const { state, key, fighter, fighterAbility, endOfTurn } = ctx;
   const weatherHealBoost = fighterAbility?.weatherEndOfTurnHealDenominator;
-  if (!weatherHealBoost || weatherHealBoost.weather !== activeWeather(state) || hasVolatile(fighter.volatile, "healBlock")) return;
-  const abilityWeatherHeal = Math.min(
-    fighter.maxHp - fighter.currentHp,
-    Math.floor(fighter.maxHp / weatherHealBoost.denominator),
-  );
+  if (!weatherHealBoost || weatherHealBoost.weather !== activeWeather(state)) return;
+  const abilityWeatherHeal = healFighter(fighter, Math.floor(fighter.maxHp / weatherHealBoost.denominator));
   if (abilityWeatherHeal > 0) {
-    fighter.currentHp += abilityWeatherHeal;
     endOfTurn.push({
       actor: key,
       damage: 0,
@@ -159,10 +151,9 @@ function applyWeatherDamageAbility(ctx: EndOfTurnFighterContext): void {
  */
 function applyRegenHeal(ctx: EndOfTurnFighterContext, regenSource: "aquaRing" | "ingrain"): void {
   const { key, fighter, fighterItem, endOfTurn } = ctx;
-  if (!hasVolatile(fighter.volatile, regenSource) || hasVolatile(fighter.volatile, "healBlock")) return;
-  const regenHeal = Math.min(fighter.maxHp - fighter.currentHp, healWithBigRoot(fighter.maxHp / 16, fighterItem));
+  if (!hasVolatile(fighter.volatile, regenSource)) return;
+  const regenHeal = healFighter(fighter, healWithBigRoot(fighter.maxHp / 16, fighterItem));
   if (regenHeal > 0) {
-    fighter.currentHp += regenHeal;
     endOfTurn.push({ actor: key, damage: 0, remainingHp: fighter.currentHp, fainted: false, regenHeal, regenSource });
   }
 }
@@ -482,8 +473,7 @@ function applyWishHeal(ctx: EndOfTurnFighterContext): void {
   wishQueue.turnsRemaining -= 1;
   if (triggersNow) {
     if (!isFainted(fighter)) {
-      const wishHeal = hasVolatile(fighter.volatile, "healBlock") ? 0 : Math.min(fighter.maxHp - fighter.currentHp, wishQueue.healAmount);
-      fighter.currentHp += wishHeal;
+      const wishHeal = healFighter(fighter, wishQueue.healAmount);
       // 회복이 0(HP 가득·회복봉인)이어도 줄을 남긴다(사용자 확정 2026-11-10) — 쓰러진 자리는 남기지 않는다
       endOfTurn.push(
         wishHeal > 0
@@ -562,8 +552,7 @@ function applyStatusEndOfTurnTick(ctx: EndOfTurnFighterContext): void {
     (statusCondition === "poison" || statusCondition === "badly-poisoned") &&
     !isFainted(fighter)
   ) {
-    const heal = hasVolatile(fighter.volatile, "healBlock") ? 0 : Math.min(fighter.maxHp - fighter.currentHp, Math.floor(fighter.maxHp / poisonHealDenom));
-    fighter.currentHp += heal;
+    const heal = healFighter(fighter, Math.floor(fighter.maxHp / poisonHealDenom));
     fighter.status = advanceStatusTurn(fighter.status);
     if (heal > 0) {
       endOfTurn.push({
@@ -869,8 +858,7 @@ function applyCudChew(ctx: EndOfTurnFighterContext): void {
   const ripen = fighterAbility?.doublesBerryEffect ? 2 : 1;
   const healBase = item.healsBelowHalfHpDenominator ? Math.floor(fighter.maxHp / item.healsBelowHalfHpDenominator) : (item.healsBelowHalfHpFlat ?? 0);
   // 봉인 중이면 발동은 하되 회복 0(대기는 위에서 이미 소멸) — 해제 턴에는 ④에서 봉인이 먼저 풀려 회복한다(8.3 A3)
-  const heal = hasVolatile(fighter.volatile, "healBlock") ? 0 : Math.min(fighter.maxHp - fighter.currentHp, healBase * ripen);
-  if (heal > 0) fighter.currentHp += heal;
+  const heal = healFighter(fighter, healBase * ripen);
   const curedStatus = fighter.status.condition && item.curesStatusOnInflict?.includes(fighter.status.condition) ? fighter.status.condition : undefined;
   if (curedStatus) fighter.status = { ...NO_STATUS_CONDITION };
   const curedConfusion = !!item.curesConfusionOnInflict && hasVolatile(fighter.volatile, "confusion");

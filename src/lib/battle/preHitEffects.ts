@@ -21,7 +21,7 @@ import { WEIGHT_MOVE_FALLBACK_POWER, absoluteWeightPowerValue, computeDamage, sh
 import { applyWeatherBall, solarPowerHalved } from "@/lib/weatherEffects";
 import { applyFieldPulse, getFieldPowerMultiplier, isMagicBounceReflectable, isOpponentTargetingMove, isPriorityMoveBlockedByField, isStatusBlockedByField, opponentEffectBlockers, targetsFoePokemon } from "@/lib/fieldEffects";
 import { computeBattleHitChance, toxicNeverMisses } from "./hitChance";
-import { CONFUSION_SELF_HIT_MOVE, STRUGGLE_MOVE, abilityOf, moveRestrictionOf, activeWeather, consumeItem, contraryDelta, contraryMoveFor, hasSheerForceSecondaryEffect, fighterWeightKg, isFainted, opponentKey, sideOf, statusImmunitiesOf, type BattleFighterState, type BattleState } from "./state";
+import { CONFUSION_SELF_HIT_MOVE, STRUGGLE_MOVE, abilityOf, healFighter, moveRestrictionOf, activeWeather, consumeItem, contraryDelta, contraryMoveFor, hasSheerForceSecondaryEffect, fighterWeightKg, isFainted, opponentKey, sideOf, statusImmunitiesOf, type BattleFighterState, type BattleState } from "./state";
 
 /** resolvePreHitEffects의 단계 사이에서 공유되는 값 — 한 단계 안에서만 쓰는 변수는 각 단계 함수의 지역 변수다 */
 interface PreHitCtx {
@@ -1369,13 +1369,7 @@ function applyHitReactions(c: PreHitCtx) {
       c.defender.ownMoveTypeBoosts = { ...c.defender.ownMoveTypeBoosts, [absorb.type]: absorb.boostsOwnMoveTypeMultiplier };
     }
     // 저수: 랭크업 대신 무효화한 그 즉시 최대 HP 비율만큼 회복한다. 회복봉인 중이면 무효화만 하고 회복은 없다(8.3 A3).
-    if (absorb.healsFraction && !hasVolatile(c.defender.volatile, "healBlock")) {
-      c.abilityAbsorbHealAmount = Math.min(
-        c.defender.maxHp - c.defender.currentHp,
-        Math.floor(c.defender.maxHp * absorb.healsFraction),
-      );
-      c.defender.currentHp += c.abilityAbsorbHealAmount;
-    }
+    if (absorb.healsFraction) c.abilityAbsorbHealAmount = healFighter(c.defender, Math.floor(c.defender.maxHp * absorb.healsFraction));
   }
 }
 

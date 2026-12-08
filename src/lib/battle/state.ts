@@ -816,6 +816,17 @@ export function isItemRemovable(fighter: BattleFighterState, ability: Ability | 
   return !!fighter.currentItemId && getItem(fighter.currentItemId)?.category !== "mega-stone" && !ability?.preventsItemLoss;
 }
 
+/**
+ * HP 회복의 단일 입구(Showdown battle.heal + healblock TryHeal): 회복봉인이면 0, 최대 HP까지. 실제 회복량을 돌려준다.
+ * 생존한 개체에만 부른다(Showdown heal의 !target.hp 판정은 호출부가 한다).
+ */
+export function healFighter(fighter: BattleFighterState, amount: number): number {
+  if (hasVolatile(fighter.volatile, "healBlock")) return 0;
+  const healed = Math.min(fighter.maxHp - fighter.currentHp, amount);
+  fighter.currentHp += healed;
+  return healed;
+}
+
 /** `usedByHolder=false`: 풍선 터짐 — Showdown은 `lastItem`·`usedItemThisTurn`을 안 켠다(픽업이 못 줍는다) */
 export function consumeItem(fighter: BattleFighterState, usedByHolder = true, eaten = true): void {
   const consumedId = fighter.currentItemId;
@@ -846,10 +857,9 @@ export function consumeItem(fighter: BattleFighterState, usedByHolder = true, ea
     fighter.cudChewTurnsLeft = 2;
   }
   const frac = abilityOf(fighter)?.berryHealFraction;
-  if (eaten && frac && fighter.currentHp > 0 && fighter.currentHp < fighter.maxHp && !hasVolatile(fighter.volatile, "healBlock")) {
-    const heal = Math.min(fighter.maxHp - fighter.currentHp, Math.max(1, Math.floor(fighter.maxHp * frac)));
-    fighter.currentHp += heal;
-    fighter.pendingCheekPouchHeal = (fighter.pendingCheekPouchHeal ?? 0) + heal;
+  if (eaten && frac && fighter.currentHp > 0) {
+    const heal = healFighter(fighter, Math.max(1, Math.floor(fighter.maxHp * frac)));
+    if (heal > 0) fighter.pendingCheekPouchHeal = (fighter.pendingCheekPouchHeal ?? 0) + heal;
   }
 }
 
