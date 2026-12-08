@@ -148,6 +148,8 @@ export interface OpponentEffectBlockers {
   absorbedMoveType?: PokemonType;
   absorbAbilityName?: string;
   absorbHealAmount?: number;
+  /** 반사한 쪽이 회복봉인·지옥찌르기·중력으로 그 기술을 못 쓴다(Showdown ModifyMove cant, 8.3 D3-fix-99) — 호출부(반사 구간)가 채운다 */
+  bouncerRestriction?: "healBlock" | "throatChop" | "gravity";
   /** 위 사유 중 하나라도 있는가 */
   any: boolean;
 }

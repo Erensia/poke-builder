@@ -21,7 +21,7 @@ import { WEIGHT_MOVE_FALLBACK_POWER, absoluteWeightPowerValue, computeDamage, sh
 import { applyWeatherBall, solarPowerHalved } from "@/lib/weatherEffects";
 import { applyFieldPulse, getFieldPowerMultiplier, isMagicBounceReflectable, isOpponentTargetingMove, isPriorityMoveBlockedByField, isStatusBlockedByField, opponentEffectBlockers, targetsFoePokemon } from "@/lib/fieldEffects";
 import { computeBattleHitChance, toxicNeverMisses } from "./hitChance";
-import { CONFUSION_SELF_HIT_MOVE, STRUGGLE_MOVE, abilityOf, activeWeather, consumeItem, contraryDelta, contraryMoveFor, hasSheerForceSecondaryEffect, fighterWeightKg, isFainted, isHealingMove, opponentKey, sideOf, statusImmunitiesOf, type BattleFighterState, type BattleState } from "./state";
+import { CONFUSION_SELF_HIT_MOVE, STRUGGLE_MOVE, abilityOf, moveRestrictionOf, activeWeather, consumeItem, contraryDelta, contraryMoveFor, hasSheerForceSecondaryEffect, fighterWeightKg, isFainted, opponentKey, sideOf, statusImmunitiesOf, type BattleFighterState, type BattleState } from "./state";
 
 /** resolvePreHitEffects의 단계 사이에서 공유되는 값 — 한 단계 안에서만 쓰는 변수는 각 단계 함수의 지역 변수다 */
 interface PreHitCtx {
@@ -476,11 +476,7 @@ function checkActionBlockers(c: PreHitCtx) {
     if (hasVolatile(c.defender.volatile, "imprison") && c.defender.remainingPp[c.move.id] !== undefined) {
       restrictionBlockedKind ??= "imprison";
     }
-    // 회복봉인·지옥찌르기(6.3 B2): 걸린 동안 회복 기술 / 소리 기술은 못 쓴다 (턴 종료에 카운터가 줄어든다)
-    if (hasVolatile(c.attacker.volatile, "healBlock") && isHealingMove(c.move)) restrictionBlockedKind ??= "healBlock";
-    if (hasVolatile(c.attacker.volatile, "throatChop") && (c.move.classification ?? []).includes("소리")) restrictionBlockedKind ??= "throatChop";
-    // 중력(트랙 M4): 공중으로 뛰어오르는 기술은 못 쓴다
-    if (c.state.gravityTurnsRemaining !== undefined && c.move.blockedByGravity) restrictionBlockedKind ??= "gravity";
+    restrictionBlockedKind ??= moveRestrictionOf(c.attacker, c.move, c.state);
     // 발버둥은 이 제약들을 전부 무시하고 나간다(본가 규칙): 앙코르로 변화기가 강제됐는데 도발로
     // 그 변화기를 못 쓰는 등, 고를 수 있는 기술이 하나도 없을 때의 폴백. 지속 턴수는 위에서 이미
     // 소모시켰으므로 앙코르·도발·사슬묶기 카운트다운은 정상 진행된다(백로그 §7-5).
@@ -705,6 +701,9 @@ function handleChargeAndCopyMoves(c: PreHitCtx) {
 
   // 잠꼬대·흉내쟁이가 부른 기술은 위 게이트를 거치지 않았으므로 쓰러진 대상에 대해 한 번 더 판정한다(8.3 D3-fix-56 R-i). 부른 기술 이름은 로그에 남긴다.
   if (c.sleepTalkCalledMoveName || c.copycatCalledMoveName) {
+    // Showdown useMoveInner: ModifyMove(회복봉인·지옥찌르기·중력의 cant)가 [notarget]보다 먼저다(8.3 D3-fix-99)
+    const moveRestrictionKind = moveRestrictionOf(c.attacker, c.move, c.state);
+    if (moveRestrictionKind) return { value: c.blocked("moveRestricted", 0, { moveRestrictionKind, sleepTalkCalledMoveName: c.sleepTalkCalledMoveName, copycatCalledMoveName: c.copycatCalledMoveName }) };
     const r = noTargetGate(c, true, { sleepTalkCalledMoveName: c.sleepTalkCalledMoveName, copycatCalledMoveName: c.copycatCalledMoveName });
     if (r) return r;
     // 부른 기술은 부른 쪽 우선도(짓궂은마음 +1 포함)를 이어받는다 — Showdown useMoveInner 474행. 순서는 [notarget] → 여왕의위엄 → 사이코필드(8.3 D3-fix-66 E8-63)

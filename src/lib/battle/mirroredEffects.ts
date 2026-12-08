@@ -20,7 +20,7 @@ import { reflectSynchronize } from "./synchronize";
 import { eatBerryNow } from "./fling";
 import { type ItemEffectLog, type SpinCleared, type SpinClearedHazard } from "@/types/battle";
 import { cureConditionsBlockedByAbility, isFixedAbility, isUncopyableAbility } from "./abilityChange";
-import { abilityStatusImmunitiesOf, SWITCH_PASS_MOVE_ID, layHazard, setEffectiveAbility, activeWeather, applyTransform, consumeItem, contraryDelta, contraryMoveFor, emptyHazardState, hasCourtChangeEffects, hasLivingReserve, isFainted, isItemRemovable, sideOf, statDropBlockStatsOf, statusImmunitiesOf, type BattleFighterState, type BattleState, clearNegativeStages, countLoweredStats, ownStatDropRises } from "./state";
+import { moveRestrictionOf, abilityStatusImmunitiesOf, SWITCH_PASS_MOVE_ID, layHazard, setEffectiveAbility, activeWeather, applyTransform, consumeItem, contraryDelta, contraryMoveFor, emptyHazardState, hasCourtChangeEffects, hasLivingReserve, isFainted, isItemRemovable, sideOf, statDropBlockStatsOf, statusImmunitiesOf, type BattleFighterState, type BattleState, clearNegativeStages, countLoweredStats, ownStatDropRises } from "./state";
 import { applyAbilityGainEntry, triggerTerrainSeeds } from "./switching";
 import { restFailure, statusBlockReason } from "./statusBlock";
 
@@ -1239,8 +1239,10 @@ function healAndThaw(c: MirroredCtx) {
   // 잠자기는 위에서 이미 별도 처리했으니 여기선 건드리지 않는다.
   c.healedAmount = 0;
 
-  if (!c.effectiveMove.restSleep && (c.effectiveMove.healsFraction !== undefined || c.effectiveMove.healsWeatherDependent)) {
+  if (!c.effectiveMove.restSleep && !c.bounceUserBlock?.bouncerRestriction && (c.effectiveMove.healsFraction !== undefined || c.effectiveMove.healsWeatherDependent)) {
     c.healedTarget = c.effectiveMove.healsTarget ?? "self";
+    // 상대를 회복시키는 기술(치유파동)은 방어·대타에 막히면 회복도 없다(Showdown protect·substitute — 8.3 D3-fix-99 검수 R3)
+    const blockedOnTarget = c.healedTarget === "opponent" && (!c.hit || c.blockedByProtect || c.opponentEffectsBlocked);
     const healTarget = c.healedTarget === "self" ? c.attacker : c.defender;
     // 메가솔라: 자신이 쓰는 광합성·달빛류(자기 회복)의 회복량이 항상 쾌청 기준(2/3)이 된다.
     const healWeather =
@@ -1248,7 +1250,8 @@ function healAndThaw(c: MirroredCtx) {
     const amount = c.effectiveMove.healsWeatherDependent
       ? weatherHealAmount(healTarget.maxHp, healWeather)
       : moveHealAmount(healTarget.maxHp, c.effectiveMove.healsFraction!);
-    c.healedAmount = Math.min(healTarget.maxHp - healTarget.currentHp, amount);
+    // 회복봉인: 회복받는 쪽 기준(Showdown heal → TryHeal) — 치유파동이 봉인 걸린 상대를 못 고친다(8.3 D3-fix-99)
+    c.healedAmount = blockedOnTarget || hasVolatile(healTarget.volatile, "healBlock") ? 0 : Math.min(healTarget.maxHp - healTarget.currentHp, amount);
     healTarget.currentHp += c.healedAmount;
   }
 
@@ -1968,12 +1971,15 @@ export function resolveMirroredMoveEffects(input: MirroredMoveEffectsInput) {
     // 반사된 기술은 반사한 쪽이 원래 사용자에게 새로 쓰는 것이라 사용자의 대타·황금몸·가루 면역·방음·방탄이 다시 판정한다(Showdown: 매직미러 → 면역 → 대타 순). 맞바뀐 뒤 attacker = 반사한 쪽(사용자의 틈새포착은 끼어들 수 없다).
     // 덮어쓰지 않고 누적한다(S1) — 이 뒤 `!c.opponentEffectsBlocked` 게이트가 사용자의 차단을 존중한다.
     c.bounceUserBlock = opponentEffectBlockers(c.move, c.attackerAbility, c.defender, c.defenderAbility);
+    // 반사한 쪽(이제 attacker)의 사용 제한이 가장 먼저다 — Showdown 매직미러 → useMove → ModifyMove(cant). 흡수·면역·대타는 보지 않는다(8.3 D3-fix-99)
+    const bouncerRestriction = moveRestrictionOf(c.attacker, c.move, c.state);
+    if (bouncerRestriction) c.bounceUserBlock = { substitute: false, powder: false, bouncerRestriction, any: true };
     // 상성 면역을 존중하는 변화기(전기자석파)는 원래 사용자의 타입으로 상성을 다시 본다 — 직접 경로(preHitEffects)와 같은 함수(8.3 D3-fix-95, E10-18)
     // 흡수 특성은 TryHit 단계라 상성 면역·대타보다 먼저 막고 이득을 준다(Showdown 매직미러 → useMove → TryHit)
     const bounceCtx = resolveMoveContext(c.attackerAbility, c.move, c.defender.types, c.defenderAbility, {
       weather: activeWeather(c.state), defenderItem: c.defenderItem, defenderGrounded: isGrounded(c.state, c.defender, c.defenderAbility), field: c.state.field,
     });
-    const absorb = bounceCtx.absorbedByDefenderAbility ? c.defenderAbility?.absorbsType : undefined;
+    const absorb = !bouncerRestriction && bounceCtx.absorbedByDefenderAbility ? c.defenderAbility?.absorbsType : undefined;
     if (absorb) {
       for (const change of absorb.selfStatChanges ?? []) c.defender.stages = applyStageDelta(c.defender.stages, change.stat, contraryDelta(c.defender, change.delta));
       if (absorb.boostsOwnMoveTypeMultiplier) c.defender.ownMoveTypeBoosts = { ...c.defender.ownMoveTypeBoosts, [absorb.type]: absorb.boostsOwnMoveTypeMultiplier };
@@ -1983,7 +1989,7 @@ export function resolveMirroredMoveEffects(input: MirroredMoveEffectsInput) {
         c.defender.currentHp += heal;
       }
       c.bounceUserBlock = { goldBodyAbilityName: undefined, substitute: false, powder: false, absorbedMoveType: absorb.type, absorbAbilityName: c.defenderAbility!.name, absorbHealAmount: heal, any: true };
-    } else if (c.move.respectsTypeImmunity && bounceCtx.typeEffectiveness === 0) {
+    } else if (!bouncerRestriction && c.move.respectsTypeImmunity && bounceCtx.typeEffectiveness === 0) {
       // 상성 면역은 가루 면역·대타보다 먼저다(Showdown hitStepTypeImmunity) — 뒤 단계 사유는 지운다(로그 한 줄)
       c.bounceUserBlock = { goldBodyAbilityName: undefined, substitute: false, powder: false, typeImmune: true, any: true };
     }
