@@ -20,7 +20,7 @@ import { reflectSynchronize } from "./synchronize";
 import { eatBerryNow } from "./fling";
 import { type ItemEffectLog, type SpinCleared, type SpinClearedHazard } from "@/types/battle";
 import { cureConditionsBlockedByAbility, isFixedAbility, isUncopyableAbility } from "./abilityChange";
-import { healFighter, moveRestrictionOf, abilityStatusImmunitiesOf, SWITCH_PASS_MOVE_ID, layHazard, setEffectiveAbility, activeWeather, applyTransform, consumeItem, contraryDelta, contraryMoveFor, emptyHazardState, hasCourtChangeEffects, hasLivingReserve, isFainted, isItemRemovable, sideOf, statDropBlockStatsOf, statusImmunitiesOf, type BattleFighterState, type BattleState, clearNegativeStages, countLoweredStats, ownStatDropRises } from "./state";
+import { encorableMoveId, lastSlotMoveId, healFighter, moveRestrictionOf, abilityStatusImmunitiesOf, SWITCH_PASS_MOVE_ID, layHazard, setEffectiveAbility, activeWeather, applyTransform, consumeItem, contraryDelta, contraryMoveFor, emptyHazardState, hasCourtChangeEffects, hasLivingReserve, isFainted, isItemRemovable, sideOf, statDropBlockStatsOf, statusImmunitiesOf, type BattleFighterState, type BattleState, clearNegativeStages, countLoweredStats, ownStatDropRises } from "./state";
 import { applyAbilityGainEntry, triggerTerrainSeeds } from "./switching";
 import { restFailure, statusBlockReason } from "./statusBlock";
 
@@ -1705,11 +1705,11 @@ function abilitySwapAndSubstitute(c: MirroredCtx) {
     if (c.defenderAbility?.blocksMentalMoves) {
       c.mentalMoveBlockedByAbilityName = c.defenderAbility.name;
       c.disableSetFailed = true;
-    } else if (!c.defender.lastMoveId || hasVolatile(c.defender.volatile, "disable")) {
+    } else if (!lastSlotMoveId(c.defender) || hasVolatile(c.defender.volatile, "disable")) {
       c.disableSetFailed = true;
     } else {
       c.defender.volatile = inflictVolatile(c.defender.volatile, "disable", c.random, c.defender.lastMoveId, targetAlreadyActedAdjust(c));
-      c.setDisabledMoveName = getMove(c.defender.lastMoveId)?.name;
+      c.setDisabledMoveName = getMove(c.defender.lastMoveId!)?.name;
       // 멘탈허브: 사슬묶기가 걸리는 순간 치료하고 소모된다.
       if (getMentalHerbCureResult(c.defenderItem, c.defender.itemConsumed ?? false)) {
         c.defender.volatile = { active: { ...c.defender.volatile.active } };
@@ -1729,11 +1729,11 @@ function abilitySwapAndSubstitute(c: MirroredCtx) {
     if (c.defenderAbility?.blocksMentalMoves) {
       c.mentalMoveBlockedByAbilityName = c.defenderAbility.name;
       c.encoreSetFailed = true;
-    } else if (!c.defender.lastMoveId || hasVolatile(c.defender.volatile, "encore")) {
+    } else if (!encorableMoveId(c.defender) || hasVolatile(c.defender.volatile, "encore")) {
       c.encoreSetFailed = true;
     } else {
       c.defender.volatile = inflictVolatile(c.defender.volatile, "encore", c.random, c.defender.lastMoveId, targetAlreadyActedAdjust(c));
-      c.setEncoreMoveName = getMove(c.defender.lastMoveId)?.name;
+      c.setEncoreMoveName = getMove(c.defender.lastMoveId!)?.name;
       // 멘탈허브: 앙코르가 걸리는 순간 치료하고 소모된다.
       if (getMentalHerbCureResult(c.defenderItem, c.defender.itemConsumed ?? false)) {
         c.defender.volatile = { active: { ...c.defender.volatile.active } };

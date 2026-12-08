@@ -54,8 +54,8 @@ export default async function ({ server, data, mon, battle, check }) {
   // ── B6-d: 하품 — "상대" 접두(비반사와 같은 문구, 검수 V4 ✅) ──
   { const r = play("하품"); check("8.3 B6-d: 하품 반사 → 효과 줄 `상대 킬라플로르의 졸음을 유도했다!`", json(r.lines) === json(STAR("하품", back("하품"), "상대 킬라플로르의 졸음을 유도했다!")), json(r.lines)); }
 
-  // ── B6-e: 앙코르 — 현행 엔진 출력 고정. 주석: Showdown은 반사된 앙코르가 항상 실패한다(백로그 F8) — 규칙을 고칠 때 이 기대값을 바꾼다 ──
-  { const r = play("앙코르", { warm: true }); check("8.3 B6-e: 앙코르 반사 → 3번째 줄 `…앙코르를 되받아쳤다! · 앙코르밖에 쓸 수 없다!`(현행 엔진, Showdown은 항상 실패 — F8)", json(r.lines) === json(STAR("앙코르", `${back("앙코르")} · 앙코르밖에 쓸 수 없다!`)), json(r.lines)); }
+  // ── B6-e: 앙코르 — 반사된 앙코르는 항상 실패한다(시전자의 직전 기술 = 앙코르, failsEncore). 8.3 D3-fix-101에서 Showdown과 같아졌다(백로그 F8 ②) ──
+  { const r = play("앙코르", { warm: true }); check("8.3 B6-e: 앙코르 반사 → 3번째 줄 `…앙코르를 되받아쳤다! · 그러나 실패했다!`(Showdown, D3-fix-101)", json(r.lines) === json(STAR("앙코르", `${back("앙코르")} · 그러나 실패했다!`)), json(r.lines)); }
 
   // ── B6-f: 랭크를 낮추는 변화기 — 효과 줄 대상은 시전자(변경 전과 같은 결과) ──
   { const all = JSON.parse(readFileSync(new URL("../../src/data/moves.json", import.meta.url), "utf8"));

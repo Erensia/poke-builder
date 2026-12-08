@@ -337,6 +337,12 @@ function tickBlockVolatiles(ctx: EndOfTurnFighterContext): void {
   for (const v of ["taunt", "encore", "disable", "healBlock", "throatChop"] as const) {
     if (hasVolatile(fighter.volatile, v)) fighter.volatile = consumeVolatileTurn(fighter.volatile, v);
   }
+  // 앙코르 기술의 PP가 0이면 그 턴 끝에 풀린다(Showdown encore.onResidual, 8.3 D3-fix-101)
+  const encoreId = fighter.volatile.active.encore?.moveId;
+  if (encoreId && (fighter.remainingPp[encoreId] ?? 0) <= 0) {
+    fighter.volatile = { active: { ...fighter.volatile.active } };
+    delete fighter.volatile.active.encore;
+  }
   // 회복봉인이 풀렸으면 줄을 남긴다(8.3 A3). 지옥찌르기는 Showdown도 시작·해제 모두 표시가 없어 남기지 않는다.
   if (healBlockWasActive && !hasVolatile(fighter.volatile, "healBlock")) {
     endOfTurn.push({ actor: key, damage: 0, remainingHp: fighter.currentHp, fainted: false, volatileEnded: "healBlock" });

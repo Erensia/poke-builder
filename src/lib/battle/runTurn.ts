@@ -563,7 +563,6 @@ function overrideEncoredPending(ctx: RunTurnContext, key: FighterKey, action: Ac
   if (!encoredId || ctx.didSwitch[opp] || isFainted(ctx.state[opp])) return;
   if (ctx.order.indexOf(opp) < ctx.actionIdx) return;
   if (ctx.moves[opp].id === encoredId || forcedLockedAction(ctx.state[opp])) return;
-  if ((ctx.state[opp].remainingPp[encoredId] ?? 1) <= 0) return;
   const move = getMove(encoredId);
   if (move) ctx.moves[opp] = move;
 }

@@ -2004,6 +2004,7 @@
   },
   {
     "id": "잠꼬대",
+    "failsEncore": true,
     "pressureExempt": true,
     "excludedFromCopycat": true,
     "name": "잠꼬대",
@@ -2322,6 +2323,7 @@
   },
   {
     "id": "흉내쟁이",
+    "failsEncore": true,
     "pressureExempt": true,
     "callsLastMoveInBattle": true,
     "excludedFromCopycat": true,
@@ -4236,6 +4238,7 @@
   },
   {
     "id": "앙코르",
+    "failsEncore": true,
     "bypassesSubstitute": true,
     "name": "앙코르",
     "type": "노말",
@@ -8564,6 +8567,7 @@
   },
   {
     "id": "변신",
+    "failsEncore": true,
     "bypassesProtect": true,
     "excludedFromCopycat": true,
     "name": "변신",

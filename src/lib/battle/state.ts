@@ -123,10 +123,12 @@ export interface BattleFighterState {
    * bypassesHiding 예외 기술 외엔 전부 빗나간다(무적). 준비 중이 아니면 undefined.
    */
   chargingMoveId?: string;
-  /** 메트로놈(연속 같은 기술 위력 증가)용 — 직전에 실제로 사용한 기술 id. 없으면 아직 없음 */
+  /** 직전에 고른 기술 id(잠꼬대·흉내쟁이는 그 자신 — Showdown pokemon.lastMove). 트집·사슬묶기·앙코르·원한이 본다. 없으면 아직 없음 */
   lastMoveId?: string;
-  /** lastMoveId와 같은 기술을 몇 번 연속으로 썼는지(첫 사용=1). 메트로놈 배율 계산에 쓴다 */
+  /** streakMoveId와 같은 기술을 몇 번 연속으로 썼는지(첫 사용=1). 메트로놈 배율 계산에 쓴다 */
   lastMoveStreak?: number;
+  /** 메트로놈 도구 연속 판정용 — 실제로 나간 기술(잠꼬대·흉내쟁이가 부른 기술) id. lastMoveId는 고른 기술이다(8.3 D3-fix-101) */
+  streakMoveId?: string;
   /** 비축하기(Stockpile) 스택(0~3). 토해내기가 위력·랭크 소비에 쓴다. */
   stockpileCount?: number;
   /** 질투의불꽃 판정용 — 이번 턴이 시작된 시점의 랭크 스냅샷. runTurn이 매 턴 갱신한다. */
@@ -1388,6 +1390,18 @@ export function isForcedSwitchBlocked(target: BattleFighterState, attackerAbilit
  * 이 함수를 보지 않는다 — 어디까지나 유저가 교체를 "고를 수 있는지"만 판정한다(UI + runTurn
  * 액션 검증에서 참조). fighter가 fainted면 판정 의미가 없어 false.
  */
+
+/** 사슬묶기가 묶을 기술 — 직전에 고른 기술이 자기 기술칸에 있고 PP가 남았으면 그 id. 발버둥은 기술칸에 없어 걸러진다(Showdown disable.onTryHit·onStart, 8.3 D3-fix-101) */
+export function lastSlotMoveId(fighter: BattleFighterState): string | undefined {
+  const id = fighter.lastMoveId;
+  return id && (fighter.remainingPp[id] ?? 0) > 0 ? id : undefined;
+}
+
+/** 앙코르가 걸 기술 — 위 조건 + failsEncore가 아님(Showdown encore.onStart) */
+export function encorableMoveId(fighter: BattleFighterState): string | undefined {
+  const id = lastSlotMoveId(fighter);
+  return id && !getMove(id)?.failsEncore ? id : undefined;
+}
 
 /**
  * 구애류 잠금으로 지금 쓸 수 있는 유일한 기술 id. 지금 지닌 도구(서투름이면 무효)가 구애류가 아니거나 아직 잠기지

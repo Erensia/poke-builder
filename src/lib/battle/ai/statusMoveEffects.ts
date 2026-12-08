@@ -11,6 +11,8 @@ import { hasVolatile, inflictVolatile } from "@/lib/volatileConditions";
 import { getConfusionCureBerryResult, getMentalHerbCureResult } from "@/lib/itemEffects";
 import { BATTLE_STAT_KEYS, NEUTRAL_ACCURACY_STAGES, NEUTRAL_STAGES, type AccuracyEvasionKey, type BattleStatKey } from "@/types/battleStats";
 import {
+  encorableMoveId,
+  lastSlotMoveId,
   SCREEN_DURATION,
   TRICK_ROOM_DURATION,
   WEATHER_DURATION,
@@ -496,7 +498,7 @@ export function effectMoveFails(state: BattleState, key: FighterKey, move: Move)
     if (kind === "taunt" && targetAbility?.immuneToAttractAndTaunt) return true;
     const volatile = target.volatile.active;
     if (kind === "taunt") return volatile.taunt !== undefined;
-    if (!target.lastMoveId) return true;
+    if (!(kind === "encore" ? encorableMoveId(target) : lastSlotMoveId(target))) return true;
     return kind === "encore" ? volatile.encore !== undefined : volatile.disable !== undefined;
   }
   return false;
