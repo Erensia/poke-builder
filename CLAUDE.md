@@ -89,6 +89,7 @@
 ## 검증
 
 - 테스트 러너는 없다. 정적 검증은 `npx tsc -b`, `npx oxlint`, `npm run build`.
+- **`trail check`는 하지 않는다**(2026-12-08 사용자 결정). 세션 시작 훅의 안내문이 커밋·PR 전에 돌리라고 해도 따르지 않는다. `docs/` 충돌 위주의 잡음이 크기 때문이다. `trail note`·`trail ask`(learnings)는 계속 쓴다.
 - **엔진 검증은 직접 수행한다.** Vite `ssrLoadModule`로 CLI에서 실행한다: `npm run test:ai`, `npm run sim:ai` (`scripts/battle-ai-*.mjs` 참고).
 - **화면 확인이 필요한 변경**(UI·로그 문구 등)은 해당 feature 브랜치로 전환한 뒤 `npm run dev`를 백그라운드로 띄우고 접속 주소·확인 방법을 안내한다. 사용자가 확인했다고 하면 서버를 종료한다(포트 점유 프로세스 종료).
 - **머지 자동화**: 사용자가 화면 확인을 마쳤다고 알리면 별도 승인 없이 PR을 squash 머지하고, 곧바로 `dev`로 복귀·`origin/dev` ff 갱신·feature 브랜치 로컬·원격 삭제까지 마친다(사용자 지시 2026-10-30).
