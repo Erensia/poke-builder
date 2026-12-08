@@ -811,6 +811,11 @@ export function moveRestrictionOf(fighter: BattleFighterState, move: Move, state
   return undefined;
 }
 
+/** 구멍파기·다이빙·공중날기·고스트다이브 등으로 숨은 상태(Showdown isSemiInvulnerable) — 필드의 회복·상태 면역을 받지 않는다(8.3 D3-fix-100) */
+export function isSemiInvulnerable(fighter: BattleFighterState): boolean {
+  return !!(fighter.chargingMoveId && getMove(fighter.chargingMoveId)?.chargeHideType);
+}
+
 /** 도구를 지니고 있고 메가스톤이 아니며 점착(preventsItemLoss)이 아니면 떨어뜨리기·빼앗기·먹기 대상이 된다 */
 export function isItemRemovable(fighter: BattleFighterState, ability: Ability | undefined): boolean {
   return !!fighter.currentItemId && getItem(fighter.currentItemId)?.category !== "mega-stone" && !ability?.preventsItemLoss;

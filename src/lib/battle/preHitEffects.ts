@@ -871,7 +871,7 @@ function resolveDynamicMoveType(c: PreHitCtx) {
     ...moveAfterWeatherBall,
     type: fieldPulse.type,
     power:
-      fieldPulse.power === null ? null : Math.round(fieldPulse.power * fieldPowerMultiplier * analyticMultiplier),
+      fieldPulse.power === null ? null : Math.round(fieldPulse.power * fieldPowerMultiplier),
   };
 
   // evaluateSlotMatchup(1턴 스냅샷 판정)과 같은 로직을 공유 — 특성 배율/타입 변경/자속/상대 상성
@@ -889,7 +889,8 @@ function resolveDynamicMoveType(c: PreHitCtx) {
     attackerSpeciesId: c.attacker.slot.pokemonId,
   });
   c.contextEffectiveMove = _d0.effectiveMove;
-  c.abilityOffenseMultiplier = _d0.abilityOffenseMultiplier * stakeoutMultiplier;
+  // 애널라이즈는 위력이 아니라 특성 배율 — 뒤의 가변 위력 계산이 덮지 않고, 위력 체인에서 한 번만 반올림한다(8.3 D3-fix-100)
+  c.abilityOffenseMultiplier = _d0.abilityOffenseMultiplier * stakeoutMultiplier * analyticMultiplier;
   c.contextBasePower = fieldAdjustedMove.power;
   c.statOffenseMultiplier = _d0.statOffenseMultiplier * stakeoutMultiplier;
   c.abilityDefenseMultiplier = _d0.abilityDefenseMultiplier;
@@ -919,10 +920,6 @@ function resolveVariablePower(c: PreHitCtx) {
   if (c.attackerAbility?.tradesSecondaryEffectForPower && hasSheerForceSecondaryEffect(c.effectiveMove)) {
     c.effectiveMove = {
       ...c.effectiveMove,
-      power:
-        c.effectiveMove.power !== null
-          ? Math.round(c.effectiveMove.power * c.attackerAbility.tradesSecondaryEffectForPower)
-          : c.effectiveMove.power,
       inflictsStatus: undefined,
       // target: "self"인 항목(반동성 자기 예약 등)은 그대로 두고, 상대를 향한 것만 제거한다.
       inflictsVolatile: c.effectiveMove.inflictsVolatile?.filter((v) => v.target !== "opponent"),
@@ -932,6 +929,7 @@ function resolveVariablePower(c: PreHitCtx) {
         (s) => !(s.target === "opponent" || (s.target === "self" && (s.delta ?? 0) > 0)),
       ),
     };
+    c.abilityOffenseMultiplier *= c.attackerAbility.tradesSecondaryEffectForPower; // 위력이 아니라 특성 배율(Showdown onBasePower, 8.3 D3-fix-100)
     c.sheerForceAbilityName = c.attackerAbility.name;
   }
 
@@ -1081,7 +1079,7 @@ function applyConditionalPower(c: PreHitCtx) {
   // 도구 자체의 onTakeItem만 본다) — 그래서 방어자 특성을 넘기지 않는다. 메가스톤 제외는 isItemRemovable 안에 그대로 있다.
   if (c.effectiveMove.power !== null) {
     const ko = getKnockOffPowerMultiplier(c.effectiveMove, c.defender.currentItemId ? getItem(c.defender.currentItemId) : undefined, false);
-    if (ko !== 1) c.effectiveMove = { ...c.effectiveMove, power: Math.floor(c.effectiveMove.power * ko) };
+    if (ko !== 1) c.effectiveMove = { ...c.effectiveMove, powerChainMultiplier: ko };
   }
   // 돌림노래(8.3 A2, Showdown round): 같은 턴에 앞서 쓰인 돌림노래가 있으면 2배(60→120, 누적 없음). 연속 턴 사용은 세지 않는다.
   // 마커는 포켓몬이 아니라 배틀 상태 — 앞선 포켓몬이 레드카드로 교체돼도 뒤에 대기 중인 행동은 2배다. 호출 기술(잠꼬대·흉내쟁이)로 나온 쪽은
@@ -1102,7 +1100,7 @@ function applyConditionalPower(c: PreHitCtx) {
   }
   // 솔라빔·솔라블레이드: 비·모래바람·눈에서만 위력 절반(날씨 없음·쾌청은 정상). 메가솔라 보유자는 어느 날씨든 정상(8.3 D3-fix-22).
   if (c.effectiveMove.power !== null && solarPowerHalved(c.effectiveMove, activeWeather(c.state), c.attackerAbility?.treatsOwnWeatherAsSun)) {
-    c.effectiveMove = { ...c.effectiveMove, power: Math.floor(c.effectiveMove.power / 2) };
+    c.effectiveMove = { ...c.effectiveMove, powerChainMultiplier: 0.5 };
   }
 
 

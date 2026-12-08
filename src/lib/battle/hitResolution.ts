@@ -22,7 +22,7 @@ import { getWeatherDamageMultiplier, getWeatherDefenseMultiplier } from "@/lib/w
 import { FIELD_DURATION, getFieldDamageMultiplier, isStatusBlockedByField } from "@/lib/fieldEffects";
 import { getBerryDefenseResult, getEnduranceResult, getItemCritStageBonus, getItemBasePowerMultiplier, getItemFinalMultiplier, getMentalHerbCureResult, healWithBigRoot } from "@/lib/itemEffects";
 import { effectiveHeldItem } from "./turnOrderInputs";
-import { STRUGGLE_MOVE, WEATHER_DURATION, layHazard, weatherRockBonusOfItem, setEffectiveAbility, activeWeather, applyMimicryForm, consumeItem, contraryDelta, hasLivingReserve, isFainted, isForcedSwitchBlocked, rollMultiHitCount, sideOf, statDropBlockStatsOf, statusImmunitiesOf, type BattleFighterState, type BattleState } from "./state";
+import { STRUGGLE_MOVE, WEATHER_DURATION, layHazard, weatherRockBonusOfItem, setEffectiveAbility, activeWeather, applyMimicryForm, consumeItem, contraryDelta, hasLivingReserve, isFainted, isForcedSwitchBlocked, isItemRemovable, rollMultiHitCount, sideOf, statDropBlockStatsOf, statusImmunitiesOf, type BattleFighterState, type BattleState } from "./state";
 import { applyAbilityGainEntry, triggerTerrainSeeds } from "./switching";
 import { cureStatusWithBerry, reflectSynchronize } from "./synchronize";
 
@@ -1180,19 +1180,19 @@ function applyThiefAndSelfDestruct(c: HitCtx) {
   // (currentItemId 없음)면 그 자리에서 상대가 지닌 도구를 빼앗는다. damage(이론상 수치)를
   // 쓰면 탈(Disguise)처럼 데미지가 전부 무효화된 히트도 "명중"으로 잘못 취급된다. 자신이
   // 이미 도구를 지녔으면 발동하지 않고(본가 규칙), 상대도 무도구면 훔칠 게 없어 조용히 아무
-  // 일도 안 일어난다. 대타가 대신 맞았을 때는 상대의 "실제 소지품"과 무관한 인형에 닿은
-  // 것이므로 훔치지 않는다.
+  // 일도 안 일어난다. Showdown `magician`은 `move.hitTargets`(맞힌 대상)를 본다 — 대타가 대신 맞아도, 탈이 막아도 훔친다(8.3 D3-fix-100).
+  // 내던지기는 제외, 매지션 쪽이 쓰러졌으면 `setItem` 실패로 못 훔친다. 메가스톤·점착은 isItemRemovable(도둑질과 같은 판정).
 
   if (
     c.isDamaging &&
-    (c.actualDamageDealt > 0 || c.enduredProtectMoveName !== undefined) &&
-    !c.hitSubstitute &&
+    (c.actualDamageDealt > 0 || c.enduredProtectMoveName !== undefined || c.hitNegatedByAbilityName !== undefined) &&
+    !c.effectiveMove.flingsHeldItem &&
     c.attackerAbility?.stealsItemOnDamagingHit &&
+    !isFainted(c.attacker) &&
     !c.attacker.currentItemId &&
-    c.defender.currentItemId &&
-    !c.defenderAbility?.preventsItemLoss // 점착: 이 특성이면 매지션에게 도구를 빼앗기지 않는다
+    isItemRemovable(c.defender, c.defenderAbility)
   ) {
-    const stolenItem = getItem(c.defender.currentItemId);
+    const stolenItem = getItem(c.defender.currentItemId!);
     c.stolenItemName = stolenItem?.name;
     c.attacker.currentItemId = c.defender.currentItemId;
     c.attacker.itemConsumed = false; // 새로 얻은 도구라 이전 소모 이력과 무관하게 다시 쓸 수 있다

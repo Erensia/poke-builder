@@ -749,6 +749,8 @@ export interface Move {
   knocksOffTargetItem?: boolean;
   /** 탁쳐서떨구기: 떨어뜨릴 수 있는 도구를 지닌 상대에게는 위력이 이 배율만큼 올라간다(1.5) */
   targetItemPowerMultiplier?: number;
+  /** 계산 중에만 쓴다(8.3 D3-fix-100): 위력 4096 체인 끝에 곱할 기술 자체 배율(Showdown move onBasePower, 우선도 0). 탁쳐서떨구기 ×1.5, 솔라빔·솔라블레이드 ×0.5 */
+  powerChainMultiplier?: number;
   /** 도둑질·탐내기: 데미지를 줬고(대타 제외) 자신이 도구가 없으면 상대 도구를 빼앗는다. 메가스톤·점착이면 못 빼앗는다 */
   stealsTargetItem?: boolean;
   /** 벌레먹기·쪼아대기: 데미지를 줬고(대타 제외) 상대가 나무열매를 지니고 있으면 그 열매를 먹어 효과를 받는다(상대는 열매를 잃는다). 점착이면 못 먹는다 */

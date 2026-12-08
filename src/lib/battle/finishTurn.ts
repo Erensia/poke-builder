@@ -14,7 +14,7 @@ import { resolveMoveContext } from "@/lib/moveContext";
 import { computeFieldEndOfTurnHeal } from "@/lib/fieldEffects";
 import { calmRampageIfAsleep } from "./rampage";
 import { getHpThresholdBerryHeal, getStatusCureBerryResult, healWithBigRoot, shouldTriggerWhiteHerb } from "@/lib/itemEffects";
-import { NO_STATUS_SELF_CURE_ABILITY_NAMES, SANDSTORM_IMMUNE_ABILITY_NAMES, abilityOf, healFighter, activeWeather, applyForecastForm, consumeItem, contraryDelta, hasLivingReserve, isFainted, isForcedSwitchBlocked, isSideWiped, opponentKey, sideOf, statDropBlockStatsOf, type BattleFighterState, type BattleState, clearNegativeStages, countLoweredStats, ownStatDropRises } from "./state";
+import { NO_STATUS_SELF_CURE_ABILITY_NAMES, SANDSTORM_IMMUNE_ABILITY_NAMES, abilityOf, healFighter, activeWeather, applyForecastForm, consumeItem, contraryDelta, hasLivingReserve, isFainted, isForcedSwitchBlocked, isSemiInvulnerable, isSideWiped, opponentKey, sideOf, statDropBlockStatsOf, type BattleFighterState, type BattleState, clearNegativeStages, countLoweredStats, ownStatDropRises } from "./state";
 import { statusBlockReason } from "./statusBlock";
 import { type RunTurnContext, type RunTurnOutcome } from "./runTurn";
 import { actionFailed } from "./moveFailure";
@@ -70,8 +70,8 @@ function applyPerishSongCountdown(ctx: EndOfTurnFighterContext): void {
 /** 그래스필드: 매 턴 종료 시 최대 HP 1/16 회복 */
 function applyFieldEndOfTurnHeal(ctx: EndOfTurnFighterContext): void {
   const { state, key, fighter, endOfTurn } = ctx;
-  // 트랙 M4: 그래스필드 회복은 땅에 있는 포켓몬만
-  const fieldHeal = isGrounded(state, fighter) && !hasVolatile(fighter.volatile, "healBlock") ? computeFieldEndOfTurnHeal(state.field, fighter.maxHp) : 0;
+  // 트랙 M4: 그래스필드 회복은 땅에 있는 포켓몬만. 구멍파기·다이빙 등으로 숨은 턴은 제외(Showdown `!isSemiInvulnerable()`, 8.3 D3-fix-100)
+  const fieldHeal = isGrounded(state, fighter) && !isSemiInvulnerable(fighter) && !hasVolatile(fighter.volatile, "healBlock") ? computeFieldEndOfTurnHeal(state.field, fighter.maxHp) : 0;
   if (fieldHeal > 0) {
     fighter.currentHp = Math.min(fighter.maxHp, fighter.currentHp + fieldHeal);
     endOfTurn.push({ actor: key, damage: 0, remainingHp: fighter.currentHp, fainted: false, fieldHeal });
