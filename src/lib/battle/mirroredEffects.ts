@@ -1168,7 +1168,8 @@ function healAndThaw(c: MirroredCtx) {
   if (c.effectiveMove.curesStatus) {
     const { target: cureTarget, status: cureStatus } = c.effectiveMove.curesStatus;
     const target = cureTarget === "self" ? c.attacker : c.defender;
-    if ((cureTarget === "self" || landedOnTarget) && target.status.condition && (!cureStatus || target.status.condition === cureStatus)) {
+    const blockedBySecondaryGuard = cureStatus !== "freeze" && c.secondaryEffectsBlockedByAbility; // 인분: 물거품아리아 치료는 추가효과(8.3 D3-fix-102)
+    if ((cureTarget === "self" || (landedOnTarget && !blockedBySecondaryGuard)) && target.status.condition && (!cureStatus || target.status.condition === cureStatus)) {
       c.curedStatus = target.status.condition;
       c.curedStatusTarget = cureTarget;
       target.status = { ...NO_STATUS_CONDITION };
@@ -1866,7 +1867,7 @@ function protectAndFieldSetup(c: MirroredCtx) {
 
 
   c.hazardSetFailed = false;
-  if (c.effectiveMove.setsHazard !== undefined) {
+  if (c.effectiveMove.setsHazard !== undefined && damagingMoveLanded(c)) { // 암석액스·비검천중파는 맞았을 때만(변화기는 항상 true)
     const hazardSide = c.bounceActive ? c.actorKey : c.defenderKey;
     const hz = sideOf(c.state, hazardSide).hazards;
     let didSet = false;

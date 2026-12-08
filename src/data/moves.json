@@ -1136,6 +1136,7 @@
   },
   {
     "id": "스케일샷",
+    "sheerForce": false,
     "name": "스케일샷",
     "type": "드래곤",
     "category": "physical",
@@ -5748,6 +5749,7 @@
   },
   {
     "id": "물거품아리아",
+    "sheerForce": true,
     "name": "물거품아리아",
     "type": "물",
     "category": "special",
@@ -6923,6 +6925,7 @@
   },
   {
     "id": "트라이어택",
+    "sheerForce": true,
     "name": "트라이어택",
     "type": "노말",
     "category": "special",
@@ -6967,6 +6970,7 @@
   },
   {
     "id": "일렉트로빔",
+    "sheerForce": "powerOnly",
     "name": "일렉트로빔",
     "type": "전기",
     "category": "special",
@@ -7504,6 +7508,7 @@
   },
   {
     "id": "질투의불꽃",
+    "sheerForce": true,
     "name": "질투의불꽃",
     "type": "불꽃",
     "category": "special",
@@ -8861,6 +8866,7 @@
   },
   {
     "id": "섬뜩한주문",
+    "sheerForce": true,
     "reducesTargetLastMovePp": 3,
     "name": "섬뜩한주문",
     "type": "에스퍼",
@@ -9213,6 +9219,7 @@
   },
   {
     "id": "비검천중파",
+    "sheerForce": true,
     "name": "비검천중파",
     "type": "악",
     "category": "physical",
@@ -9866,6 +9873,7 @@
   },
   {
     "id": "암석액스",
+    "sheerForce": true,
     "name": "암석액스",
     "type": "바위",
     "category": "physical",
@@ -9962,6 +9970,7 @@
   },
   {
     "id": "페이탈클로",
+    "sheerForce": true,
     "name": "페이탈클로",
     "type": "독",
     "category": "physical",

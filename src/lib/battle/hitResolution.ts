@@ -1160,7 +1160,7 @@ function applyRecoilAndDrain(c: HitCtx) {
   // 흡수기와는 별개 축이라 같은 행동에서 동시에 발동할 수 있다.
   c.shellBellHealAmount = 0;
   const bodyDamageDealt = c.actualDamageDealt - c.subDamageDealt;
-  if (c.isDamaging && bodyDamageDealt > 0 && c.attacker.currentHp > 0 && c.attackerItem?.damageDealtHealDenominator && !redCardDragsAttacker(c)) { // (8.3 D3-fix-83) 쓰러진 사용자는 회복하지 않는다(Showdown heal: !target.hp → false)
+  if (c.isDamaging && bodyDamageDealt > 0 && c.attacker.currentHp > 0 && c.attackerItem?.damageDealtHealDenominator && !c.sheerForceAbilityName && !redCardDragsAttacker(c)) { // (8.3 D3-fix-83) 쓰러진 사용자는 회복하지 않는다(Showdown heal: !target.hp → false)
     c.shellBellHealAmount = hasVolatile(c.attacker.volatile, "healBlock") ? 0 : Math.floor(bodyDamageDealt / c.attackerItem.damageDealtHealDenominator);
     c.attacker.currentHp = Math.min(c.attacker.maxHp, c.attacker.currentHp + c.shellBellHealAmount);
   }

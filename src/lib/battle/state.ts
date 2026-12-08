@@ -767,6 +767,7 @@ export function hasCourtChangeEffects(side: BattleSide): boolean {
 }
 
 export function hasSheerForceSecondaryEffect(move: Move): boolean {
+  if (move.sheerForce !== undefined) return move.sheerForce === true;
   if (move.power === null && move.fixedDamage === undefined) return false;
   if (move.inflictsStatus && move.inflictsStatus.length > 0) return true; // 이 스키마에서 대상은 항상 상대
   if (move.inflictsVolatile?.some((v) => v.target === "opponent")) return true;
