@@ -1,0 +1,39 @@
+diff --git a/src/lib/battle/mirroredEffects.ts b/src/lib/battle/mirroredEffects.ts
+index 6b3dc10..287aef3 100644
+--- a/src/lib/battle/mirroredEffects.ts
++++ b/src/lib/battle/mirroredEffects.ts
+@@ -1248,7 +1248,7 @@ function healAndThaw(c: MirroredCtx) {
+     const amount = c.effectiveMove.healsWeatherDependent
+       ? weatherHealAmount(healTarget.maxHp, healWeather)
+       : moveHealAmount(healTarget.maxHp, c.effectiveMove.healsFraction!);
+-    c.healedAmount = Math.min(healTarget.maxHp - healTarget.currentHp, amount);
++    c.healedAmount = hasVolatile(healTarget.volatile, "healBlock") ? 0 : Math.min(healTarget.maxHp - healTarget.currentHp, amount);
+     healTarget.currentHp += c.healedAmount;
+   }
+ 
+diff --git a/src/lib/battle/preHitEffects.ts b/src/lib/battle/preHitEffects.ts
+index f02afd0..c9885e2 100644
+--- a/src/lib/battle/preHitEffects.ts
++++ b/src/lib/battle/preHitEffects.ts
+@@ -705,6 +705,7 @@ function handleChargeAndCopyMoves(c: PreHitCtx) {
+ 
+   // 잠꼬대·흉내쟁이가 부른 기술은 위 게이트를 거치지 않았으므로 쓰러진 대상에 대해 한 번 더 판정한다(8.3 D3-fix-56 R-i). 부른 기술 이름은 로그에 남긴다.
+   if (c.sleepTalkCalledMoveName || c.copycatCalledMoveName) {
++    if (hasVolatile(c.attacker.volatile, "healBlock") && isHealingMove(c.move)) return { value: c.blocked("moveRestricted", 0, { moveRestrictionKind: "healBlock", sleepTalkCalledMoveName: c.sleepTalkCalledMoveName, copycatCalledMoveName: c.copycatCalledMoveName }) };
+     const r = noTargetGate(c, true, { sleepTalkCalledMoveName: c.sleepTalkCalledMoveName, copycatCalledMoveName: c.copycatCalledMoveName });
+     if (r) return r;
+     // 부른 기술은 부른 쪽 우선도(짓궂은마음 +1 포함)를 이어받는다 — Showdown useMoveInner 474행. 순서는 [notarget] → 여왕의위엄 → 사이코필드(8.3 D3-fix-66 E8-63)
+diff --git a/src/lib/battle/state.ts b/src/lib/battle/state.ts
+index 35be2a5..6297665 100644
+--- a/src/lib/battle/state.ts
++++ b/src/lib/battle/state.ts
+@@ -794,7 +794,8 @@ export function isHealingMove(move: Move): boolean {
+     !!move.drainsFromTargetAttackStat ||
+     move.drainFraction !== undefined ||
+     !!move.setsHealingWish ||
+-    !!move.inflictsVolatile?.some((v) => v.volatile === "wish")
++    !!move.inflictsVolatile?.some((v) => v.volatile === "wish") ||
++    !!move.revivesFaintedAlly
+   );
+ }
+ 

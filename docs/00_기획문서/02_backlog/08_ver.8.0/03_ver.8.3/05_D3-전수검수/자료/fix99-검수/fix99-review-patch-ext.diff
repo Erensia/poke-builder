@@ -1,0 +1,139 @@
+diff --git a/src/lib/battle/mirroredEffects.ts b/src/lib/battle/mirroredEffects.ts
+index 6b3dc10..976ec9a 100644
+--- a/src/lib/battle/mirroredEffects.ts
++++ b/src/lib/battle/mirroredEffects.ts
+@@ -20,7 +20,7 @@ import { reflectSynchronize } from "./synchronize";
+ import { eatBerryNow } from "./fling";
+ import { type ItemEffectLog, type SpinCleared, type SpinClearedHazard } from "@/types/battle";
+ import { cureConditionsBlockedByAbility, isFixedAbility, isUncopyableAbility } from "./abilityChange";
+-import { abilityStatusImmunitiesOf, SWITCH_PASS_MOVE_ID, layHazard, setEffectiveAbility, activeWeather, applyTransform, consumeItem, contraryDelta, contraryMoveFor, emptyHazardState, hasCourtChangeEffects, hasLivingReserve, isFainted, isItemRemovable, sideOf, statDropBlockStatsOf, statusImmunitiesOf, type BattleFighterState, type BattleState, clearNegativeStages, countLoweredStats, ownStatDropRises } from "./state";
++import { moveRestrictionOf, abilityStatusImmunitiesOf, SWITCH_PASS_MOVE_ID, layHazard, setEffectiveAbility, activeWeather, applyTransform, consumeItem, contraryDelta, contraryMoveFor, emptyHazardState, hasCourtChangeEffects, hasLivingReserve, isFainted, isItemRemovable, sideOf, statDropBlockStatsOf, statusImmunitiesOf, type BattleFighterState, type BattleState, clearNegativeStages, countLoweredStats, ownStatDropRises } from "./state";
+ import { applyAbilityGainEntry, triggerTerrainSeeds } from "./switching";
+ import { restFailure, statusBlockReason } from "./statusBlock";
+ 
+@@ -1239,8 +1239,10 @@ function healAndThaw(c: MirroredCtx) {
+   // 잠자기는 위에서 이미 별도 처리했으니 여기선 건드리지 않는다.
+   c.healedAmount = 0;
+ 
+-  if (!c.effectiveMove.restSleep && (c.effectiveMove.healsFraction !== undefined || c.effectiveMove.healsWeatherDependent)) {
++  if (!c.effectiveMove.restSleep && !c.bounceUserBlock?.bouncerRestriction && (c.effectiveMove.healsFraction !== undefined || c.effectiveMove.healsWeatherDependent)) {
+     c.healedTarget = c.effectiveMove.healsTarget ?? "self";
++    // 상대를 회복시키는 기술(치유파동)은 방어·대타에 막히면 회복도 없다(Showdown protect·substitute — 8.3 D3-fix-99 검수 R3)
++    const blockedOnTarget = c.healedTarget === "opponent" && (!c.hit || c.blockedByProtect || c.opponentEffectsBlocked);
+     const healTarget = c.healedTarget === "self" ? c.attacker : c.defender;
+     // 메가솔라: 자신이 쓰는 광합성·달빛류(자기 회복)의 회복량이 항상 쾌청 기준(2/3)이 된다.
+     const healWeather =
+@@ -1248,7 +1250,8 @@ function healAndThaw(c: MirroredCtx) {
+     const amount = c.effectiveMove.healsWeatherDependent
+       ? weatherHealAmount(healTarget.maxHp, healWeather)
+       : moveHealAmount(healTarget.maxHp, c.effectiveMove.healsFraction!);
+-    c.healedAmount = Math.min(healTarget.maxHp - healTarget.currentHp, amount);
++    // 회복봉인: 회복받는 쪽 기준(Showdown heal → TryHeal) — 치유파동이 봉인 걸린 상대를 못 고친다(8.3 D3-fix-99)
++    c.healedAmount = blockedOnTarget || hasVolatile(healTarget.volatile, "healBlock") ? 0 : Math.min(healTarget.maxHp - healTarget.currentHp, amount);
+     healTarget.currentHp += c.healedAmount;
+   }
+ 
+@@ -1968,12 +1971,15 @@ export function resolveMirroredMoveEffects(input: MirroredMoveEffectsInput) {
+     // 반사된 기술은 반사한 쪽이 원래 사용자에게 새로 쓰는 것이라 사용자의 대타·황금몸·가루 면역·방음·방탄이 다시 판정한다(Showdown: 매직미러 → 면역 → 대타 순). 맞바뀐 뒤 attacker = 반사한 쪽(사용자의 틈새포착은 끼어들 수 없다).
+     // 덮어쓰지 않고 누적한다(S1) — 이 뒤 `!c.opponentEffectsBlocked` 게이트가 사용자의 차단을 존중한다.
+     c.bounceUserBlock = opponentEffectBlockers(c.move, c.attackerAbility, c.defender, c.defenderAbility);
++    // 반사한 쪽(이제 attacker)의 사용 제한이 가장 먼저다 — Showdown 매직미러 → useMove → ModifyMove(cant). 흡수·면역·대타는 보지 않는다(8.3 D3-fix-99)
++    const bouncerRestriction = moveRestrictionOf(c.attacker, c.move, c.state);
++    if (bouncerRestriction) c.bounceUserBlock = { substitute: false, powder: false, bouncerRestriction, any: true };
+     // 상성 면역을 존중하는 변화기(전기자석파)는 원래 사용자의 타입으로 상성을 다시 본다 — 직접 경로(preHitEffects)와 같은 함수(8.3 D3-fix-95, E10-18)
+     // 흡수 특성은 TryHit 단계라 상성 면역·대타보다 먼저 막고 이득을 준다(Showdown 매직미러 → useMove → TryHit)
+     const bounceCtx = resolveMoveContext(c.attackerAbility, c.move, c.defender.types, c.defenderAbility, {
+       weather: activeWeather(c.state), defenderItem: c.defenderItem, defenderGrounded: isGrounded(c.state, c.defender, c.defenderAbility), field: c.state.field,
+     });
+-    const absorb = bounceCtx.absorbedByDefenderAbility ? c.defenderAbility?.absorbsType : undefined;
++    const absorb = !bouncerRestriction && bounceCtx.absorbedByDefenderAbility ? c.defenderAbility?.absorbsType : undefined;
+     if (absorb) {
+       for (const change of absorb.selfStatChanges ?? []) c.defender.stages = applyStageDelta(c.defender.stages, change.stat, contraryDelta(c.defender, change.delta));
+       if (absorb.boostsOwnMoveTypeMultiplier) c.defender.ownMoveTypeBoosts = { ...c.defender.ownMoveTypeBoosts, [absorb.type]: absorb.boostsOwnMoveTypeMultiplier };
+@@ -1983,7 +1989,7 @@ export function resolveMirroredMoveEffects(input: MirroredMoveEffectsInput) {
+         c.defender.currentHp += heal;
+       }
+       c.bounceUserBlock = { goldBodyAbilityName: undefined, substitute: false, powder: false, absorbedMoveType: absorb.type, absorbAbilityName: c.defenderAbility!.name, absorbHealAmount: heal, any: true };
+-    } else if (c.move.respectsTypeImmunity && bounceCtx.typeEffectiveness === 0) {
++    } else if (!bouncerRestriction && c.move.respectsTypeImmunity && bounceCtx.typeEffectiveness === 0) {
+       // 상성 면역은 가루 면역·대타보다 먼저다(Showdown hitStepTypeImmunity) — 뒤 단계 사유는 지운다(로그 한 줄)
+       c.bounceUserBlock = { goldBodyAbilityName: undefined, substitute: false, powder: false, typeImmune: true, any: true };
+     }
+diff --git a/src/lib/battle/preHitEffects.ts b/src/lib/battle/preHitEffects.ts
+index f02afd0..a4d8571 100644
+--- a/src/lib/battle/preHitEffects.ts
++++ b/src/lib/battle/preHitEffects.ts
+@@ -21,7 +21,7 @@ import { WEIGHT_MOVE_FALLBACK_POWER, absoluteWeightPowerValue, computeDamage, sh
+ import { applyWeatherBall, solarPowerHalved } from "@/lib/weatherEffects";
+ import { applyFieldPulse, getFieldPowerMultiplier, isMagicBounceReflectable, isOpponentTargetingMove, isPriorityMoveBlockedByField, isStatusBlockedByField, opponentEffectBlockers, targetsFoePokemon } from "@/lib/fieldEffects";
+ import { computeBattleHitChance, toxicNeverMisses } from "./hitChance";
+-import { CONFUSION_SELF_HIT_MOVE, STRUGGLE_MOVE, abilityOf, activeWeather, consumeItem, contraryDelta, contraryMoveFor, hasSheerForceSecondaryEffect, fighterWeightKg, isFainted, isHealingMove, opponentKey, sideOf, statusImmunitiesOf, type BattleFighterState, type BattleState } from "./state";
++import { CONFUSION_SELF_HIT_MOVE, STRUGGLE_MOVE, abilityOf, moveRestrictionOf, activeWeather, consumeItem, contraryDelta, contraryMoveFor, hasSheerForceSecondaryEffect, fighterWeightKg, isFainted, opponentKey, sideOf, statusImmunitiesOf, type BattleFighterState, type BattleState } from "./state";
+ 
+ /** resolvePreHitEffects의 단계 사이에서 공유되는 값 — 한 단계 안에서만 쓰는 변수는 각 단계 함수의 지역 변수다 */
+ interface PreHitCtx {
+@@ -476,11 +476,7 @@ function checkActionBlockers(c: PreHitCtx) {
+     if (hasVolatile(c.defender.volatile, "imprison") && c.defender.remainingPp[c.move.id] !== undefined) {
+       restrictionBlockedKind ??= "imprison";
+     }
+-    // 회복봉인·지옥찌르기(6.3 B2): 걸린 동안 회복 기술 / 소리 기술은 못 쓴다 (턴 종료에 카운터가 줄어든다)
+-    if (hasVolatile(c.attacker.volatile, "healBlock") && isHealingMove(c.move)) restrictionBlockedKind ??= "healBlock";
+-    if (hasVolatile(c.attacker.volatile, "throatChop") && (c.move.classification ?? []).includes("소리")) restrictionBlockedKind ??= "throatChop";
+-    // 중력(트랙 M4): 공중으로 뛰어오르는 기술은 못 쓴다
+-    if (c.state.gravityTurnsRemaining !== undefined && c.move.blockedByGravity) restrictionBlockedKind ??= "gravity";
++    restrictionBlockedKind ??= moveRestrictionOf(c.attacker, c.move, c.state);
+     // 발버둥은 이 제약들을 전부 무시하고 나간다(본가 규칙): 앙코르로 변화기가 강제됐는데 도발로
+     // 그 변화기를 못 쓰는 등, 고를 수 있는 기술이 하나도 없을 때의 폴백. 지속 턴수는 위에서 이미
+     // 소모시켰으므로 앙코르·도발·사슬묶기 카운트다운은 정상 진행된다(백로그 §7-5).
+@@ -705,6 +701,9 @@ function handleChargeAndCopyMoves(c: PreHitCtx) {
+ 
+   // 잠꼬대·흉내쟁이가 부른 기술은 위 게이트를 거치지 않았으므로 쓰러진 대상에 대해 한 번 더 판정한다(8.3 D3-fix-56 R-i). 부른 기술 이름은 로그에 남긴다.
+   if (c.sleepTalkCalledMoveName || c.copycatCalledMoveName) {
++    // Showdown useMoveInner: ModifyMove(회복봉인·지옥찌르기·중력의 cant)가 [notarget]보다 먼저다(8.3 D3-fix-99)
++    const moveRestrictionKind = moveRestrictionOf(c.attacker, c.move, c.state);
++    if (moveRestrictionKind) return { value: c.blocked("moveRestricted", 0, { moveRestrictionKind, sleepTalkCalledMoveName: c.sleepTalkCalledMoveName, copycatCalledMoveName: c.copycatCalledMoveName }) };
+     const r = noTargetGate(c, true, { sleepTalkCalledMoveName: c.sleepTalkCalledMoveName, copycatCalledMoveName: c.copycatCalledMoveName });
+     if (r) return r;
+     // 부른 기술은 부른 쪽 우선도(짓궂은마음 +1 포함)를 이어받는다 — Showdown useMoveInner 474행. 순서는 [notarget] → 여왕의위엄 → 사이코필드(8.3 D3-fix-66 E8-63)
+diff --git a/src/lib/battle/state.ts b/src/lib/battle/state.ts
+index 35be2a5..47183be 100644
+--- a/src/lib/battle/state.ts
++++ b/src/lib/battle/state.ts
+@@ -794,10 +794,23 @@ export function isHealingMove(move: Move): boolean {
+     !!move.drainsFromTargetAttackStat ||
+     move.drainFraction !== undefined ||
+     !!move.setsHealingWish ||
+-    !!move.inflictsVolatile?.some((v) => v.volatile === "wish")
++    !!move.inflictsVolatile?.some((v) => v.volatile === "wish") ||
++    !!move.revivesFaintedAlly
+   );
+ }
+ 
++/**
++ * 회복봉인·지옥찌르기(6.3 B2)·중력(트랙 M4): 회복 기술 / 소리 기술 / 공중으로 뛰어오르는 기술은 못 쓴다.
++ * Showdown은 셋을 onModifyMove로도 막아, 잠꼬대·흉내쟁이가 부른 기술과 매직미러가 되받는 기술에도 걸린다(8.3 D3-fix-99).
++ * 앙코르·도발·사슬묶기·트집·봉인은 고른 기술만 본다(onBeforeMove·onDisableMove).
++ */
++export function moveRestrictionOf(fighter: BattleFighterState, move: Move, state: BattleState): "healBlock" | "throatChop" | "gravity" | undefined {
++  if (hasVolatile(fighter.volatile, "healBlock") && isHealingMove(move)) return "healBlock";
++  if (hasVolatile(fighter.volatile, "throatChop") && (move.classification ?? []).includes("소리")) return "throatChop";
++  if (state.gravityTurnsRemaining !== undefined && move.blockedByGravity) return "gravity";
++  return undefined;
++}
++
+ /** 도구를 지니고 있고 메가스톤이 아니며 점착(preventsItemLoss)이 아니면 떨어뜨리기·빼앗기·먹기 대상이 된다 */
+ export function isItemRemovable(fighter: BattleFighterState, ability: Ability | undefined): boolean {
+   return !!fighter.currentItemId && getItem(fighter.currentItemId)?.category !== "mega-stone" && !ability?.preventsItemLoss;
+diff --git a/src/lib/fieldEffects.ts b/src/lib/fieldEffects.ts
+index 4192846..0b8f47a 100644
+--- a/src/lib/fieldEffects.ts
++++ b/src/lib/fieldEffects.ts
+@@ -148,6 +148,8 @@ export interface OpponentEffectBlockers {
+   absorbedMoveType?: PokemonType;
+   absorbAbilityName?: string;
+   absorbHealAmount?: number;
++  /** 반사한 쪽이 회복봉인·지옥찌르기·중력으로 그 기술을 못 쓴다(Showdown ModifyMove cant, 8.3 D3-fix-99) — 호출부(반사 구간)가 채운다 */
++  bouncerRestriction?: "healBlock" | "throatChop" | "gravity";
+   /** 위 사유 중 하나라도 있는가 */
+   any: boolean;
+ }
