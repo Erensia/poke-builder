@@ -23,6 +23,7 @@ import {
   computeBulkPower,
   computeAttackTerm,
   rankStageMultiplier,
+  damageStages,
   reversalPowerFromHp,
   gyroBallPowerFromSpeeds,
   electroBallPowerFromSpeeds,
@@ -224,6 +225,8 @@ interface SlotMatchupCtx {
   defenderPokemon: Pokemon;
   attackerStages: StatStages;
   defenderStages: StatStages;
+  /** 데미지에 쓰는 랭크(천진·랭크 무시 기술 반영, 8.3 F12). 위력·스피드·셸암즈 분류는 위의 원래 랭크를 쓴다 */
+  stagesForDamage: ReturnType<typeof damageStages>;
   weather: WeatherKind | undefined;
   field: FieldKind | undefined;
   manualAbilityMultiplier: number | undefined;
@@ -619,11 +622,11 @@ function computeOffense(c: SlotMatchupCtx) {
     itemMultiplier: c.itemMultiplier ?? autoItemMultiplier,
     weatherMultiplier: c.manualWeatherMultiplier ?? c.autoWeatherDamageMultiplier,
     fieldMultiplier: c.manualFieldMultiplier ?? c.autoFieldDamageMultiplier,
-    attackerStages: c.criticalApplies ? clampStages(c.attackerStages, "positive") : c.attackerStages,
+    attackerStages: c.criticalApplies ? clampStages(c.stagesForDamage.attackerStages, "positive") : c.stagesForDamage.attackerStages,
     stabMultiplier: c.stabMultiplier,
     // 속임수(usesTargetAttackStat): 방어자의 공격 실능·랭크로 결정력을 낸다
     defenderRealStats: c.defenderRealStats,
-    defenderStages: c.criticalApplies ? clampStages(c.defenderStages, "positive") : c.defenderStages,
+    defenderStages: c.criticalApplies ? clampStages(c.stagesForDamage.defenderStages, "positive") : c.stagesForDamage.defenderStages,
   });
   if (rawOffensePower === null) return { value: null };
   c.rawOffensePower = rawOffensePower;
@@ -654,7 +657,7 @@ function computeBulk(c: SlotMatchupCtx) {
   c.berryHitsMultiplier = c.berryResult.bulkMultiplier === 1 ? 1 : 1 / (c.firstHitShare / c.berryResult.bulkMultiplier + (1 - c.firstHitShare));
   const finalBulkMultiplier =
     (c.manualBulkMultiplier ?? c.abilityDefense * c.berryHitsMultiplier * c.weatherDefenseMultiplier) * c.screenMultiplier;
-  c.bulkDefenderStages = c.criticalApplies ? clampStages(c.defenderStages, "negative") : c.defenderStages;
+  c.bulkDefenderStages = c.criticalApplies ? clampStages(c.stagesForDamage.defenderStages, "negative") : c.stagesForDamage.defenderStages;
   c.bulkPower = computeBulkPower(c.defenderRealStats, c.resolvedCategory, {
     defenderStages: c.bulkDefenderStages,
     bulkMultiplier: finalBulkMultiplier,
@@ -684,9 +687,9 @@ function buildDamageParts(c: SlotMatchupCtx) {
   const attackTerm = computeAttackTerm(
     c.attackerRealStats,
     c.effectiveMoveFinal,
-    c.criticalApplies ? clampStages(c.attackerStages, "positive") : c.attackerStages,
+    c.criticalApplies ? clampStages(c.stagesForDamage.attackerStages, "positive") : c.stagesForDamage.attackerStages,
     c.defenderRealStats,
-    c.criticalApplies ? clampStages(c.defenderStages, "positive") : c.defenderStages,
+    c.criticalApplies ? clampStages(c.stagesForDamage.defenderStages, "positive") : c.stagesForDamage.defenderStages,
   );
   const useAutoDefense = c.manualBulkMultiplier === undefined;
   // 멀티스케일류(풀피일 때만 듣는 방어 특성)는 첫 타만 듣는다. 풀피 가정이면 finalMultiplier는 HP가 깎인 상태(둘째 타 이후) 기준으로 두고,
@@ -824,6 +827,7 @@ export function evaluateSlotMatchup(
   c.finalOffenseMultiplier = c.options.finalOffenseMultiplier === undefined ? 1 : c.options.finalOffenseMultiplier;
   resolveFormsAndAbilities(c);
   resolveVariablePowerMove(c);
+  c.stagesForDamage = damageStages(c.attackerAbility, c.defenderAbility, c.move, c.attackerStages, c.defenderStages);
   {
     const r = computeOffense(c);
     if (r) return r.value;
