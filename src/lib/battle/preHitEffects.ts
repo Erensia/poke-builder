@@ -929,9 +929,18 @@ function resolveVariablePower(c: PreHitCtx) {
       statChanges: c.effectiveMove.statChanges?.filter(
         (s) => !(s.target === "opponent" || (s.target === "self" && (s.delta ?? 0) > 0)),
       ),
+      // 상대 치료 중 물거품아리아(화상)만 추가효과다. 열탕·열사의대지의 해동은 추가효과가 아니라 남는다(SD thawsTarget)
+      curesStatus: c.effectiveMove.curesStatus?.target === "opponent" && c.effectiveMove.curesStatus.status !== "freeze" ? undefined : c.effectiveMove.curesStatus,
+      inflictsRandomStatus: undefined,
+      burnsTargetIfStatRoseThisTurn: undefined,
+      reducesTargetLastMovePp: undefined,
+      setsHazard: undefined,
+      hazardClear: undefined, // 고속스핀·킬러스핀은 정리도 하지 않는다(Showdown !move.hasSheerForce)
     };
     c.abilityOffenseMultiplier *= c.attackerAbility.tradesSecondaryEffectForPower; // 위력이 아니라 특성 배율(Showdown onBasePower, 8.3 D3-fix-100)
     c.sheerForceAbilityName = c.attackerAbility.name;
+  } else if (c.attackerAbility?.tradesSecondaryEffectForPower && c.effectiveMove.sheerForce === "powerOnly") {
+    c.abilityOffenseMultiplier *= c.attackerAbility.tradesSecondaryEffectForPower;
   }
 
   // 기사회생(Reversal)·바둥바둥(Flail, F-2): power가 null인 채로 오고, 사용자의 현재 HP 비율에 따라 위력이 정해진다.

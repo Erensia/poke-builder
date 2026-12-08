@@ -44,6 +44,8 @@ interface StatChangeEffect {
 }
 
 export interface Move {
+  /** 우격다짐 대상 여부 — 효과 필드 모양 추론을 덮어쓴다(Showdown secondaries). "powerOnly" = 위력만 오르고 효과·반동은 그대로(hasSheerForceBoost) */
+  sheerForce?: boolean | "powerOnly";
   id: string;
   name: string;
   /** 아직 수치를 확인하지 못한 TODO 기술은 null */

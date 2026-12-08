@@ -243,7 +243,7 @@ function selfHpRateOf(ctx: MoveHitContext, move: Move, estimate: MoveHitEstimate
     // 매직가드는 해감액 피해를 받지 않는다(회복도 없음 — 엔진 applyDrainHeal과 같게)
     loss += defenderAbility?.reverseDrainHealsToDamage ? (magicGuard ? 0 : drained) : -drained * getDrainHealMultiplier(attackerItem);
   }
-  if (attackerItem?.damageDealtHealDenominator) loss -= dealt / attackerItem.damageDealtHealDenominator;
+  if (attackerItem?.damageDealtHealDenominator && !sheerForce) loss -= dealt / attackerItem.damageDealtHealDenominator;
   return loss / maxHp;
 }
 
