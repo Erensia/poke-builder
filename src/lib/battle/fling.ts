@@ -7,7 +7,7 @@ import { isStatusBlockedByField } from "@/lib/fieldEffects";
 import { isGrounded } from "./grounding";
 import { getMove } from "@/lib/data";
 import { shouldTriggerWhiteHerb } from "@/lib/itemEffects";
-import { activeWeather, clearNegativeStages, opponentKey, sideOf, statusImmunitiesOf, type BattleFighterState, type BattleState } from "./state";
+import { activeWeather, clearNegativeStages, healFighter, opponentKey, sideOf, statusImmunitiesOf, type BattleFighterState, type BattleState } from "./state";
 import { type FighterKey, type FlingEffectResult } from "@/types/battle";
 
 
@@ -91,10 +91,7 @@ export function eatBerryNow(fighter: BattleFighterState, item: Item): NonNullabl
     ? Math.floor(fighter.maxHp / item.healsBelowHalfHpDenominator)
     : (item.healsBelowHalfHpFlat ?? 0);
   // 회복봉인 중이면 열매는 먹히되 회복만 0(8.3 A3 — 던지기·다과회·벌레먹기/쪼아대기 공통)
-  if (heal > 0 && !hasVolatile(fighter.volatile, "healBlock")) {
-    const healed = Math.min(fighter.maxHp - fighter.currentHp, heal);
-    fighter.currentHp += healed;
-    berry.healed = healed;
-  }
+  // 회복봉인이면 healed를 비워 두고, 풀 HP면 0을 남긴다(기존 출력 유지) — healFighter 반환값만으로는 둘을 구분할 수 없어 가드를 둔다
+  if (heal > 0 && !hasVolatile(fighter.volatile, "healBlock")) berry.healed = healFighter(fighter, heal);
   return berry;
 }

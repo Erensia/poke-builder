@@ -20,7 +20,7 @@ import { reflectSynchronize } from "./synchronize";
 import { eatBerryNow } from "./fling";
 import { type ItemEffectLog, type SpinCleared, type SpinClearedHazard } from "@/types/battle";
 import { cureConditionsBlockedByAbility, isFixedAbility, isUncopyableAbility } from "./abilityChange";
-import { moveRestrictionOf, abilityStatusImmunitiesOf, SWITCH_PASS_MOVE_ID, layHazard, setEffectiveAbility, activeWeather, applyTransform, consumeItem, contraryDelta, contraryMoveFor, emptyHazardState, hasCourtChangeEffects, hasLivingReserve, isFainted, isItemRemovable, sideOf, statDropBlockStatsOf, statusImmunitiesOf, type BattleFighterState, type BattleState, clearNegativeStages, countLoweredStats, ownStatDropRises } from "./state";
+import { healFighter, moveRestrictionOf, abilityStatusImmunitiesOf, SWITCH_PASS_MOVE_ID, layHazard, setEffectiveAbility, activeWeather, applyTransform, consumeItem, contraryDelta, contraryMoveFor, emptyHazardState, hasCourtChangeEffects, hasLivingReserve, isFainted, isItemRemovable, sideOf, statDropBlockStatsOf, statusImmunitiesOf, type BattleFighterState, type BattleState, clearNegativeStages, countLoweredStats, ownStatDropRises } from "./state";
 import { applyAbilityGainEntry, triggerTerrainSeeds } from "./switching";
 import { restFailure, statusBlockReason } from "./statusBlock";
 
@@ -242,8 +242,7 @@ function eatBerriesAndPayHp(c: MirroredCtx) {
         (berry.healsBelowHalfHpDenominator
           ? Math.floor(c.attacker.maxHp / berry.healsBelowHalfHpDenominator)
           : (berry.healsBelowHalfHpFlat ?? 0)) * ripenMult;
-      c.stuffCheeksBerryHeal = hasVolatile(c.attacker.volatile, "healBlock") ? 0 : Math.min(c.attacker.maxHp - c.attacker.currentHp, rawHeal); // 봉인 중이면 소비는 그대로, 회복만 0(8.3 A3)
-      c.attacker.currentHp += c.stuffCheeksBerryHeal;
+      c.stuffCheeksBerryHeal = healFighter(c.attacker, rawHeal); // 봉인 중이면 소비는 그대로, 회복만 0(8.3 A3)
       consumeItem(c.attacker);
     }
   }
@@ -1251,8 +1250,7 @@ function healAndThaw(c: MirroredCtx) {
       ? weatherHealAmount(healTarget.maxHp, healWeather)
       : moveHealAmount(healTarget.maxHp, c.effectiveMove.healsFraction!);
     // 회복봉인: 회복받는 쪽 기준(Showdown heal → TryHeal) — 치유파동이 봉인 걸린 상대를 못 고친다(8.3 D3-fix-99)
-    c.healedAmount = blockedOnTarget || hasVolatile(healTarget.volatile, "healBlock") ? 0 : Math.min(healTarget.maxHp - healTarget.currentHp, amount);
-    healTarget.currentHp += c.healedAmount;
+    c.healedAmount = blockedOnTarget ? 0 : healFighter(healTarget, amount);
   }
 
   // 꿀꺽(healsByStockpile, 트랙 M1): 비축 1/2/3이면 최대 HP 1/4·1/2·전부 회복, 스택과 그만큼의 방어·특방 랭크를
@@ -1264,8 +1262,7 @@ function healAndThaw(c: MirroredCtx) {
       c.stockpileHealFailed = true;
     } else {
       c.healedTarget = "self";
-      c.healedAmount = Math.min(c.attacker.maxHp - c.attacker.currentHp, swallowHealAmount(c.attacker.maxHp, spent));
-      c.attacker.currentHp += c.healedAmount;
+      c.healedAmount = healFighter(c.attacker, swallowHealAmount(c.attacker.maxHp, spent));
       c.attacker.stockpileCount = 0;
       c.attacker.stages = applyStageDelta(applyStageDelta(c.attacker.stages, "def", contraryDelta(c.attacker, -spent)), "spd", contraryDelta(c.attacker, -spent));
     }
@@ -1294,9 +1291,7 @@ function statSwapEffects(c: MirroredCtx) {
         c.liquidOozeDamage += ooze;
         c.liquidOozeAbilityName = c.defenderAbility.name;
       } else {
-        const gain = Math.min(c.attacker.maxHp - c.attacker.currentHp, healWithBigRoot(targetAtk, c.attackerItem));
-        c.attacker.currentHp += gain;
-        c.healedAmount = gain;
+        c.healedAmount = healFighter(c.attacker, healWithBigRoot(targetAtk, c.attackerItem));
         c.healedTarget = "self";
       }
     }
@@ -1984,10 +1979,7 @@ export function resolveMirroredMoveEffects(input: MirroredMoveEffectsInput) {
       for (const change of absorb.selfStatChanges ?? []) c.defender.stages = applyStageDelta(c.defender.stages, change.stat, contraryDelta(c.defender, change.delta));
       if (absorb.boostsOwnMoveTypeMultiplier) c.defender.ownMoveTypeBoosts = { ...c.defender.ownMoveTypeBoosts, [absorb.type]: absorb.boostsOwnMoveTypeMultiplier };
       let heal = 0;
-      if (absorb.healsFraction && !hasVolatile(c.defender.volatile, "healBlock")) {
-        heal = Math.min(c.defender.maxHp - c.defender.currentHp, Math.floor(c.defender.maxHp * absorb.healsFraction));
-        c.defender.currentHp += heal;
-      }
+      if (absorb.healsFraction) heal = healFighter(c.defender, Math.floor(c.defender.maxHp * absorb.healsFraction));
       c.bounceUserBlock = { goldBodyAbilityName: undefined, substitute: false, powder: false, absorbedMoveType: absorb.type, absorbAbilityName: c.defenderAbility!.name, absorbHealAmount: heal, any: true };
     } else if (!bouncerRestriction && c.move.respectsTypeImmunity && bounceCtx.typeEffectiveness === 0) {
       // 상성 면역은 가루 면역·대타보다 먼저다(Showdown hitStepTypeImmunity) — 뒤 단계 사유는 지운다(로그 한 줄)
