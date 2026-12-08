@@ -526,7 +526,7 @@ function checkActionBlockers(c: PreHitCtx) {
   // 3-3) 대상 없음(8.3 D3-fix-59, E8-51 f): Showdown은 BeforeMove 통과 뒤 lastMove·구애 고정을 기록하고 [notarget]으로 실패한다. 여왕의위엄·사이코필드(4)는 대상 확인 앞이 아니라
   // 쓰러진 대상 때문에 발동하지 않으므로 그 앞에서 끝낸다. blocked()가 호출 시점의 폼 변화(stanceChange)를 싣는다.
   if (c.noTargetDeferred) {
-    bindItems(c);
+    recordChosenMove(c);
     recordMoveUse(c, c.move);
     applyStanceChange(c, c.move);
     return noTargetGate(c, false);
@@ -534,6 +534,7 @@ function checkActionBlockers(c: PreHitCtx) {
 
   // PP(deductPP)와 폼 변화(ModifyMove)는 Showdown에서 TryMove 앞이다 — 여왕의위엄·사이코필드·게이트로 막힌 턴에도 PP가 나가고 킬가르도 폼이 바뀐다(8.3 D3-fix-60·61 N2).
   payMovePp(c);
+  recordChosenMove(c);
   applyStanceChange(c, c.move);
   // 4) 여왕의위엄·테일아머 → 사이코필드: 우선도 +1 이상인 기술이 "상대를 겨냥"하면 그 기술 자체가 실패한다.
   // Showdown은 BeforeMove가 전부 끝난 뒤 TryMove(여왕의위엄) → TryHit(사이코필드) 순서라 혼란·헤롱헤롱·마비 뒤, 여왕의위엄이 사이코필드보다 먼저다(8.3 D3-fix-17).
@@ -1156,13 +1157,9 @@ function recordMoveUse(c: PreHitCtx, move: Move) {
   // 메트로놈(연속 같은 기술 위력 증가)용 스트릭 갱신 — 여기까지 왔다는 건 앞의 모든 행동방해
   // 판정(상태이상/풀죽음/반동/혼란/차지 등)을 통과해서 실제로 이 기술을 쓴다는 뜻이라, 명중 여부와
   // 무관하게 여기서 갱신한다(본가 규칙 — 빗나가도 스트릭은 유지되고, 다른 기술을 쓰면 끊긴다).
-  c.attacker.lastMoveStreak = c.attacker.lastMoveId === move.id ? (c.attacker.lastMoveStreak ?? 1) + 1 : 1;
-  c.attacker.lastMoveId = move.id;
+  c.attacker.lastMoveStreak = c.attacker.streakMoveId === move.id ? (c.attacker.lastMoveStreak ?? 1) + 1 : 1;
+  c.attacker.streakMoveId = move.id;
   if (move.id !== STRUGGLE_MOVE.id) c.state.lastMoveUsedId = move.id;
-  // 구애류: 지금 지닌 도구가 구애류면 이 기술로 잠긴다(이미 잠겼으면 그대로). 발버둥은 잠그지 않는다.
-  if (c.attackerItem?.locksFirstMoveUsed && !c.attacker.choiceLockedMoveId && move.id !== STRUGGLE_MOVE.id) {
-    c.attacker.choiceLockedMoveId = move.id;
-  }
 
   // 거대해머(cannotUseConsecutively): 실제로 이 기술로 행동을 개시했으니 "다음 턴엔 잠금" 예약.
   // usageCondition 게이트(섹션 0)는 이 기록과 현재 턴 번호가 정확히 일치할 때만 실패시킨다.
@@ -1174,6 +1171,18 @@ function recordMoveUse(c: PreHitCtx, move: Move) {
   // 비장의무기 사용 조건용 — "이 기술로 행동을 개시했다"를 여기서 기록(명중 여부 무관).
   (c.attacker.usedMoveIds ??= {})[move.id] = true;
   if (move.id === "작아지기") c.attacker.minimized = true;
+}
+
+/**
+ * 8.3 D3-fix-101: 직전 기술(lastMoveId)·구애 고정은 "고른 기술" — Showdown moveUsed(PP 차감 직후)·ModifyMove(TryMove 앞).
+ * 그래서 행동방해(BeforeMove)를 통과하면 바로 적는다. 뒤의 여왕의위엄·기습 실패·모으기 1턴째·잠꼬대/흉내쟁이 실패에도 남는다.
+ */
+function recordChosenMove(c: PreHitCtx) {
+  bindItems(c); // 구애 고정은 지금 지닌 도구(서투름·매직룸 반영)로 판정한다. 발버둥은 잠그지 않는다
+  c.attacker.lastMoveId = c.move.id;
+  if (c.attackerItem?.locksFirstMoveUsed && !c.attacker.choiceLockedMoveId && c.move.id !== STRUGGLE_MOVE.id) {
+    c.attacker.choiceLockedMoveId = c.move.id;
+  }
 }
 
 function recordUsageEffects(c: PreHitCtx) {

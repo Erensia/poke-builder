@@ -561,6 +561,7 @@ export function performSwitch(
   outgoing.cudChewTurnsLeft = undefined;
   outgoing.lastMoveId = undefined;
   outgoing.lastMoveStreak = undefined;
+  outgoing.streakMoveId = undefined;
   outgoing.choiceLockedMoveId = undefined;
   outgoing.supremeOverlordCount = undefined;
   outgoing.stockpileCount = undefined;

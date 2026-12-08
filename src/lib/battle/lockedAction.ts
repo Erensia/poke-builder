@@ -24,7 +24,8 @@ export function forcedLockedAction(fighter: BattleFighterState): TurnAction | un
     if (move) return { kind: "move", move };
   }
   if (isRecharging(fighter)) {
-    const move = fighter.lastMoveId ? getMove(fighter.lastMoveId) : undefined;
+    const id = fighter.streakMoveId ?? fighter.lastMoveId;
+    const move = id ? getMove(id) : undefined; // 반동을 건 기술 = 실제로 나간 기술(잠꼬대·흉내쟁이가 부른 기술, 8.3 D3-fix-101)
     return { kind: "move", move: move ?? STRUGGLE_MOVE };
   }
   return undefined;

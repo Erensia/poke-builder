@@ -717,6 +717,8 @@ export interface Move {
   raisesRandomStat?: number;
   /** 흉내쟁이(트랙 M2): 배틀에서 직전에 나온 기술(누가 썼든)을 대신 쓴다. 없거나 excludedFromCopycat이면 실패. */
   callsLastMoveInBattle?: boolean;
+  /** Showdown `failencore`: 대상의 직전 기술이 이 기술이면 앙코르가 실패한다(잠꼬대·흉내쟁이·앙코르·변신, 8.3 D3-fix-101) */
+  failsEncore?: boolean;
   /**
    * 성묘(트랙 L): 위력 = power + 이 값 × 쓰러진 같은 편 수(자신 제외, 사용 시점). 최대 300.
    */
