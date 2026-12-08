@@ -98,7 +98,8 @@ export function reversalPowerFromHp(currentHp: number, maxHp: number): number {
 
 /** 분화·해수스파우팅(ver.1.9): 위력 = max(1, ⌊최대 위력 × HP 비율⌋) */
 export function userHpScaledPowerValue(maxPower: number, hpFraction: number): number {
-  return Math.max(1, Math.floor(maxPower * Math.max(0, Math.min(1, hpFraction))));
+  // 1e-9: 150 × (97/150) = 96.999…처럼 정수 경계가 내려가지 않게(Showdown은 곱 먼저 `150 × hp / maxhp`, 8.3 D3-fix-100). 참값의 소수부는 1/최대 HP 이상이다
+  return Math.max(1, Math.floor(maxPower * Math.max(0, Math.min(1, hpFraction)) + 1e-9));
 }
 
 /**
@@ -296,6 +297,7 @@ export function computeOffensePower(
   return (
     attackStat *
     move.power *
+    (move.powerChainMultiplier ?? 1) *
     stab *
     typeEffectiveness *
     abilityMultiplier *
@@ -469,7 +471,8 @@ export function computeDamage(
       attackTerm: attackStat,
       defenseKey: "def",
       defenseRankMultiplier: defenseMultiplier,
-      baseMultiplier: chain4096("power", abilityMultiplier, itemMultiplier, fieldMultiplier),
+      // 기술 자체 배율(탁쳐서떨구기)은 Showdown 우선도 0이라 체인 끝(8.3 D3-fix-100)
+      baseMultiplier: chain4096("power", abilityMultiplier, itemMultiplier, fieldMultiplier, move.powerChainMultiplier ?? 1),
       bulkMultiplier,
       weatherMultiplier,
       critMultiplier: isCritical ? CRITICAL_DAMAGE_MULTIPLIER : 1,

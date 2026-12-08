@@ -4,7 +4,7 @@ import { type StatusCondition } from "@/types/status";
 import { isStatusBlockedByField } from "@/lib/fieldEffects";
 import { isImmuneToStatus } from "@/lib/statusConditions";
 import { isGrounded } from "./grounding";
-import { abilityStatusImmunitiesOf, activeWeather, sideOf, type BattleFighterState, type BattleState } from "./state";
+import { abilityStatusImmunitiesOf, activeWeather, isSemiInvulnerable, sideOf, type BattleFighterState, type BattleState } from "./state";
 
 /** 상태이상이 걸리지 않는 사유 — 특성(이름을 알린다) 또는 그 밖(타입·필드·신비의부적·쾌청 얼음·소란피기) */
 export type StatusBlock = { kind: "ability"; abilityName: string } | { kind: "other" };
@@ -40,7 +40,7 @@ export function statusBlockReason(
   if (isImmuneToStatus(status, fighter.types, fighter.sleepBlockedByUproar ? ["sleep"] : undefined, opts.attackerBypassesPoisonTypeImmunity)) {
     return { kind: "other" };
   }
-  if (isStatusBlockedByField(state.field, status, isGrounded(state, fighter, ability))) return { kind: "other" };
+  if (isStatusBlockedByField(state.field, status, isGrounded(state, fighter, ability) && !isSemiInvulnerable(fighter))) return { kind: "other" };
   if (!opts.self && !opts.skipSafeguard && !opts.attackerBypassesScreens && key !== undefined && sideOf(state, key).safeguardTurnsRemaining !== undefined) return { kind: "other" };
   if (status === "freeze" && weather === "쾌청") return { kind: "other" };
   return undefined;

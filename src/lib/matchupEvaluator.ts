@@ -452,7 +452,7 @@ function resolveVariablePowerMove(c: SlotMatchupCtx) {
   if (variablePowerMove.power !== null) {
     const held = c.defenderRuntime?.heldItemId;
     const ko = getKnockOffPowerMultiplier(c.move, held !== undefined ? (held ? getItem(held) : undefined) : c.defenderItem, !!c.defenderItemConsumed);
-    if (ko !== 1) variablePowerMove = { ...variablePowerMove, power: Math.floor(variablePowerMove.power * ko) };
+    if (ko !== 1) variablePowerMove = { ...variablePowerMove, powerChainMultiplier: ko };
   }
   // 분화·해수스파우팅(ver.1.9): 위력 = 최대 위력 × 공격측 HP 비율(생략하면 풀피)
   if (variablePowerMove.userHpScaledPower) {
@@ -482,7 +482,7 @@ function resolveVariablePowerMove(c: SlotMatchupCtx) {
   // 솔라빔·솔라블레이드: 비·모래바람·눈에서만 위력 절반(8.3 D3-fix-22). 선택한 날씨를 정확히 알고 있어(§1-7 성장과 같은 근거) 항상 정확히 판정한다.
   if (variablePowerMove.power !== null && solarPowerHalved(variablePowerMove, c.effectiveWeather, c.attackerAbility?.treatsOwnWeatherAsSun)) {
     c.preSolarPower = variablePowerMove.power;
-    variablePowerMove = { ...variablePowerMove, power: Math.floor(variablePowerMove.power / 2) };
+    variablePowerMove = { ...variablePowerMove, powerChainMultiplier: 0.5 };
   }
 
   // 웨더볼(날씨판 대지의파동): 타입·위력 변경을 fieldPulse보다 먼저.
@@ -718,6 +718,7 @@ function buildDamageParts(c: SlotMatchupCtx) {
             itemBaseMultiplier,
             c.manualFieldMultiplier ?? c.autoFieldDamageMultiplier,
             1 / defenseShares.powerShare,
+            c.effectiveMoveFinal.powerChainMultiplier ?? 1,
           ),
           bulkMultiplier: c.manualBulkMultiplier ?? (c.abilityDefense / c.finalDefenseMultiplier / defenseShares.attackStatShare / defenseShares.powerShare) * c.weatherDefenseMultiplier,
           weatherMultiplier: c.manualWeatherMultiplier ?? c.autoWeatherDamageMultiplier,
@@ -1029,7 +1030,7 @@ export function computeSoloOffensePower(
   let preSolarPower: number | undefined;
   if (variablePowerMove.power !== null && solarPowerHalved(variablePowerMove, effectiveWeather, attackerAbility?.treatsOwnWeatherAsSun)) {
     preSolarPower = variablePowerMove.power;
-    variablePowerMove = { ...variablePowerMove, power: Math.floor(variablePowerMove.power / 2) };
+    variablePowerMove = { ...variablePowerMove, powerChainMultiplier: 0.5 };
   }
 
   const weatherBall = applyWeatherBall(variablePowerMove, effectiveWeather);
