@@ -5,7 +5,7 @@ import { type WeatherKind } from "@/types/weather";
 import { type PokemonType } from "@/types/pokemon-type";
 import { type FieldKind } from "@/types/field";
 import { type FighterKey, type HitAbilityEvent, type SynchronizeReflectLog } from "@/types/battle";
-import { NEUTRAL_STAGES, type BattleStatKey } from "@/types/battleStats";
+import { type BattleStatKey } from "@/types/battleStats";
 import { type StatusCondition, type StatusConditionState, type VolatileCondition } from "@/types/status";
 import { type Ability } from "@/types/ability";
 import { type Item } from "@/types/item";
@@ -17,7 +17,7 @@ import { defenseChangeWhenHpNotFull, resolveAbilityDefense } from "@/lib/ability
 import { burnDamageMultiplier, ignoresBurnAttackPenalty, statusedAttackBoost, inflictStatus, isImmuneToStatus } from "@/lib/statusConditions";
 import { hasVolatile, inflictVolatile } from "@/lib/volatileConditions";
 import { DAMAGE_ROLL_MIN_PERCENT, DAMAGE_ROLL_STEP_COUNT, chain4096, roundHalfDown } from "@/lib/damageFormula";
-import { computeDamage, hustleDamageMultiplier, screenMultiplierFromFlags, supremeOverlordMultiplier } from "@/lib/battlePower";
+import { computeDamage, damageStages, hustleDamageMultiplier, screenMultiplierFromFlags, supremeOverlordMultiplier } from "@/lib/battlePower";
 import { getWeatherDamageMultiplier, getWeatherDefenseMultiplier } from "@/lib/weatherEffects";
 import { FIELD_DURATION, getFieldDamageMultiplier, isStatusBlockedByField } from "@/lib/fieldEffects";
 import { getBerryDefenseResult, getEnduranceResult, getItemCritStageBonus, getItemBasePowerMultiplier, getItemFinalMultiplier, getMentalHerbCureResult, healWithBigRoot } from "@/lib/itemEffects";
@@ -359,11 +359,8 @@ function defineResolveHit(c: HitCtx) {
     // (8.3 B9: 이 변수는 옛 관통드릴 구현 "방어 랭크 상승분 무시"와 같이 쓰이던 것 — 그 구현은 지웠고 이름만 정리했다.)
     const defenseStat: BattleStatKey =
       c.effectiveMove.hitsDefensiveStat ?? (c.effectiveMove.category === "physical" ? "def" : "spd");
-    // 성스러운칼: 천진(특성)과 정확히 같은 축이지만 기술 단위 효과라 여기서 같이 확인한다.
-    const defenderStagesForDamage =
-      c.attackerAbility?.ignoresOpponentStatStagesInDamage || c.effectiveMove.ignoresDefenderStatStagesInDamage
-        ? NEUTRAL_STAGES
-        : c.defender.stages;
+    // 천진·성스러운칼류의 랭크 무시 — 평가기와 공용(8.3 F12)
+    const stagesForDamage = damageStages(c.attackerAbility, c.defenderAbility, c.effectiveMove, c.attacker.stages, c.defender.stages);
 
     // 원더룸(트랙 M4): 방어·특방 실능을 맞바꿔 받는다(랭크는 그대로)
     const defenderStatsForDamage =
@@ -387,11 +384,7 @@ function defineResolveHit(c: HitCtx) {
       fieldMultiplier,
       itemMultiplier: chain4096("power", itemMultiplier, c.gemMultiplier),
       stabMultiplier: c.stabMultiplier,
-      // 천진: 자신이 이 특성이면 상대 쪽 랭크(공격측이면 상대 방어/특방, 방어측이면 상대
-      // 공격/특공)를 전부 무시(0랭크 취급) — computeDamage는 카테고리에 맞는 스탯 하나만
-      // 읽으므로 NEUTRAL_STAGES를 통째로 넘겨도 안전하다. 자신의 랭크는 그대로 반영된다.
-      attackerStages: c.defenderAbility?.ignoresOpponentStatStagesInDamage ? NEUTRAL_STAGES : c.attacker.stages,
-      defenderStages: defenderStagesForDamage,
+      ...stagesForDamage,
       // 방어 스탯 단계 배율(두꺼운지방 등). 하드록·필터는 최종 단계라 뺀다(2.4 B3).
       bulkMultiplier:
         (abilityDefenseMultiplier / finalDefenseMultiplier / defenseShares.attackStatShare / defenseShares.powerShare) *

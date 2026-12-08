@@ -27,6 +27,27 @@ export function applyRankStage(stat: number, stage: number): number {
 }
 
 /**
+ * 데미지 계산에 실제로 쓰는 랭크 — 천진·랭크 무시 기술(성스러운칼·DD래리어트). 엔진과 평가기 공용(8.3 F12).
+ * 속임수의 상대 공격 랭크는 "공격 랭크"라 공격 쪽 규칙(방어자 천진이면 무시)을 따른다. defenderAbility는 틀깨기를 거친 값.
+ * 혼란 자해에는 쓰지 않는다(공격자=방어자라 자기 랭크까지 지운다).
+ */
+export function damageStages(
+  attackerAbility: Ability | undefined,
+  defenderAbility: Ability | undefined,
+  move: Move,
+  attackerStages: StatStages,
+  defenderStages: StatStages,
+): { attackerStages: StatStages; defenderStages: StatStages } {
+  const ignoresOffense = !!defenderAbility?.ignoresOpponentStatStagesInDamage;
+  const ignoresDefense = !!attackerAbility?.ignoresOpponentStatStagesInDamage || !!move.ignoresDefenderStatStagesInDamage;
+  const defense = ignoresDefense ? NEUTRAL_STAGES : defenderStages;
+  return {
+    attackerStages: ignoresOffense ? NEUTRAL_STAGES : attackerStages,
+    defenderStages: move.usesTargetAttackStat ? { ...defense, atk: ignoresOffense ? 0 : defenderStages.atk } : defense,
+  };
+}
+
+/**
  * 실효 스피드 — Showdown `getStat('spe')`와 같은 정수 파이프라인(8.3 D3-fix-11, 사용자 결정 "따라간다"):
  * ① 랭크 `floor` ② 보정(구애스카프·철구·순풍·날씨 특성·서핑테일·곡예·속보)을 4096 체인으로 묶어 `modify` 한 번(0.5는 내림) ③ 마비는 체인 뒤 `floor(×50/100)`.
  * 상한 10000은 이론상 최대 ≈ 6,048이라 도달 불가라 넣지 않는다(새 보정이 생기면 한 줄). 순서 판정·AI·매치업이 이 함수 하나를 쓴다.
