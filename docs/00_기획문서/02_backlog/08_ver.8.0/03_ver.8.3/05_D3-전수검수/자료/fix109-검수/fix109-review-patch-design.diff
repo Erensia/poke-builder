@@ -1,0 +1,113 @@
+diff --git a/src/data/moves.json b/src/data/moves.json
+index 0f2c2cc8..10df0d01 100644
+--- a/src/data/moves.json
++++ b/src/data/moves.json
+@@ -2346,6 +2346,7 @@
+     "id": "힘껏펀치",
+     "excludedFromCopycat": true,
+     "name": "힘껏펀치",
++    "excludedFromSleepTalk": true,
+     "type": "격투",
+     "category": "physical",
+     "power": 150,
+@@ -3348,6 +3349,7 @@
+   {
+     "id": "소란피기",
+     "name": "소란피기",
++    "excludedFromSleepTalk": true,
+     "type": "노말",
+     "category": "special",
+     "power": 90,
+@@ -9636,6 +9638,7 @@
+     "id": "부리캐논",
+     "excludedFromCopycat": true,
+     "name": "부리캐논",
++    "excludedFromSleepTalk": true,
+     "type": "비행",
+     "category": "physical",
+     "power": 120,
+diff --git a/src/lib/battle/ai/evaluator.ts b/src/lib/battle/ai/evaluator.ts
+index 8ec73196..980ab5da 100644
+--- a/src/lib/battle/ai/evaluator.ts
++++ b/src/lib/battle/ai/evaluator.ts
+@@ -735,7 +735,7 @@ function sleepTalkKillTurns(
+   if (candidates.length === 0) return undefined;
+   let bestTypeEffectiveness = 0;
+   const rates = candidates.map((m) => {
+-    if (m.category === "status") return 0;
++    if (m.category === "status" || isUsageBlocked(state, me, m, state[oppKey])) return 0; // 사용 조건 실패는 턴 낭비(8.3 D3-fix-109)
+     const estimate = estimateMoveHits({ state, attacker: me, defender: state[oppKey], defenderSide: sideOf(state, oppKey), attackerMovesSecond }, m);
+     if (!estimate || !Number.isFinite(estimate.rawHits) || estimate.rawHits <= 0) return 0;
+     bestTypeEffectiveness = Math.max(bestTypeEffectiveness, estimate.typeEffectiveness);
+diff --git a/src/lib/battle/ai/statusMoveEffects.ts b/src/lib/battle/ai/statusMoveEffects.ts
+index 50381907..648dbe2d 100644
+--- a/src/lib/battle/ai/statusMoveEffects.ts
++++ b/src/lib/battle/ai/statusMoveEffects.ts
+@@ -1,6 +1,6 @@
+ import { type FighterKey } from "@/types/battle";
+ import { type Move } from "@/types/move";
+-import { getItem, getMove } from "@/lib/data";
++import { getItem } from "@/lib/data";
+ import { NO_STATUS_CONDITION, type StatusCondition } from "@/types/status";
+ import { applyMoveStatChanges, applyStageDelta } from "@/lib/statStages";
+ import { resolveEffectiveDefenderAbility } from "@/lib/abilityModifiers";
+@@ -961,11 +961,4 @@ export function hazardCarry(state: BattleState, key: FighterKey, move: Move): nu
+   return total;
+ }
+ 
+-/**
+- * 잠꼬대로 나갈 수 있는 기술(엔진 preHitEffects와 같은 조건 — 배운 기술 중 자신·2턴 기술·사용 조건 기술·제외 기술 빼고).
+- */
+-export function sleepTalkCandidates(fighter: BattleFighterState, sleepTalk: Move): Move[] {
+-  return Object.keys(fighter.remainingPp)
+-    .map((id) => getMove(id))
+-    .filter((m): m is Move => !!m && m.id !== sleepTalk.id && !m.chargeTurn && !m.usageCondition && !m.excludedFromSleepTalk);
+-}
++export { sleepTalkCandidates } from "../preHitEffects";
+diff --git a/src/lib/battle/preHitEffects.ts b/src/lib/battle/preHitEffects.ts
+index 8a45beb1..64a2195b 100644
+--- a/src/lib/battle/preHitEffects.ts
++++ b/src/lib/battle/preHitEffects.ts
+@@ -657,6 +657,13 @@ function startCharge(c: PreHitCtx) {
+   }
+ }
+ 
++/** 잠꼬대로 나갈 수 있는 기술(Showdown sleeptalk: nosleeptalk·charge만 뺀다. 사용 조건 기술은 후보이고 부른 뒤 실패, 8.3 D3-fix-109) */
++export function sleepTalkCandidates(fighter: BattleFighterState, sleepTalk: Move): Move[] {
++  return Object.keys(fighter.remainingPp)
++    .map((id) => getMove(id))
++    .filter((m): m is Move => !!m && m.id !== sleepTalk.id && !m.chargeTurn && !m.excludedFromSleepTalk);
++}
++
+ /** 차지 1턴째·잠꼬대·흉내쟁이·서투름 도구 무효 */
+ function handleChargeAndCopyMoves(c: PreHitCtx) {
+   const direct = startCharge(c);
+@@ -671,12 +678,7 @@ function handleChargeAndCopyMoves(c: PreHitCtx) {
+   // 짓궂은마음 표식은 호출 기술로 덮어쓰기 전에 저장한다 — 잠꼬대(변화기)가 부른 공격기도 표식을 이어받는다(Showdown 476행).
+   c.pranksterBoosted = !!c.attackerAbility?.statusMovePriorityBoost && c.move.category === "status";
+   if (c.move.callsRandomLearnedMove) {
+-    const candidates = Object.keys(c.attacker.remainingPp)
+-      .map((id) => getMove(id))
+-      .filter(
+-        (m): m is Move =>
+-          !!m && m.id !== c.move.id && !m.chargeTurn && !m.usageCondition && !m.excludedFromSleepTalk,
+-      );
++    const candidates = sleepTalkCandidates(c.attacker, c.move);
+     if (candidates.length === 0) {
+       // 배운 기술이 잠꼬대 하나뿐이거나 전부 제외 대상이면 대신 낼 기술이 없어 실패한다.
+       return { value: c.blocked("usageCondition") };
+@@ -717,11 +719,9 @@ function handleChargeAndCopyMoves(c: PreHitCtx) {
+     const reason = priorityBlockReason(c, c.callerBlockPriority ?? 0);
+     const blockedByPriority = () => ({ value: c.blocked(reason!) });
+     if (reason === "queenlyMajesty") return blockedByPriority();
+-    if (c.copycatCalledMoveName) {
+-      c.firstTurnOnlyFailed = c.move.usageCondition === "first-turn-only" && c.actedBeforeThisAction;
+-      const gate = checkMoveTryGates(c);
+-      if (gate) return gate;
+-    }
++    c.firstTurnOnlyFailed = c.move.usageCondition === "first-turn-only" && c.actedBeforeThisAction;
++    const gate = checkMoveTryGates(c);
++    if (gate) return gate;
+     if (reason) return blockedByPriority();
+   }
+ 
