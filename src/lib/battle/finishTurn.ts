@@ -78,7 +78,7 @@ function applyFieldEndOfTurnHeal(ctx: EndOfTurnFighterContext): void {
   }
 }
 
-/** 먹다남은음식: 턴 종료 시 항상(생존해 있으면) 최대 HP의 1/6 회복 */
+/** 먹다남은음식: 턴 종료 시 항상(생존해 있으면) 최대 HP의 1/16 회복 */
 function applyLeftoversHeal(ctx: EndOfTurnFighterContext): void {
   const { key, fighter, fighterItem, endOfTurn } = ctx;
   if (!fighterItem?.endOfTurnHealDenominator) return;

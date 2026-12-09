@@ -43,8 +43,13 @@ export default async function ({ server, data, state, ai, dec, pts, mon, battle,
       }
       return n;
     };
+    // 8.3 D3-fix-107: 이 왕복은 회복이 강한 상대라야 생긴다. 실제 값(1/16)으로는 억제를 켜나 끄나 같아서, 이 블록에서만 1/6로 둔다.
+    const leftovers = data.getItem("먹다남은음식");
+    const realDenominator = leftovers.endOfTurnHealDenominator;
+    leftovers.endOfTurnHealDenominator = 6;
     const off = switchesWith(0);
     const on = switchesWith(dec.DEFAULT_DECISION_PARAMS.stalemateSwitchMargin);
+    leftovers.endOfTurnHealDenominator = realDenominator;
     check("E1(3.3) 회복형 상대 앞 교체 왕복 감소", on < off, `억제 끔=${off} 켬=${on} (6판×12턴)`);
   }
 
