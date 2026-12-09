@@ -21,7 +21,7 @@ import { WEIGHT_MOVE_FALLBACK_POWER, absoluteWeightPowerValue, computeDamage, sh
 import { applyWeatherBall, solarPowerHalved } from "@/lib/weatherEffects";
 import { applyFieldPulse, getFieldPowerMultiplier, isMagicBounceReflectable, isOpponentTargetingMove, isPriorityMoveBlockedByField, isStatusBlockedByField, opponentEffectBlockers, targetsFoePokemon } from "@/lib/fieldEffects";
 import { computeBattleHitChance, toxicNeverMisses } from "./hitChance";
-import { CONFUSION_SELF_HIT_MOVE, STRUGGLE_MOVE, abilityOf, healFighter, moveRestrictionOf, activeWeather, consumeItem, contraryDelta, contraryMoveFor, hasSheerForceSecondaryEffect, fighterWeightKg, isFainted, opponentKey, sideOf, statusImmunitiesOf, type BattleFighterState, type BattleState } from "./state";
+import { CONFUSION_SELF_HIT_MOVE, STRUGGLE_MOVE, abilityOf, healFighter, moveRestrictionOf, choiceLockedMoveOf, activeWeather, consumeItem, contraryDelta, contraryMoveFor, hasSheerForceSecondaryEffect, fighterWeightKg, isFainted, opponentKey, sideOf, statusImmunitiesOf, type BattleFighterState, type BattleState } from "./state";
 
 /** resolvePreHitEffects의 단계 사이에서 공유되는 값 — 한 단계 안에서만 쓰는 변수는 각 단계 함수의 지역 변수다 */
 interface PreHitCtx {
@@ -38,6 +38,8 @@ interface PreHitCtx {
   actorPokemonId: string;
   defenderPokemonId: string;
   releasingCharge: boolean;
+  actedBeforeThisAction: boolean;
+  previousMoveUsedId: string | undefined;
   /** 8.3 D3-fix-59: 대상 없음 판정을 행동방해 판정(BeforeMove) 뒤로 미뤘다 — 사용 조건 게이트가 켜고 checkActionBlockers가 실행한다 */
   noTargetDeferred: boolean;
   /** 8.3 D3-fix-60: PP를 이미 냈는가(payMovePp는 멱등) / 난동 이어 쓰기 여부(행동방해 판정이 상태를 바꾸기 전에 정한다) */
@@ -266,6 +268,9 @@ function prepareBlocked(c: PreHitCtx) {
     leppaRestoredPpItemName: c.leppaRestoredPpItemName,
     stanceChange: c.stanceChange,
     pressureExtraPpAbilityName: c.pressureExtraPpAbilityName,
+    // 부른 기술이 막혀도 "○○의 흉내쟁이!" 줄이 남게 여기서 싣는다(8.3 D3-fix-104)
+    sleepTalkCalledMoveName: c.sleepTalkCalledMoveName,
+    copycatCalledMoveName: c.copycatCalledMoveName,
     ...extra,
     };
   };
@@ -320,7 +325,8 @@ function checkUsageGates(c: PreHitCtx) {
   // 판정보다 먼저 확인한다 — 조건 자체를 못 채우면 애초에 시도조차 안 한 것으로 취급.
   // 속이기: 이 포켓몬이 등장한 뒤 처음 행동을 개시하는 턴에만 성공한다(리드의 1턴, 교체·유턴
   // 으로 나온 뒤 첫 행동 턴 등). 배틀 전체의 턴 번호가 아니라 파이터별 등장 후 행동 여부로 본다.
-  c.firstTurnOnlyFailed = c.move.usageCondition === "first-turn-only" && !!c.attacker.hasActedSinceSwitchIn;
+  c.actedBeforeThisAction = !!c.attacker.hasActedSinceSwitchIn;
+  c.firstTurnOnlyFailed = c.move.usageCondition === "first-turn-only" && c.actedBeforeThisAction;
   // resolveAction이 이 파이터에 대해 돌았다는 건 이번 턴에 자기 행동을 개시했다는 뜻 —
   // 이후 usageCondition 실패로 막히거나 마비·풀죽음으로 못 움직여도 속이기 창은 소진된 것.
   c.attacker.hasActedSinceSwitchIn = true;
@@ -352,7 +358,8 @@ function checkMoveTryGates(c: PreHitCtx) {
   if (c.move.usageCondition === "all-other-moves-used") {
     const otherMoveIds = Object.keys(c.attacker.remainingPp).filter((id) => id !== c.move.id);
     const allUsed = otherMoveIds.every((id) => c.attacker.usedMoveIds?.[id]);
-    if (!allUsed) return { value: c.blocked("usageCondition") };
+    // 배우지 않은 채 부른(흉내쟁이) 비장의무기는 실패(Showdown lastresort.onTry, 8.3 D3-fix-104)
+    if (!allUsed || c.attacker.remainingPp[c.move.id] === undefined) return { value: c.blocked("usageCondition") };
   }
   // 소란피기(ver.1.9): 소란 중에는 잠자기가 실패한다(잠들 수 없음)
   if (c.move.restSleep && c.attacker.sleepBlockedByUproar) {
@@ -524,6 +531,12 @@ function checkActionBlockers(c: PreHitCtx) {
     return { value: c.blocked("status", 0, { blockedByStatus: "paralysis" }) };
   }
 
+  // 구애 + 흉내쟁이 → 충전(8.3 D3-fix-104): 잠금은 흉내쟁이라 2턴째의 저장된 기술은 실패한다(Showdown choicelock.onBeforeMove, PP 없음)
+  if (c.releasingCharge) {
+    const locked = choiceLockedMoveOf(c.attacker, c.state);
+    if (locked && locked !== c.move.id && getMove(locked)?.callsLastMoveInBattle) return { value: c.blocked("usageCondition") };
+  }
+
   // 3-3) 대상 없음(8.3 D3-fix-59, E8-51 f): Showdown은 BeforeMove 통과 뒤 lastMove·구애 고정을 기록하고 [notarget]으로 실패한다. 여왕의위엄·사이코필드(4)는 대상 확인 앞이 아니라
   // 쓰러진 대상 때문에 발동하지 않으므로 그 앞에서 끝낸다. blocked()가 호출 시점의 폼 변화(stanceChange)를 싣는다.
   if (c.noTargetDeferred) {
@@ -545,9 +558,12 @@ function checkActionBlockers(c: PreHitCtx) {
   const effectivePriorityForBlock =
     c.move.priority + getAbilityPriorityBoost(c.move, c.attackerAbility, c.attacker.currentHp === c.attacker.maxHp);
   c.callerBlockPriority = effectivePriorityForBlock;
+  // 준비 턴은 선공 차단보다 앞에서 끝난다(Showdown 기술 TryMove → onFoeTryMove, 8.3 D3-fix-104) — 질풍날개 공중날기는 2턴째에 막힌다
+  const preparing = !!c.move.chargeTurn && !c.releasingCharge && !skipsChargeTurn(c);
   // 여왕의위엄·테일아머: 방어측이 이 특성이면 상대의 우선도 +1↑ 공격 기술이 자신을 겨냥할 때 실패한다.
   // 사이코필드 차단과 같은 축(isOpponentTargetingMove) — 순풍·방어 같은 자기/필드 기술은 제외.
   if (
+    !preparing &&
     c.defenderAbility?.blocksOpponentPriorityMoves &&
     effectivePriorityForBlock >= 1 &&
     isOpponentTargetingMove(c.move)
@@ -559,7 +575,7 @@ function checkActionBlockers(c: PreHitCtx) {
     if (g) return g;
   }
 
-  if (isPriorityMoveBlockedByField(c.state.field, effectivePriorityForBlock, c.move, isGrounded(c.state, c.defender, c.defenderAbility))) {
+  if (!preparing && isPriorityMoveBlockedByField(c.state.field, effectivePriorityForBlock, c.move, isGrounded(c.state, c.defender, c.defenderAbility))) {
     return { value: c.blocked("psychicFieldPriority") };
   }
 }
@@ -571,8 +587,17 @@ function priorityBlockReason(c: PreHitCtx, priority: number): "queenlyMajesty" |
   return null;
 }
 
-/** 차지 1턴째·잠꼬대·흉내쟁이·서투름 도구 무효 */
-function handleChargeAndCopyMoves(c: PreHitCtx) {
+/** 날씨(·메가솔라)로 준비 턴을 건너뛰는지 */
+function skipsChargeTurn(c: PreHitCtx): boolean {
+  return (
+    c.move.chargeSkipWeather !== undefined &&
+    (activeWeather(c.state) === c.move.chargeSkipWeather ||
+      (c.move.chargeSkipWeather === "쾌청" && !!c.attackerAbility?.treatsOwnWeatherAsSun))
+  );
+}
+
+/** 차지 1턴째. 직접 쓴 기술은 맨 앞에서, 흉내쟁이가 부른 기술은 사용 제한·대상 확인 뒤에 부른다(8.3 D3-fix-104) */
+function startCharge(c: PreHitCtx) {
 
   // 4) 차지 기술 1턴째(공중날기 등): 준비만 하고 이번 턴엔 데미지를 주지 않는다. 맑음 날씨의
   // 솔라빔처럼 chargeSkipWeather가 현재 날씨와 일치하면 준비 없이 곧장 2턴째처럼 실행한다.
@@ -598,11 +623,7 @@ function handleChargeAndCopyMoves(c: PreHitCtx) {
       }
     }
     // 메가솔라: 쾌청 조건 차지 스킵기(솔라빔)를 날씨와 무관하게 준비 턴 없이 발동시킨다.
-    const skipsCharge =
-      c.move.chargeSkipWeather !== undefined &&
-      (activeWeather(c.state) === c.move.chargeSkipWeather ||
-        (c.move.chargeSkipWeather === "쾌청" && c.attackerAbility?.treatsOwnWeatherAsSun));
-    if (skipsCharge) {
+    if (skipsChargeTurn(c)) {
       // 준비 없이 곧장 발사하는 경우 — 능력치 상승(위)을 적용한 뒤 대상 없음을 판정한다(Showdown: 일렉트로빔 비는 특공 +1 후 실패)
       const r = noTargetGate(c, true, { selfStatRises: c.chargeStatRises.length ? c.chargeStatRises : undefined });
       if (r) return r;
@@ -628,39 +649,16 @@ function handleChargeAndCopyMoves(c: PreHitCtx) {
         selfStatRises: c.chargeStatRises.length ? c.chargeStatRises : undefined,
         leppaRestoredPpItemName: c.leppaRestoredPpItemName,
         stanceChange: c.stanceChange,
+        copycatCalledMoveName: c.copycatCalledMoveName, // 준비 턴에도 "○○의 흉내쟁이!" 줄을 그린다
       } };
     }
   }
+}
 
-  // 6.3 B2 미래예지: 데미지 없이 상대 편에 공격을 예약한다(이미 예약돼 있으면 실패). 2턴 뒤 턴 종료에 finishTurn이 때린다.
-  if (c.move.delayedAttackTurns) {
-    const side = sideOf(c.state, c.defenderKey);
-    const failed = !!side.futureSight;
-    if (!failed) {
-      side.futureSight = { turnsRemaining: c.move.delayedAttackTurns + 1, move: c.move, sourceIndex: sideOf(c.state, c.actorKey).activeIndex };
-    }
-    return { value: {
-      actor: c.actorKey,
-      actorPokemonId: c.actorPokemonId,
-      defenderPokemonId: c.defenderPokemonId,
-      move: c.move,
-      hit: true,
-      critical: false,
-      damage: 0,
-      damagePercent: 0,
-      typeEffectiveness: 1,
-      defenderRemainingHp: c.defender.currentHp,
-      selfDamage: 0,
-      attackerRemainingHp: c.attacker.currentHp,
-      fainted: false,
-      selfFainted: false,
-      recoilDamage: 0,
-      futureSightSet: failed ? undefined : true,
-      futureSightFailed: failed || undefined,
-      leppaRestoredPpItemName: c.leppaRestoredPpItemName,
-      stanceChange: c.stanceChange,
-    } };
-  }
+/** 차지 1턴째·잠꼬대·흉내쟁이·서투름 도구 무효 */
+function handleChargeAndCopyMoves(c: PreHitCtx) {
+  const direct = startCharge(c);
+  if (direct) return direct;
 
   // 잠꼬대: 여기까지 왔다는 건 잠든 채로 이 기술을 실제로 선택했다는 뜻(usageCondition 게이트를
   // 이미 통과) — 이 시점부터는 잠꼬대 자신 대신 자신이 배운 다른 기술 중 하나를 무작위로 대신
@@ -689,10 +687,10 @@ function handleChargeAndCopyMoves(c: PreHitCtx) {
 
   // 흉내쟁이(트랙 M2): 배틀에서 직전에 나온 기술(누가 썼든 — 이번 턴 상대가 먼저 썼으면 그 기술)을
   // 대신 쓴다. 나온 기술이 없거나 따라 쓸 수 없는 기술이면 실패. 잠꼬대처럼 PP는 흉내쟁이 것만 쓴다.
-  // 모으기 기술·사용 조건 기술은 그 판정이 이미 지나간 뒤라 잠꼬대와 같이 실패로 근사한다.
+  // 부른 기술의 충전·사용 조건은 아래에서 그 기술 기준으로 판정한다(8.3 D3-fix-104).
 
   if (c.move.callsLastMoveInBattle) {
-    const copied = c.state.lastMoveUsedId ? getMove(c.state.lastMoveUsedId) : undefined;
+    const copied = c.previousMoveUsedId ? getMove(c.previousMoveUsedId) : undefined;
     if (!copied || !isCopyableMove(copied)) return { value: c.blocked("usageCondition") };
     c.copycatCalledMoveName = copied.name;
     payPressure(c, c.move.id, copied); // 프레셔는 호출된 기술의 대상으로 판정하고 흉내쟁이 슬롯에서 뺀다(8.3 D3-fix-50)
@@ -703,14 +701,59 @@ function handleChargeAndCopyMoves(c: PreHitCtx) {
 
   // 잠꼬대·흉내쟁이가 부른 기술은 위 게이트를 거치지 않았으므로 쓰러진 대상에 대해 한 번 더 판정한다(8.3 D3-fix-56 R-i). 부른 기술 이름은 로그에 남긴다.
   if (c.sleepTalkCalledMoveName || c.copycatCalledMoveName) {
+    c.state.lastMoveUsedId = c.move.id; // 막히거나 준비만 해도 직전 기술은 부른 기술이다(8.3 D3-fix-104)
     // Showdown useMoveInner: ModifyMove(회복봉인·지옥찌르기·중력의 cant)가 [notarget]보다 먼저다(8.3 D3-fix-99)
     const moveRestrictionKind = moveRestrictionOf(c.attacker, c.move, c.state);
-    if (moveRestrictionKind) return { value: c.blocked("moveRestricted", 0, { moveRestrictionKind, sleepTalkCalledMoveName: c.sleepTalkCalledMoveName, copycatCalledMoveName: c.copycatCalledMoveName }) };
-    const r = noTargetGate(c, true, { sleepTalkCalledMoveName: c.sleepTalkCalledMoveName, copycatCalledMoveName: c.copycatCalledMoveName });
+    if (moveRestrictionKind) return { value: c.blocked("moveRestricted", 0, { moveRestrictionKind }) };
+    const r = noTargetGate(c, true);
     if (r) return r;
     // 부른 기술은 부른 쪽 우선도(짓궂은마음 +1 포함)를 이어받는다 — Showdown useMoveInner 474행. 순서는 [notarget] → 여왕의위엄 → 사이코필드(8.3 D3-fix-66 E8-63)
+    if (c.copycatCalledMoveName) {
+      const charged = startCharge(c); // Showdown: 준비가 여왕의위엄·테일아머·사이코필드보다 앞
+      if (charged) return charged;
+    }
     const reason = priorityBlockReason(c, c.callerBlockPriority ?? 0);
-    if (reason) return { value: c.blocked(reason, 0, { sleepTalkCalledMoveName: c.sleepTalkCalledMoveName, copycatCalledMoveName: c.copycatCalledMoveName }) };
+    const blockedByPriority = () => ({ value: c.blocked(reason!) });
+    if (reason === "queenlyMajesty") return blockedByPriority();
+    if (c.copycatCalledMoveName) {
+      c.firstTurnOnlyFailed = c.move.usageCondition === "first-turn-only" && c.actedBeforeThisAction;
+      const gate = checkMoveTryGates(c);
+      if (gate) return gate;
+    }
+    if (reason) return blockedByPriority();
+  }
+
+  // 부른(잠꼬대·흉내쟁이) 미래예지도 예약이라 호출 판정 뒤에 둔다(8.3 D3-fix-104).
+  // 6.3 B2 미래예지: 데미지 없이 상대 편에 공격을 예약한다(이미 예약돼 있으면 실패). 2턴 뒤 턴 종료에 finishTurn이 때린다.
+  if (c.move.delayedAttackTurns) {
+    const side = sideOf(c.state, c.defenderKey);
+    const failed = !!side.futureSight;
+    if (!failed) {
+      side.futureSight = { turnsRemaining: c.move.delayedAttackTurns + 1, move: c.move, sourceIndex: sideOf(c.state, c.actorKey).activeIndex };
+    }
+    return { value: {
+      actor: c.actorKey,
+      actorPokemonId: c.actorPokemonId,
+      defenderPokemonId: c.defenderPokemonId,
+      move: c.move,
+      hit: true,
+      critical: false,
+      damage: 0,
+      damagePercent: 0,
+      typeEffectiveness: 1,
+      defenderRemainingHp: c.defender.currentHp,
+      selfDamage: 0,
+      attackerRemainingHp: c.attacker.currentHp,
+      fainted: false,
+      selfFainted: false,
+      recoilDamage: 0,
+      futureSightSet: failed ? undefined : true,
+      futureSightFailed: failed || undefined,
+      leppaRestoredPpItemName: c.leppaRestoredPpItemName,
+      stanceChange: c.stanceChange,
+      sleepTalkCalledMoveName: c.sleepTalkCalledMoveName,
+      copycatCalledMoveName: c.copycatCalledMoveName,
+    } };
   }
 
   bindItems(c);
@@ -1190,6 +1233,9 @@ function recordMoveUse(c: PreHitCtx, move: Move) {
 function recordChosenMove(c: PreHitCtx) {
   bindItems(c); // 구애 고정은 지금 지닌 도구(서투름·매직룸 반영)로 판정한다. 발버둥은 잠그지 않는다
   c.attacker.lastMoveId = c.move.id;
+  // 배틀의 직전 기술도 BeforeMove를 통과하면 남는다(Showdown clearActiveMove — 막힘·준비 턴·미래예지 포함, 8.3 D3-fix-104)
+  c.previousMoveUsedId = c.state.lastMoveUsedId;
+  c.state.lastMoveUsedId = c.move.id;
   if (c.attackerItem?.locksFirstMoveUsed && !c.attacker.choiceLockedMoveId && c.move.id !== STRUGGLE_MOVE.id) {
     c.attacker.choiceLockedMoveId = c.move.id;
   }
@@ -1525,7 +1571,7 @@ export function resolvePreHitEffects(
   applyConditionalPower(c);
   recordUsageEffects(c);
   // 짓궂은마음 면역: 기술 전체가 무효 — 명중 굴림·피해·부가효과·자기 효과(추억의선물 기절·록온·저주 HP)·강제 교체·설치물 제거까지 일어나지 않는다. PP는 이미 냈고 실패로 친다.
-  if (c.blockedByPrankster) return c.blocked("pranksterImmune", 0, { sleepTalkCalledMoveName: c.sleepTalkCalledMoveName, copycatCalledMoveName: c.copycatCalledMoveName });
+  if (c.blockedByPrankster) return c.blocked("pranksterImmune");
   {
     const r = rollHit(c);
     if (r) return r.value;
@@ -1537,7 +1583,7 @@ export function resolvePreHitEffects(
 
 /** 흉내쟁이(트랙 M2)가 따라 쓸 수 있는 기술인지 — AI(흉내쟁이 평가)도 같은 판정을 쓴다 */
 export function isCopyableMove(move: Move): boolean {
-  return !move.excludedFromCopycat && !move.callsLastMoveInBattle && !move.chargeTurn && !move.usageCondition;
+  return !move.excludedFromCopycat && !move.callsLastMoveInBattle;
 }
 
 /** 분풀이(ver.1.9): 이번 턴 시작 때보다 떨어진 능력 랭크가 있는지(턴 중 등장이면 기록이 없어 false) */
