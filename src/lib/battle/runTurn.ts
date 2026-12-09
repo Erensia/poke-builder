@@ -342,7 +342,7 @@ function selfPivotChoice(ctx: RunTurnContext, key: FighterKey, action: ActionLog
     if (
       !ctx.didSwitch[opp] &&
       !action.blockedReason &&
-      ((action.opponentStatDrops?.length ?? 0) > 0 || (action.reflectedStatDrops?.length ?? 0) > 0) &&
+      (action.targetStatChanged || action.targetMirrorArmor) &&
       !isFainted(state[opp]) &&
       hasLivingReserve(sideOf(state, opp))
     ) {
@@ -386,7 +386,7 @@ function selfPivotChoice(ctx: RunTurnContext, key: FighterKey, action: ActionLog
   if (
     mv.selfSwitchIfStatLowered &&
     !action.blockedReason &&
-    ((action.opponentStatDrops?.length ?? 0) > 0 || (action.reflectedStatDrops?.length ?? 0) > 0) &&
+    (action.targetStatChanged || action.targetMirrorArmor) &&
     !isFainted(state[key]) &&
     hasLivingReserve(sideOf(state, key))
   ) {
