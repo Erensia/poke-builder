@@ -40,6 +40,8 @@ interface PreHitCtx {
   releasingCharge: boolean;
   actedBeforeThisAction: boolean;
   previousMoveUsedId: string | undefined;
+  /** 덮어쓰기 전의 직전 기술(거대해머 판정, 8.3 D3-fix-106) */
+  prevLastMoveId?: string;
   /** 8.3 D3-fix-59: 대상 없음 판정을 행동방해 판정(BeforeMove) 뒤로 미뤘다 — 사용 조건 게이트가 켜고 checkActionBlockers가 실행한다 */
   noTargetDeferred: boolean;
   /** 8.3 D3-fix-60: PP를 이미 냈는가(payMovePp는 멱등) / 난동 이어 쓰기 여부(행동방해 판정이 상태를 바꾸기 전에 정한다) */
@@ -359,7 +361,7 @@ function checkMoveTryGates(c: PreHitCtx) {
     const otherMoveIds = Object.keys(c.attacker.remainingPp).filter((id) => id !== c.move.id);
     const allUsed = otherMoveIds.every((id) => c.attacker.usedMoveIds?.[id]);
     // 배우지 않은 채 부른(흉내쟁이) 비장의무기는 실패(Showdown lastresort.onTry, 8.3 D3-fix-104)
-    if (!allUsed || c.attacker.remainingPp[c.move.id] === undefined) return { value: c.blocked("usageCondition") };
+    if (otherMoveIds.length === 0 || !allUsed || c.attacker.remainingPp[c.move.id] === undefined) return { value: c.blocked("usageCondition") };
   }
   // 소란피기(ver.1.9): 소란 중에는 잠자기가 실패한다(잠들 수 없음)
   if (c.move.restSleep && c.attacker.sleepBlockedByUproar) {
@@ -377,12 +379,12 @@ function checkMoveTryGates(c: PreHitCtx) {
   if (c.move.addsStockpile && (c.attacker.stockpileCount ?? 0) >= 3) {
     return { value: c.blocked("usageCondition") };
   }
-  // 거대해머: 직전 턴에 이 기술로 행동을 개시했으면(=consecutiveLock 기록의 턴 번호가 이번 턴과
-  // 정확히 일치) 이번 턴엔 쓸 수 없다. 잠금은 "사용한 턴 + 1" 한 턴만 유효해 그 다음 턴부턴 다시 쓸 수 있다.
+  // 거대해머(8.3 D3-fix-106): 직전에 고른 기술이 이 기술이면 쓸 수 없다. 화면·AI는 고르지 못하게 막고, 여기는 그대로 넘어온 경우다.
+  // 같은 턴에 앙코르가 바꿔 넣은 경우만 나간다(Showdown은 선택 시점에만 막는다).
   if (
     c.move.cannotUseConsecutively &&
-    c.attacker.consecutiveLockMoveId === c.move.id &&
-    c.attacker.consecutiveLockUntilTurn === c.state.turnNumber
+    c.prevLastMoveId === c.move.id &&
+    c.attacker.encoreForcedMoveId !== c.move.id
   ) {
     return { value: c.blocked("usageCondition") };
   }
@@ -1214,15 +1216,6 @@ function recordMoveUse(c: PreHitCtx, move: Move) {
   c.attacker.streakMoveId = move.id;
   if (move.id !== STRUGGLE_MOVE.id) c.state.lastMoveUsedId = move.id;
 
-  // 거대해머(cannotUseConsecutively): 실제로 이 기술로 행동을 개시했으니 "다음 턴엔 잠금" 예약.
-  // usageCondition 게이트(섹션 0)는 이 기록과 현재 턴 번호가 정확히 일치할 때만 실패시킨다.
-  if (move.cannotUseConsecutively) {
-    c.attacker.consecutiveLockMoveId = move.id;
-    c.attacker.consecutiveLockUntilTurn = c.state.turnNumber + 1;
-  }
-
-  // 비장의무기 사용 조건용 — "이 기술로 행동을 개시했다"를 여기서 기록(명중 여부 무관).
-  (c.attacker.usedMoveIds ??= {})[move.id] = true;
   if (move.id === "작아지기") c.attacker.minimized = true;
 }
 
@@ -1232,7 +1225,9 @@ function recordMoveUse(c: PreHitCtx, move: Move) {
  */
 function recordChosenMove(c: PreHitCtx) {
   bindItems(c); // 구애 고정은 지금 지닌 도구(서투름·매직룸 반영)로 판정한다. 발버둥은 잠그지 않는다
+  c.prevLastMoveId = c.attacker.lastMoveId;
   c.attacker.lastMoveId = c.move.id;
+  (c.attacker.usedMoveIds ??= {})[c.move.id] = true;
   // 배틀의 직전 기술도 BeforeMove를 통과하면 남는다(Showdown clearActiveMove — 막힘·준비 턴·미래예지 포함, 8.3 D3-fix-104)
   c.previousMoveUsedId = c.state.lastMoveUsedId;
   c.state.lastMoveUsedId = c.move.id;

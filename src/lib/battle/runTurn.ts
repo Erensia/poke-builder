@@ -122,6 +122,7 @@ export function runTurn(
     for (const f of s.party) {
       f.switchedInThisTurn = undefined;
       f.enteredThisTurn = undefined;
+      f.encoreForcedMoveId = undefined;
     }
   }
 
@@ -578,7 +579,9 @@ function overrideEncoredPending(ctx: RunTurnContext, key: FighterKey, action: Ac
   if (ctx.order.indexOf(opp) < ctx.actionIdx) return;
   if (ctx.moves[opp].id === encoredId || forcedLockedAction(ctx.state[opp])) return;
   const move = getMove(encoredId);
-  if (move) ctx.moves[opp] = move;
+  if (!move) return;
+  ctx.moves[opp] = move;
+  ctx.state[opp].encoreForcedMoveId = encoredId;
 }
 
 /**

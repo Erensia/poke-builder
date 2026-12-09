@@ -48,7 +48,7 @@ import {
   isBatonPass,
   type EffectMoveKind,
 } from "./statusMoveEffects";
-import { isOneShotMove, isUsageBlocked } from "./usageConditions";
+import { isOneShotMove, isSelectionBlocked, isUsageBlocked } from "./usageConditions";
 import {
   hasPriorityThreat,
   opponentActionMix,
@@ -291,8 +291,17 @@ export function selectableMoves(
   const rampage = fighter.volatile.active.rampage?.moveId ? getMove(fighter.volatile.active.rampage.moveId) : undefined;
   if (rampage) return [rampage];
   const moves = usableMoves(fighter).filter((m) => !isUsageBlocked(state, fighter, m, opponent));
+  return offeredMoves(fighter, opponent, moves, legalMoveIds);
+}
+
+function offeredMoves(fighter: BattleFighterState, opponent: BattleFighterState, moves: Move[], legalMoveIds?: string[]): Move[] {
   if (legalMoveIds) return moves.filter((m) => legalMoveIds.includes(m.id));
   return allowedByVolatiles(fighter, moves, opponent);
+}
+
+/** 고를 수는 있는 기술(실패할 것 포함) — selectableMoves가 비고 교체도 없을 때 발버둥 대신 낸다(8.3 D3-fix-106 S-a) */
+export function choosableMoves(state: BattleState, fighter: BattleFighterState, opponent: BattleFighterState, legalMoveIds?: string[]): Move[] {
+  return offeredMoves(fighter, opponent, usableMoves(fighter).filter((m) => !isSelectionBlocked(state, fighter, m)), legalMoveIds);
 }
 
 interface AttackPick {

@@ -2,7 +2,7 @@ import { type FighterKey, type TurnAction } from "@/types/battle";
 import { STRUGGLE_MOVE, opponentKey, type BattleState } from "../state";
 import { forcedLockedAction } from "../lockedAction";
 import { decide, DEFAULT_DECISION_PARAMS, DEFAULT_OPPONENT_MODEL, isHardOverride, scoreOption, type DecisionParams, type MistakeParams, type ScoredOption } from "./decision";
-import { evaluateOptions, type AiOption, type EvaluateOptions } from "./evaluator";
+import { choosableMoves, evaluateOptions, type AiOption, type EvaluateOptions } from "./evaluator";
 import { withThreatModel, withThreatOverride, type ThreatModelParams } from "./opponentMoveModel";
 import { attachSwitchRead, levelOneDistribution, type LevelOneDistribution } from "./levelOne";
 import { calibrateDistribution, type OpponentMemory } from "./opponentMemory";
@@ -125,7 +125,10 @@ export function chooseAiAction(
       );
     });
   });
-  if (!decision) return { action: { kind: "move", move: STRUGGLE_MOVE }, scored: [] };
+  if (!decision) {
+    const [failing] = choosableMoves(state, state[key], state[opponentKey(key)], options.legalMoveIds);
+    return { action: { kind: "move", move: failing ?? STRUGGLE_MOVE }, scored: [] };
+  }
   const { scored } = decision;
   const chosen = params.mistake && !params.search ? applyMistake(decision.chosen, scored, params.mistake, options.rng ?? Math.random) : decision.chosen;
   const action: TurnAction =
