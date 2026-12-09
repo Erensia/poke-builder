@@ -42,7 +42,7 @@ export function isUsageBlocked(state: BattleState, fighter: BattleFighterState, 
       break;
     case "all-other-moves-used": {
       const others = Object.keys(fighter.remainingPp).filter((id) => id !== move.id);
-      if (!others.every((id) => fighter.usedMoveIds?.[id])) return true;
+      if (fighter.remainingPp[move.id] === undefined || !others.every((id) => fighter.usedMoveIds?.[id])) return true;
       break;
     }
   }

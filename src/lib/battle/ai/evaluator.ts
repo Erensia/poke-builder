@@ -1392,7 +1392,7 @@ function evaluateOptionsOn(state: BattleState, key: FighterKey, options: Evaluat
     const p = option.firstProbability;
     const branch = (copied: Move | undefined, weight: number) => ({
       weight,
-      option: copied && isCopyableMove(copied) ? buildMoveOption(copied, move) : undefined,
+      option: copied && isCopyableMove(copied) && !isUsageBlocked(moveState, me, copied, opponent) ? buildMoveOption(copied, move) : undefined,
     });
     const last = moveState.lastMoveUsedId ? getMove(moveState.lastMoveUsedId) : undefined;
     const threat = evaluateOpponentThreat({ state: moveState, opponent, target: me, targetSide: myMoveSide, opponentMovesSecond: p >= 0.5 });
