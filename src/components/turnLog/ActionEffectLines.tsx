@@ -1053,6 +1053,12 @@ export function ActionEffectLines({
           {actorName}의 {action.move.name}{eunNeun(action.move.name)} 실패했다!
         </div>
       )}
+      {/* 페인트·고스트다이브의 방어 해제(8.3 D3-fix-103) — Showdown처럼 페인트만 문구가 다르다 */}
+      {!action.blockedReason && action.brokeProtectMoveName && (
+        <div className="battle-turn-line is-muted">
+          {action.move.id === "페인트" ? `${defenderName}${eunNeun(defenderName)} 페인트에 걸려들었다!` : `${defenderName}의 방어를 뚫었다!`}
+        </div>
+      )}
       {/* 공격이 상대의 방어류 기술에 완전히 막혔을 때 — 이 행동(공격측)의 로그에 표시 */}
       {!action.blockedReason && action.blockedByProtectMoveName && (
         <div className="battle-turn-line is-muted">

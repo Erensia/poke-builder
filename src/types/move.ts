@@ -486,6 +486,8 @@ export interface Move {
    * 버티기/킹실드에 막히지 않고 명중·데미지 계산까지 그대로 진행한다.
    */
   bypassesProtect?: boolean;
+  /** 페인트·고스트다이브(8.3 D3-fix-103): 맞히면 상대의 방어류·패스트가드를 해제하고 연속 방어 카운터를 지운다. 버티기는 남는다. */
+  breaksProtect?: boolean;
   /**
    * 킹실드(방어류 중 상대 변화기는 막지 않는 것) 표시 — 8.3 D3-fix-47 R1. 방어를 세울 때 `activeProtect.passesStatusMoves`에 실려
    * 상대의 변화기(category "status")는 통과시킨다. 데미지 기술과 접촉 페널티는 그대로다. Showdown `checkMoveBypassesProtect(blockStatus=false)`.
