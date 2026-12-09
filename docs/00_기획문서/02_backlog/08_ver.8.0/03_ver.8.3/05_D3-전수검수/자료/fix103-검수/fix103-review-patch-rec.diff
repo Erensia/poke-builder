@@ -1,0 +1,61 @@
+diff --git a/src/data/moves.json b/src/data/moves.json
+index 8d97895..0f2c2cc 100644
+--- a/src/data/moves.json
++++ b/src/data/moves.json
+@@ -624,6 +624,7 @@
+   },
+   {
+     "id": "고스트다이브",
++    "breaksProtect": true,
+     "name": "고스트다이브",
+     "type": "고스트",
+     "category": "physical",
+@@ -2307,6 +2308,8 @@
+   },
+   {
+     "id": "페인트",
++    "bypassesProtect": true,
++    "breaksProtect": true,
+     "excludedFromCopycat": true,
+     "name": "페인트",
+     "type": "노말",
+diff --git a/src/lib/battle/preHitEffects.ts b/src/lib/battle/preHitEffects.ts
+index 3f693f5..1e6d446 100644
+--- a/src/lib/battle/preHitEffects.ts
++++ b/src/lib/battle/preHitEffects.ts
+@@ -118,6 +118,7 @@ interface PreHitCtx {
+   abilityAbsorbAbilityName: string | undefined;
+   abilityAbsorbHealAmount: number;
+   protectContactPenaltyMoveName: string | undefined;
++  brokeProtectMoveName?: string;
+   protectContactDamage: number;
+   protectContactInflictedStatus: StatusConditionState["condition"] | undefined;
+ }
+@@ -1308,6 +1309,14 @@ function rollHit(c: PreHitCtx) {
+     c.attacker.volatile = { active };
+   }
+ 
++  // 페인트·고스트다이브(8.3 D3-fix-103): 명중·무효 아님이면 방어류를 해제하고 연속 카운터를 지운다(Showdown hitStepBreakProtect). 버티기는 남는다.
++  if (c.hit && c.effectiveMove.breaksProtect && c.typeEffectiveness > 0 && !c.absorbedByDefenderAbility &&
++    (c.defender.activeProtect?.effect === "block" || c.defender.activeProtect?.effect === "blockPriority")) {
++    c.brokeProtectMoveName = c.defender.activeProtect.moveName;
++    c.defender.activeProtect = undefined;
++    c.defender.protectStreak = 0;
++  }
++
+   // 철제광선: "사용하는 순간" 명중·빗나감과 무관하게 사용자가 최대 HP의 절반을 잃는다(E-3).
+   c.selfDamageOnUse = 0;
+   c.selfDamageHpLost = 0;
+diff --git a/src/types/move.ts b/src/types/move.ts
+index f50df2f..5ac7621 100644
+--- a/src/types/move.ts
++++ b/src/types/move.ts
+@@ -486,6 +486,8 @@ export interface Move {
+    * 버티기/킹실드에 막히지 않고 명중·데미지 계산까지 그대로 진행한다.
+    */
+   bypassesProtect?: boolean;
++  /** 페인트·고스트다이브: 명중하면 상대의 방어류(block·blockPriority)를 해제하고 연속 카운터를 지운다(Showdown hitStepBreakProtect, 8.3 D3-fix-103) */
++  breaksProtect?: boolean;
+   /**
+    * 킹실드(방어류 중 상대 변화기는 막지 않는 것) 표시 — 8.3 D3-fix-47 R1. 방어를 세울 때 `activeProtect.passesStatusMoves`에 실려
+    * 상대의 변화기(category "status")는 통과시킨다. 데미지 기술과 접촉 페널티는 그대로다. Showdown `checkMoveBypassesProtect(blockStatus=false)`.
