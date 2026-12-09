@@ -1,0 +1,77 @@
+diff --git a/src/lib/battle/preHitEffects.ts b/src/lib/battle/preHitEffects.ts
+index 3f693f5..b87c9b2 100644
+--- a/src/lib/battle/preHitEffects.ts
++++ b/src/lib/battle/preHitEffects.ts
+@@ -570,13 +570,8 @@ function priorityBlockReason(c: PreHitCtx, priority: number): "queenlyMajesty" |
+   return null;
+ }
+ 
+-/** 차지 1턴째·잠꼬대·흉내쟁이·서투름 도구 무효 */
+-function handleChargeAndCopyMoves(c: PreHitCtx) {
+-
+-  // 4) 차지 기술 1턴째(공중날기 등): 준비만 하고 이번 턴엔 데미지를 주지 않는다. 맑음 날씨의
+-  // 솔라빔처럼 chargeSkipWeather가 현재 날씨와 일치하면 준비 없이 곧장 2턴째처럼 실행한다.
+-  // releasingCharge면 이미 2턴째(위에서 move를 저장된 기술로 바꿔치기했음)라 여기 안 들어온다.
+-  // 로그용: 차지 1턴째 상승분. 비 오는 일렉트로빔처럼 준비 없이 바로 발사하면 resolveAction이 결과의 selfStatRises에 합친다
++/** 차지 1턴째(8.3 D3-fix-104: 흉내쟁이가 부른 기술도 게이트 뒤에 부른다) */
++function startCharge(c: PreHitCtx) {
+   c.chargeStatRises = [];
+   if (c.move.chargeTurn && !c.releasingCharge) {
+     // 메테오빔·일렉트로빔: 능력치 상승은 "이 기술을 쓴 턴"(=1턴째, 준비 선언 시점) 기준이라
+@@ -607,6 +602,7 @@ function handleChargeAndCopyMoves(c: PreHitCtx) {
+       if (r) return r;
+     } else {
+       c.attacker.chargingMoveId = c.move.id;
++      c.state.lastMoveUsedId = c.move.id; // Showdown: 준비 턴도 battle.lastMove가 된다(흉내쟁이가 따라 쓴다). 메트로놈 도구 연속은 세지 않는다(TryMove 앞에서 멈춤)
+       return { value: {
+         actor: c.actorKey,
+         actorPokemonId: c.actorPokemonId,
+@@ -627,10 +623,23 @@ function handleChargeAndCopyMoves(c: PreHitCtx) {
+         selfStatRises: c.chargeStatRises.length ? c.chargeStatRises : undefined,
+         leppaRestoredPpItemName: c.leppaRestoredPpItemName,
+         stanceChange: c.stanceChange,
++        copycatCalledMoveName: c.copycatCalledMoveName, // 준비 턴에도 "○○의 흉내쟁이!" 줄을 그린다(8.3 D3-fix-104)
+       } };
+     }
+   }
+ 
++}
++
++/** 차지 1턴째·잠꼬대·흉내쟁이·서투름 도구 무효 */
++function handleChargeAndCopyMoves(c: PreHitCtx) {
++
++  // 4) 차지 기술 1턴째(공중날기 등): 준비만 하고 이번 턴엔 데미지를 주지 않는다. 맑음 날씨의
++  // 솔라빔처럼 chargeSkipWeather가 현재 날씨와 일치하면 준비 없이 곧장 2턴째처럼 실행한다.
++  // releasingCharge면 이미 2턴째(위에서 move를 저장된 기술로 바꿔치기했음)라 여기 안 들어온다.
++  // 로그용: 차지 1턴째 상승분. 비 오는 일렉트로빔처럼 준비 없이 바로 발사하면 resolveAction이 결과의 selfStatRises에 합친다
++  const charged = startCharge(c);
++  if (charged) return charged;
++
+   // 6.3 B2 미래예지: 데미지 없이 상대 편에 공격을 예약한다(이미 예약돼 있으면 실패). 2턴 뒤 턴 종료에 finishTurn이 때린다.
+   if (c.move.delayedAttackTurns) {
+     const side = sideOf(c.state, c.defenderKey);
+@@ -707,11 +716,14 @@ function handleChargeAndCopyMoves(c: PreHitCtx) {
+     if (moveRestrictionKind) return { value: c.blocked("moveRestricted", 0, { moveRestrictionKind, sleepTalkCalledMoveName: c.sleepTalkCalledMoveName, copycatCalledMoveName: c.copycatCalledMoveName }) };
+     const r = noTargetGate(c, true, { sleepTalkCalledMoveName: c.sleepTalkCalledMoveName, copycatCalledMoveName: c.copycatCalledMoveName });
+     if (r) return r;
++    if (c.copycatCalledMoveName) {
++      const charged = startCharge(c); // Showdown: 준비(기술 TryMove)가 onFoeTryMove(여왕의위엄·테일아머)·TryHit(사이코필드)보다 앞
++      if (charged) return charged;
++    }
+     // 부른 기술은 부른 쪽 우선도(짓궂은마음 +1 포함)를 이어받는다 — Showdown useMoveInner 474행. 순서는 [notarget] → 여왕의위엄 → 사이코필드(8.3 D3-fix-66 E8-63)
+     const reason = priorityBlockReason(c, c.callerBlockPriority ?? 0);
+     if (reason) return { value: c.blocked(reason, 0, { sleepTalkCalledMoveName: c.sleepTalkCalledMoveName, copycatCalledMoveName: c.copycatCalledMoveName }) };
+   }
+-
+   bindItems(c);
+ }
+ 
+@@ -1528,7 +1540,7 @@ export function resolvePreHitEffects(
+ 
+ /** 흉내쟁이(트랙 M2)가 따라 쓸 수 있는 기술인지 — AI(흉내쟁이 평가)도 같은 판정을 쓴다 */
+ export function isCopyableMove(move: Move): boolean {
+-  return !move.excludedFromCopycat && !move.callsLastMoveInBattle && !move.chargeTurn && !move.usageCondition;
++  return !move.excludedFromCopycat && !move.callsLastMoveInBattle && !move.usageCondition;
+ }
+ 
+ /** 분풀이(ver.1.9): 이번 턴 시작 때보다 떨어진 능력 랭크가 있는지(턴 중 등장이면 기록이 없어 false) */
