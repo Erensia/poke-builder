@@ -1,0 +1,133 @@
+diff --git a/src/components/battleLog/battleRules.ts b/src/components/battleLog/battleRules.ts
+index 5ab0e12..5ac2318 100644
+--- a/src/components/battleLog/battleRules.ts
++++ b/src/components/battleLog/battleRules.ts
+@@ -110,6 +110,10 @@ export function battleRules(battleState: BattleState | null, partySlots: { a: Pa
+     if (fighter.volatile.active.torment && fighter.lastMoveId === moveId) {
+       return `${pokemonName}${eunNeun(pokemonName)} 트집 때문에 같은 기술을 연속으로 쓸 수 없다!`;
+     }
++    if (getMove(moveId)?.cannotUseConsecutively && fighter.lastMoveId === moveId) {
++      const movename = getMove(moveId)?.name ?? "그 기술";
++      return `${movename}${eunNeun(movename)} 연속으로 쓸 수 없다!`;
++    }
+     const opponent = battleState[side === "a" ? "b" : "a"];
+     if (opponent.volatile.active.imprison && opponent.remainingPp[moveId] !== undefined) {
+       const movename = getMove(moveId)?.name ?? "그 기술";
+diff --git a/src/lib/battle/ai/usageConditions.ts b/src/lib/battle/ai/usageConditions.ts
+index e4270ca..8967739 100644
+--- a/src/lib/battle/ai/usageConditions.ts
++++ b/src/lib/battle/ai/usageConditions.ts
+@@ -42,7 +42,7 @@ export function isUsageBlocked(state: BattleState, fighter: BattleFighterState,
+       break;
+     case "all-other-moves-used": {
+       const others = Object.keys(fighter.remainingPp).filter((id) => id !== move.id);
+-      if (fighter.remainingPp[move.id] === undefined || !others.every((id) => fighter.usedMoveIds?.[id])) return true;
++      if (others.length === 0 || fighter.remainingPp[move.id] === undefined || !others.every((id) => fighter.usedMoveIds?.[id])) return true;
+       break;
+     }
+   }
+@@ -50,8 +50,7 @@ export function isUsageBlocked(state: BattleState, fighter: BattleFighterState,
+   if (move.addsStockpile && (fighter.stockpileCount ?? 0) >= 3) return true;
+   if (
+     move.cannotUseConsecutively &&
+-    fighter.consecutiveLockMoveId === move.id &&
+-    fighter.consecutiveLockUntilTurn === state.turnNumber + 1
++    fighter.lastMoveId === move.id
+   ) {
+     return true;
+   }
+diff --git a/src/lib/battle/preHitEffects.ts b/src/lib/battle/preHitEffects.ts
+index bcbbfeb..05e3ecc 100644
+--- a/src/lib/battle/preHitEffects.ts
++++ b/src/lib/battle/preHitEffects.ts
+@@ -40,6 +40,8 @@ interface PreHitCtx {
+   releasingCharge: boolean;
+   actedBeforeThisAction: boolean;
+   previousMoveUsedId: string | undefined;
++  /** 덮어쓰기 전의 직전 기술(거대해머 판정, 8.3 D3-fix-106) */
++  prevLastMoveId?: string;
+   /** 8.3 D3-fix-59: 대상 없음 판정을 행동방해 판정(BeforeMove) 뒤로 미뤘다 — 사용 조건 게이트가 켜고 checkActionBlockers가 실행한다 */
+   noTargetDeferred: boolean;
+   /** 8.3 D3-fix-60: PP를 이미 냈는가(payMovePp는 멱등) / 난동 이어 쓰기 여부(행동방해 판정이 상태를 바꾸기 전에 정한다) */
+@@ -359,7 +361,7 @@ function checkMoveTryGates(c: PreHitCtx) {
+     const otherMoveIds = Object.keys(c.attacker.remainingPp).filter((id) => id !== c.move.id);
+     const allUsed = otherMoveIds.every((id) => c.attacker.usedMoveIds?.[id]);
+     // 배우지 않은 채 부른(흉내쟁이) 비장의무기는 실패(Showdown lastresort.onTry, 8.3 D3-fix-104)
+-    if (!allUsed || c.attacker.remainingPp[c.move.id] === undefined) return { value: c.blocked("usageCondition") };
++    if (otherMoveIds.length === 0 || !allUsed || c.attacker.remainingPp[c.move.id] === undefined) return { value: c.blocked("usageCondition") };
+   }
+   // 소란피기(ver.1.9): 소란 중에는 잠자기가 실패한다(잠들 수 없음)
+   if (c.move.restSleep && c.attacker.sleepBlockedByUproar) {
+@@ -381,8 +383,8 @@ function checkMoveTryGates(c: PreHitCtx) {
+   // 정확히 일치) 이번 턴엔 쓸 수 없다. 잠금은 "사용한 턴 + 1" 한 턴만 유효해 그 다음 턴부턴 다시 쓸 수 있다.
+   if (
+     c.move.cannotUseConsecutively &&
+-    c.attacker.consecutiveLockMoveId === c.move.id &&
+-    c.attacker.consecutiveLockUntilTurn === c.state.turnNumber
++    c.prevLastMoveId === c.move.id &&
++    c.attacker.volatile.active.encore?.moveId !== c.move.id
+   ) {
+     return { value: c.blocked("usageCondition") };
+   }
+@@ -1216,13 +1218,6 @@ function recordMoveUse(c: PreHitCtx, move: Move) {
+ 
+   // 거대해머(cannotUseConsecutively): 실제로 이 기술로 행동을 개시했으니 "다음 턴엔 잠금" 예약.
+   // usageCondition 게이트(섹션 0)는 이 기록과 현재 턴 번호가 정확히 일치할 때만 실패시킨다.
+-  if (move.cannotUseConsecutively) {
+-    c.attacker.consecutiveLockMoveId = move.id;
+-    c.attacker.consecutiveLockUntilTurn = c.state.turnNumber + 1;
+-  }
+-
+-  // 비장의무기 사용 조건용 — "이 기술로 행동을 개시했다"를 여기서 기록(명중 여부 무관).
+-  (c.attacker.usedMoveIds ??= {})[move.id] = true;
+   if (move.id === "작아지기") c.attacker.minimized = true;
+ }
+ 
+@@ -1232,7 +1227,9 @@ function recordMoveUse(c: PreHitCtx, move: Move) {
+  */
+ function recordChosenMove(c: PreHitCtx) {
+   bindItems(c); // 구애 고정은 지금 지닌 도구(서투름·매직룸 반영)로 판정한다. 발버둥은 잠그지 않는다
++  c.prevLastMoveId = c.attacker.lastMoveId;
+   c.attacker.lastMoveId = c.move.id;
++  (c.attacker.usedMoveIds ??= {})[c.move.id] = true;
+   // 배틀의 직전 기술도 BeforeMove를 통과하면 남는다(Showdown clearActiveMove — 막힘·준비 턴·미래예지 포함, 8.3 D3-fix-104)
+   c.previousMoveUsedId = c.state.lastMoveUsedId;
+   c.state.lastMoveUsedId = c.move.id;
+diff --git a/src/lib/battle/state.ts b/src/lib/battle/state.ts
+index f97f849..9e33e71 100644
+--- a/src/lib/battle/state.ts
++++ b/src/lib/battle/state.ts
+@@ -316,19 +316,12 @@ export interface BattleFighterState {
+    * 다단히트는 타수만큼 센다(applyDamageToDefender에서 amount>0마다 +1). 교체로 물러나면 초기화한다(8.3 D3-fix-38).
+    */
+   timesHitByMoves?: number;
+-  /**
+-   * 거대해머(Move.cannotUseConsecutively): 직전에 이 기술로 행동을 개시했으면 그 기술 id와,
+-   * "다음 턴 번호"(= 사용한 턴 + 1)를 함께 기록한다. resolveAction이 (move.id 일치 && 기록된
+-   * 턴 번호 == 현재 턴 번호)면 실패시킨다 — 그 다음 턴부터는 자연히 조건이 어긋나 다시 쓸 수 있다.
+-   */
+-  consecutiveLockMoveId?: string;
+   /**
+    * 구애류 도구(locksFirstMoveUsed) 잠금: 그 도구를 지닌 채 기술을 쓰면 그 기술 id로 잠긴다(트랙 M1 — 이전엔 화면이
+    * 로그를 훑어 처음 편성한 도구 기준으로 판정해, 도구를 잃거나 트릭으로 주고받으면 틀렸다). 물러나면 풀린다.
+    * 지금 지닌 도구가 구애류가 아니면 무시한다(choiceLockedMoveOf).
+    */
+   choiceLockedMoveId?: string;
+-  consecutiveLockUntilTurn?: number;
+   /**
+    * 이번 턴에 "자기 의지로" 교체해서 나왔으면 true(Phase 8 §8). AI의 맞교체 판정(ai/levelOne.ts)용
+    * 표지다. runTurn이 매 턴 시작 시 지우고, 교체 선처리·유턴류에서 자발적 교체에만 세운다 —
+diff --git a/src/lib/battle/switching.ts b/src/lib/battle/switching.ts
+index 8ce57b4..4dcac5c 100644
+--- a/src/lib/battle/switching.ts
++++ b/src/lib/battle/switching.ts
+@@ -576,8 +576,7 @@ export function performSwitch(
+   outgoing.electroChargedForElectric = undefined;
+   outgoing.damageTakenThisTurn = { physical: 0, special: 0 };
+   outgoing.usedItemThisTurn = undefined; // R1: 물러나는 포켓몬의 기록 삭제(Showdown) — 안 지우면 유턴 복귀 때 지난 도구가 줍힌다
+-  outgoing.consecutiveLockMoveId = undefined;
+-  outgoing.consecutiveLockUntilTurn = undefined;
++  outgoing.usedMoveIds = {};
+   // 곡예(Unburden): 본가는 "도구를 잃은 뒤 교체하기 전까지"만 2배 유지 — 교체로 물러나면 해제(§8).
+   outgoing.unburdenActive = undefined;
+   // 일루전(§6-1): 물러나면 위장 해제 — 다시 나올 때 파티 상태에 맞춰 재계산된다.
