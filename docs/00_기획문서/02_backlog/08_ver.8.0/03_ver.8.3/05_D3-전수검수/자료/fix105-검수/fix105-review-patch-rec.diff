@@ -1,0 +1,40 @@
+diff --git a/src/lib/battle/runTurn.ts b/src/lib/battle/runTurn.ts
+index 7a37d1a..5fe73d0 100644
+--- a/src/lib/battle/runTurn.ts
++++ b/src/lib/battle/runTurn.ts
+@@ -334,6 +334,21 @@ function pauseForChoice(ctx: RunTurnContext, choice: PendingChoice): RunTurnPaus
+  */
+ function selfPivotChoice(ctx: RunTurnContext, key: FighterKey, action: ActionLogEntry): PendingChoice | undefined {
+   const { state } = ctx;
++  const mv0 = action.move;
++  // 막말내뱉기가 매직미러로 반사되면 교체하는 쪽은 반사한 쪽이다(Showdown: 반사한 쪽이 같은 기술을 새로 쓴다).
++  if (mv0.selfSwitchIfStatLowered && action.bouncedMoveName) {
++    const opp = opponentKey(key);
++    if (
++      !ctx.didSwitch[opp] &&
++      !action.blockedReason &&
++      ((action.opponentStatDrops?.length ?? 0) > 0 || (action.reflectedStatDrops?.length ?? 0) > 0) &&
++      !isFainted(state[opp]) &&
++      hasLivingReserve(sideOf(state, opp))
++    ) {
++      return { side: opp, passBaton: false };
++    }
++    return undefined;
++  }
+   if (ctx.didSwitch[key]) return undefined;
+   // 유턴·볼트체인지·배턴터치(§7-2): 명중해서 효과를 줬고 사용측이 살아 있고 교대 슬롯이 있으면
+   // — 여기서 멈춘다. 상대 행동·턴 종료 처리는 교체가 확정된 뒤에(resumeTurn) 새 포켓몬 기준으로
+@@ -365,12 +380,10 @@ function selfPivotChoice(ctx: RunTurnContext, key: FighterKey, action: ActionLog
+     return { side: key, passBaton: false, returnsToTrainer: true };
+   }
+ 
+-  // 막말내뱉기(Move.selfSwitchIfStatLowered): 상대 랭크가 실제로 떨어졌거나(opponentStatDrops) 미러아머로 반사됐을 때만 교체.
+-  // shortcut: 매직미러로 반사된 경우(bouncedMoveName)는 교체하지 않는다 — Showdown은 반사한 쪽이 교체, 엔진 B6 반사 경로와 맞추는 일은 E2/E10 후보.
++  // 막말내뱉기(Move.selfSwitchIfStatLowered): 상대 랭크가 실제로 떨어졌거나(opponentStatDrops) 미러아머로 반사됐을 때만 교체. 매직미러 반사는 위에서 처리.
+   if (
+     mv.selfSwitchIfStatLowered &&
+     !action.blockedReason &&
+-    !action.bouncedMoveName &&
+     ((action.opponentStatDrops?.length ?? 0) > 0 || (action.reflectedStatDrops?.length ?? 0) > 0) &&
+     !isFainted(state[key]) &&
+     hasLivingReserve(sideOf(state, key))
