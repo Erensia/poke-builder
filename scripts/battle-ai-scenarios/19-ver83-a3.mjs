@@ -199,7 +199,7 @@ export default async function ({ server, data, ev, mon, battle, pts, opt, check 
     const noHeal = hk(psy(["칼춤"], null, halfHpB), "사이코노이즈");
     check(
       "8.3 A3 R2-m: AI — 이미 봉인된 대상은 남은 턴을 그대로 쓰고 추가 가치가 없다",
-      Math.abs(left2 - newlyBlocked) < 1e-9 && left1 > newlyBlocked + 1 && Math.abs(healBlockedAlready - noHeal) < 1e-9,
+      Math.abs(left2 - newlyBlocked) < 1e-9 && left1 > newlyBlocked + 0.3 && Math.abs(healBlockedAlready - noHeal) < 1e-9,
       `봉인(2)=${left2.toFixed(2)} 새로 거는 값=${newlyBlocked.toFixed(2)} 봉인(1)=${left1.toFixed(2)} · 봉인됨+달빛=${healBlockedAlready.toFixed(2)} 달빛없음=${noHeal.toFixed(2)}`,
     );
     // R2-l 지옥찌르기: 소리 기술을 가진 상대에게는 같은 분류·위력의 비봉인 기술(깨물어부수기)보다 맞은 뒤 내가 더 오래 버틴다

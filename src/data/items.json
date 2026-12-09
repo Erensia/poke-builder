@@ -213,9 +213,9 @@
     "id": "먹다남은음식",
     "flingPower": 10,
     "name": "먹다남은음식",
-    "description": "턴 종료 시 최대 HP의 1/6만큼 회복한다.",
+    "description": "턴 종료 시 최대 HP의 1/16만큼 회복한다.",
     "category": "held-item",
-    "endOfTurnHealDenominator": 6
+    "endOfTurnHealDenominator": 16
   },
   {
     "id": "큰뿌리",
