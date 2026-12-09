@@ -317,18 +317,11 @@ export interface BattleFighterState {
    */
   timesHitByMoves?: number;
   /**
-   * 거대해머(Move.cannotUseConsecutively): 직전에 이 기술로 행동을 개시했으면 그 기술 id와,
-   * "다음 턴 번호"(= 사용한 턴 + 1)를 함께 기록한다. resolveAction이 (move.id 일치 && 기록된
-   * 턴 번호 == 현재 턴 번호)면 실패시킨다 — 그 다음 턴부터는 자연히 조건이 어긋나 다시 쓸 수 있다.
-   */
-  consecutiveLockMoveId?: string;
-  /**
    * 구애류 도구(locksFirstMoveUsed) 잠금: 그 도구를 지닌 채 기술을 쓰면 그 기술 id로 잠긴다(트랙 M1 — 이전엔 화면이
    * 로그를 훑어 처음 편성한 도구 기준으로 판정해, 도구를 잃거나 트릭으로 주고받으면 틀렸다). 물러나면 풀린다.
    * 지금 지닌 도구가 구애류가 아니면 무시한다(choiceLockedMoveOf).
    */
   choiceLockedMoveId?: string;
-  consecutiveLockUntilTurn?: number;
   /**
    * 이번 턴에 "자기 의지로" 교체해서 나왔으면 true(Phase 8 §8). AI의 맞교체 판정(ai/levelOne.ts)용
    * 표지다. runTurn이 매 턴 시작 시 지우고, 교체 선처리·유턴류에서 자발적 교체에만 세운다 —
@@ -337,6 +330,8 @@ export interface BattleFighterState {
   switchedInThisTurn?: boolean;
   /** 이번 턴 도중 등장했는가(자발·강제·기절 대체 무관) — Showdown `activeTurns === 0`과 같은 뜻. 소비처: 잠복(ver.1.9 A5, preHitEffects)·도발 지속 보정(mirroredEffects)·가속 억제(finishTurn). 턴 시작에 지운다 */
   enteredThisTurn?: boolean;
+  /** 이번 턴 도중 앙코르가 바꿔 넣은 기술 — 거대해머의 연속 금지는 이 경우만 통과한다(8.3 D3-fix-106). 턴 시작에 지운다 */
+  encoreForcedMoveId?: string;
   /** 되새김질(ver.1.9 A5): 다시 먹을 나무열매와 남은 턴 끝 수(먹은 턴 끝 1 → 다음 턴 끝 0에 먹음) */
   cudChewBerryId?: string;
   cudChewTurnsLeft?: number;

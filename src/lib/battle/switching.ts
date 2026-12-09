@@ -576,8 +576,7 @@ export function performSwitch(
   outgoing.electroChargedForElectric = undefined;
   outgoing.damageTakenThisTurn = { physical: 0, special: 0 };
   outgoing.usedItemThisTurn = undefined; // R1: 물러나는 포켓몬의 기록 삭제(Showdown) — 안 지우면 유턴 복귀 때 지난 도구가 줍힌다
-  outgoing.consecutiveLockMoveId = undefined;
-  outgoing.consecutiveLockUntilTurn = undefined;
+  outgoing.usedMoveIds = {};
   // 곡예(Unburden): 본가는 "도구를 잃은 뒤 교체하기 전까지"만 2배 유지 — 교체로 물러나면 해제(§8).
   outgoing.unburdenActive = undefined;
   // 일루전(§6-1): 물러나면 위장 해제 — 다시 나올 때 파티 상태에 맞춰 재계산된다.
