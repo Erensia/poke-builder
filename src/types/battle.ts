@@ -436,6 +436,10 @@ export interface ActionLogEntry {
    * (확률 부가효과 제외). 명중률/회피율도 담는다(2.3 B3).
    */
   opponentStatDrops?: { stat: BattleStatKey | AccuracyEvasionKey; delta: number }[];
+  /** 막말내뱉기 교체(fix-108): 대상 랭크가 바뀜(차단·반사 뒤, 승기·하양허브 앞) */
+  targetStatChanged?: boolean;
+  /** 막말내뱉기 교체(fix-108): 대상 특성이 미러아머 */
+  targetMirrorArmor?: boolean;
   /**
    * 골드러시·오버히트·용성군 등이 자기 자신의 랭크를 실제로 내린 것(§4-6). delta는 내려간
    * 칸 수(양수) — opponentStatDrops와 같은 포맷, 주어만 항상 actorName. 확정 하락만(확률

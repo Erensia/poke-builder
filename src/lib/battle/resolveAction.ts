@@ -168,6 +168,8 @@ interface ActionCtx {
   selfStatDrops: { stat: BattleStatKey | AccuracyEvasionKey; delta: number; }[];
   reflectedStatDropAbilityName: string | undefined;
   reflectedStatDrops: { stat: BattleStatKey; delta: number; }[];
+  targetStatChanged: boolean;
+  targetMirrorArmor: boolean;
   dropReactionRises: DropReactionRise[];
   restoredStatsSelfItemName: string | undefined;
   restoredStatsOpponentItemName: string | undefined;
@@ -317,6 +319,8 @@ function resolveMirroredPhase(c: ActionCtx) {
   c.selfStatDrops = mirrorResult.selfStatDrops;
   c.reflectedStatDropAbilityName = mirrorResult.reflectedStatDropAbilityName;
   c.reflectedStatDrops = mirrorResult.reflectedStatDrops;
+  c.targetStatChanged = mirrorResult.targetStatChanged;
+  c.targetMirrorArmor = mirrorResult.targetMirrorArmor;
   c.dropReactionRises = mirrorResult.dropReactionRises;
   c.restoredStatsSelfItemName = mirrorResult.restoredStatsSelfItemName;
   c.restoredStatsOpponentItemName = mirrorResult.restoredStatsOpponentItemName;
@@ -778,6 +782,8 @@ function collectResult(c: ActionCtx) {
     protectStanceEntered: c.protectStanceEntered || undefined,
     reflectedStatDropAbilityName: c.reflectedStatDropAbilityName,
     reflectedStatDrops: c.reflectedStatDrops.length > 0 ? c.reflectedStatDrops : undefined,
+    targetStatChanged: c.targetStatChanged || undefined,
+    targetMirrorArmor: c.targetMirrorArmor || undefined,
     crashDamage: c.crashDamage || undefined,
     selfDamageOnUse: c.selfDamageOnUse || undefined,
     canceledTargetChargeMoveName: c.canceledTargetChargeMoveName,
