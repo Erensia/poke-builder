@@ -86,6 +86,7 @@ interface ActionCtx {
   abilityAbsorbAbilityName: string | undefined;
   abilityAbsorbHealAmount: number;
   protectContactPenaltyMoveName: string | undefined;
+  brokeProtectMoveName: string | undefined;
   protectContactDamage: number;
   protectContactInflictedStatus: StatusCondition | null | undefined;
   abilityDamageAbilityName: string | undefined;
@@ -728,7 +729,9 @@ function finalizeAction(c: ActionCtx) {
   // 매직미러로 반사된 기술은 원래 사용자의 대타가 막은 경우(bounceBlockedBySubstitute)도 같은 문구를 쓴다(8.3 D3-fix-45).
   // 방어류(TryHit 우선도 3)가 먼저, 가루 면역·방진은 대타보다 먼저다(Showdown) — 겹치면 앞 단계 줄만 낸다(8.3 D3-fix-68 R2)
   const powderBlocked = (c.blockedByPowderImmunity && !c.blockedByProtect) || !!c.bounceUserBlock?.powder;
-  c.blockedBySubstituteMoveName = (c.blockedBySubstitute || !!c.bounceUserBlock?.substitute) && !c.hitSubstitute && !c.counterFailed && !powderBlocked && isOpponentTargetingMove(c.effectiveMove) ? c.effectiveMove.name : undefined;
+  // 상성 무효 데미지 기술은 대타에 닿기 전에 끝난다 — "효과가 없다"만 낸다(8.3 D3-fix-103).
+  const immuneDamaging = c.effectiveMove.category !== "status" && c.typeEffectiveness === 0;
+  c.blockedBySubstituteMoveName = !immuneDamaging && (c.blockedBySubstitute || !!c.bounceUserBlock?.substitute) && !c.hitSubstitute && !c.counterFailed && !powderBlocked && isOpponentTargetingMove(c.effectiveMove) ? c.effectiveMove.name : undefined;
   const powderAbility = c.blockedByPowderImmunity ? c.powderBlockedByAbilityName : c.bounceUserBlock?.powderAbilityName;
   c.powderBlockedByAbilityName = powderBlocked ? powderAbility : undefined;
   c.powderBlockedMoveName = powderBlocked && !powderAbility ? c.effectiveMove.name : undefined; // 특성 이름이 있으면 풀 줄을 비운다(두 줄 방지)
@@ -914,6 +917,7 @@ function collectResult(c: ActionCtx) {
     blockedByProtectMoveName: c.blockedByProtectMoveName,
     enduredProtectMoveName: c.enduredProtectMoveName,
     protectContactPenaltyMoveName: c.protectContactPenaltyMoveName,
+    brokeProtectMoveName: c.brokeProtectMoveName,
     protectContactDamage: c.protectContactDamage || undefined,
     followUpHitDamage: c.followUpHitDamage || undefined,
     pressureExtraPpAbilityName: c.pressureExtraPpAbilityName,
@@ -1083,6 +1087,7 @@ export function resolveAction(
   c.abilityAbsorbAbilityName = c.pre.abilityAbsorbAbilityName;
   c.abilityAbsorbHealAmount = c.pre.abilityAbsorbHealAmount;
   c.protectContactPenaltyMoveName = c.pre.protectContactPenaltyMoveName;
+  c.brokeProtectMoveName = c.pre.brokeProtectMoveName;
   c.protectContactDamage = c.pre.protectContactDamage;
   c.protectContactInflictedStatus = c.pre.protectContactInflictedStatus;
   let { unseenFistPiercing, abilityOffenseMultiplier, statOffenseMultiplier, abilityDefenseMultiplier, finalDefenseMultiplier, stabMultiplier, ownMoveTypeBoostMultiplier, rivalryMultiplier, gemMultiplier, hitChance, perHitChance, defenderHideType, evadedByCharge } = c.pre;

@@ -480,6 +480,8 @@ export interface ActionLogEntry {
   enduredProtectMoveName?: string;
   /** 킹실드/니들가드가 접촉기를 막아 공격측에게 반동(랭크변화 또는 데미지)을 걸었으면 그 기술 이름 */
   protectContactPenaltyMoveName?: string;
+  /** 페인트·고스트다이브가 해제한 상대의 방어 기술 이름(8.3 D3-fix-103) */
+  brokeProtectMoveName?: string;
   /** 니들가드가 접촉기를 막아 공격측이 입은 데미지(currentHp에 이미 반영됨) */
   protectContactDamage?: number;
   /** 부자유친 추가타로 낸 데미지(총 damage에 이미 합산돼 있음 — 몇 대인지 구분용) */

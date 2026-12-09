@@ -489,7 +489,8 @@ function defineDamageHelpers(c: HitCtx) {
   c.applyDamageToDefender = function applyDamageToDefender(amount: number): void {
     c.subAbsorbedThisHit = false;
     c.lastHitTookHp = false;
-    if (c.blockedBySubstitute && c.defender.substituteHp !== undefined) {
+    // 상성 무효는 대타에 닿지 않는다(Showdown 타입 면역이 대타보다 앞) — "맞았을 때" 효과가 나지 않게(8.3 D3-fix-103).
+    if (c.blockedBySubstitute && c.typeEffectiveness !== 0 && c.defender.substituteHp !== undefined) {
       c.hitSubstitute = true;
       c.subAbsorbedThisHit = true;
       const substituteHpBefore = c.defender.substituteHp;
@@ -597,7 +598,7 @@ function defineDamageHelpers(c: HitCtx) {
 
   /** 분노의경혈(ver.1.9 A5): 급소에 맞았고 쓰러지지 않았으면(대타가 아닐 때) 공격 +6 */
   c.applyAngerPoint = function applyAngerPoint(critical: boolean): void {
-    if (!critical || c.subAbsorbedThisHit || isFainted(c.defender) || !c.defenderAbility?.maxesAttackOnCrit || c.defender.stages.atk >= 6) return;
+    if (!critical || c.typeEffectiveness === 0 || c.subAbsorbedThisHit || isFainted(c.defender) || !c.defenderAbility?.maxesAttackOnCrit || c.defender.stages.atk >= 6) return;
     c.defender.stages = { ...c.defender.stages, atk: 6 };
     c.angerPointMaxedAbilityName = c.defenderAbility.name;
   };
