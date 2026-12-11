@@ -37,6 +37,7 @@ interface HitResolutionInput {
   attackerAbility: Ability | undefined;
   defenderAbility: Ability | undefined;
   attackerItem: Item | undefined;
+  flungItem?: Item;
   defenderItem: Item | undefined;
   typeEffectiveness: number;
   blockedByProtect: boolean;
@@ -83,6 +84,7 @@ interface HitCtx {
   attackerAbility: Ability | undefined;
   defenderAbility: Ability | undefined;
   attackerItem: Item | undefined;
+  flungItem?: Item;
   defenderItem: Item | undefined;
   typeEffectiveness: number;
   blockedByProtect: boolean;
@@ -288,7 +290,7 @@ function defineResolveHit(c: HitCtx) {
     // 대운: 급소율 카운터가 상시 +raisesCritStageBy(1). 조가비갑옷/전투무장: 방어측이면 급소 자체가 안 뜬다(alwaysCrit 포함).
     const critStageForHit =
       c.attacker.critStage +
-      getItemCritStageBonus(c.attackerItem, c.attacker.slot.pokemonId) +
+      getItemCritStageBonus(c.attackerItem ?? c.flungItem, c.attacker.slot.pokemonId) +
       (c.attackerAbility?.raisesCritStageBy ?? 0);
     // 무도한행동: 방어측이 독/맹독이면 항상 급소(조가비갑옷/전투무장 등 방어측 급소 방지는 존중).
     const mercilessCrit =
@@ -324,8 +326,8 @@ function defineResolveHit(c: HitCtx) {
       c.effectiveMove.weakenedByGrassyTerrain,
       c.hitHiddenDefender, // 땅속 등에 숨은 대상을 뚫고 맞힌 경우 = 반무적
     );
-    const itemMultiplier = getItemBasePowerMultiplier(c.attackerItem, c.effectiveMove);
-    const itemFinalMultiplier = getItemFinalMultiplier(c.attackerItem, c.typeEffectiveness, c.attacker.lastMoveStreak ?? 1);
+    const itemMultiplier = getItemBasePowerMultiplier(c.attackerItem ?? c.flungItem, c.effectiveMove);
+    const itemFinalMultiplier = getItemFinalMultiplier(c.attackerItem ?? c.flungItem, c.typeEffectiveness, c.attacker.lastMoveStreak ?? 1);
     // 나무열매(카리열매 등): 이 피격이 조건(타입 일치 + 효과가 굉장함, 카리열매는 노말 기술이면 상성 무관)을 채우면 데미지를
     // 절반으로 줄이고 대전 중 1회만 발동하도록 소모 처리한다. 다단히트면 첫 타에서만 소모되고,
     // 이후 타수는 이미 소모된 상태라 다시 발동하지 않는다.
@@ -1230,6 +1232,7 @@ export function resolveHitAndApplyDamage(input: HitResolutionInput) {
   c.attackerAbility = input.attackerAbility;
   c.defenderAbility = input.defenderAbility;
   c.attackerItem = input.attackerItem;
+  c.flungItem = input.flungItem;
   c.defenderItem = input.defenderItem;
   c.typeEffectiveness = input.typeEffectiveness;
   c.blockedByProtect = input.blockedByProtect;
