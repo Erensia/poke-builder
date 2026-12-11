@@ -291,6 +291,8 @@ export interface ActionLogEntry {
     damagePercent: number;
     critical: boolean;
     abilityEvent?: HitAbilityEvent;
+    /** 이 타 뒤에 먹은 HP 회복 열매(8.3 D3-fix-114) — 화면이 타 사이에 찍는다. 행동 단위 Attacker/DefenderBerryHeal 필드와 겹치지 않는다 */
+    berries?: HitBerryHeal[];
   }[];
   /** 공중날기 등 차지 기술의 준비 턴(1턴째)이면 true — 데미지 없이 "숨었다"만 기록 */
   charging?: boolean;
@@ -919,3 +921,6 @@ export type TurnAction =
       mega?: boolean;
     }
   | { kind: "switch"; toIndex: number };
+
+/** 연속기 도중 먹은 HP 회복 열매 한 건(8.3 D3-fix-114) */
+export interface HitBerryHeal { side: "attacker" | "defender"; itemName: string; amount: number }

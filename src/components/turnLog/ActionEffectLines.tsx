@@ -103,6 +103,7 @@ export function ActionEffectLines({
           defenderName={defenderName}
           percentOnly={percentOnly}
           actorHp={actorHp}
+          defHp={defHp}
         />
       )}
       {/* C-4 급소 — 데미지 줄 인라인에서 분리 (다단히트는 "(급소 포함)" 인라인 유지) */}
