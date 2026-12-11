@@ -409,7 +409,7 @@ function estimateMoveHitsCore(ctx: MoveHitContext, baseMove: Move): MoveHitEstim
   const afterFirst = (p: DamageParts | undefined) => (p ? { ...p, firstHitFinalMultiplier: undefined } : undefined);
   // 탁쳐서떨구기(fix-79): 첫 사용에 도구를 떨어뜨리면(점착 제외 — 틀깨기는 defenderAbility에서 이미 지워짐) 둘째 사용부터 ×1.5가 없다
   const knocksOff = !!move.targetItemPowerMultiplier && !defenderAbility?.preventsItemLoss &&
-    getKnockOffPowerMultiplier(move, defender.currentItemId ? getItem(defender.currentItemId) : undefined) !== 1;
+    getKnockOffPowerMultiplier(move, defender.currentItemId ? getItem(defender.currentItemId) : undefined, false, defender.slot.pokemonId) !== 1;
   const restParts = knocksOff ? (variant({ defenderItemConsumed: true }) ?? parts) : parts;
   const restCritParts = knocksOff && critParts ? variant({ critical: true, defenderItemConsumed: true }) : critParts;
   const model: KillModel = {

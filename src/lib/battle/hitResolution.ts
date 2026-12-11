@@ -1175,7 +1175,7 @@ function applyThiefAndSelfDestruct(c: HitCtx) {
   // 쓰면 탈(Disguise)처럼 데미지가 전부 무효화된 히트도 "명중"으로 잘못 취급된다. 자신이
   // 이미 도구를 지녔으면 발동하지 않고(본가 규칙), 상대도 무도구면 훔칠 게 없어 조용히 아무
   // 일도 안 일어난다. Showdown `magician`은 `move.hitTargets`(맞힌 대상)를 본다 — 대타가 대신 맞아도, 탈이 막아도 훔친다(8.3 D3-fix-100).
-  // 내던지기는 제외, 매지션 쪽이 쓰러졌으면 `setItem` 실패로 못 훔친다. 메가스톤·점착은 isItemRemovable(도둑질과 같은 판정).
+  // 내던지기는 제외, 매지션 쪽이 쓰러졌으면 `setItem` 실패로 못 훔친다. 메가스톤·점착은 isItemRemovable(지닌 쪽만 — Showdown magician은 도둑질과 달리 받는 쪽 종을 보지 않는다, 8.3 D3-fix-110).
 
   if (
     c.isDamaging &&

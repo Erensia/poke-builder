@@ -454,7 +454,7 @@ function resolveVariablePowerMove(c: SlotMatchupCtx) {
   // 탁쳐서떨구기(8.3 D3-fix-79): 엔진 preHitEffects와 같은 판정
   if (variablePowerMove.power !== null) {
     const held = c.defenderRuntime?.heldItemId;
-    const ko = getKnockOffPowerMultiplier(c.move, held !== undefined ? (held ? getItem(held) : undefined) : c.defenderItem, !!c.defenderItemConsumed);
+    const ko = getKnockOffPowerMultiplier(c.move, held !== undefined ? (held ? getItem(held) : undefined) : c.defenderItem, !!c.defenderItemConsumed, c.defenderPokemon.id);
     if (ko !== 1) variablePowerMove = { ...variablePowerMove, powerChainMultiplier: ko };
   }
   // 분화·해수스파우팅(ver.1.9): 위력 = 최대 위력 × 공격측 HP 비율(생략하면 풀피)

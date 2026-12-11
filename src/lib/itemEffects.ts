@@ -1,4 +1,6 @@
 import { modify4096 } from "./damageFormula";
+import { POKEMON, getItem } from "./data";
+import { dexNumberOf } from "./dexOrder";
 import type { Item } from "../types/item";
 import type { Move } from "../types/move";
 import type { StatusCondition } from "../types/status";
@@ -7,9 +9,21 @@ import type { AccuracyEvasionStages, StatStages } from "../types/battleStats";
 /**
  * 탁쳐서떨구기 위력 배율(8.3 D3-fix-79). 엔진·평가기 공용.
  */
-export function getKnockOffPowerMultiplier(move: Move, item: Item | undefined, consumed = false): number {
-  if (!move.targetItemPowerMultiplier || !item || consumed || item.category === "mega-stone") return 1;
+export function getKnockOffPowerMultiplier(move: Move, item: Item | undefined, consumed = false, holderPokemonId?: string): number {
+  if (!move.targetItemPowerMultiplier || !item || consumed || (holderPokemonId ? isOwnMegaStone(holderPokemonId, item.id) : item.category === "mega-stone")) return 1;
   return move.targetItemPowerMultiplier;
+}
+
+/**
+ * 8.3 D3-fix-110(S17): 그 종의 메가스톤만 뺏기지 않는다(Showdown 메가스톤 onTakeItem: `megaStone[baseSpecies.baseSpecies]`).
+ * 종은 도감 번호로 묶는다 — 알로라라이츄의 라이츄나이트X·가라르야도란의 야도란나이트도 보호. 변신은 원래 종(slot.pokemonId)으로 본다.
+ */
+export function isOwnMegaStone(pokemonId: string, itemId: string | null | undefined): boolean {
+  if (!itemId || getItem(itemId)?.category !== "mega-stone") return false;
+  const owner = POKEMON.find((p) => p.megaEvolutions?.some((m) => m.megaStone === itemId));
+  if (!owner) return false;
+  const dex = dexNumberOf(pokemonId);
+  return owner.id === pokemonId || (dex !== undefined && dex === dexNumberOf(owner.id));
 }
 
 /** 메트로놈: 연속 같은 기술 스트릭에 따른 위력 배율. streak=1(첫 사용)이면 아직 보너스 없음(1배) */

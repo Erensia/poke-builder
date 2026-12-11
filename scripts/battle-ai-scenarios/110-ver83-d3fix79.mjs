@@ -22,8 +22,8 @@ export default async function ({ server, data, mon, battle, pts, check }) {
   const power = (att, def, opt = {}) => { const p = ev.evaluateSlotMatchup(att, data.getMove(KO), def, opt)?.damageParts; return p && p.hitPowers[0] * p.baseMultiplier; };
   const g = slot("한카리아스", "까칠한피부", null);
   guard("D3-fix79 1: 평가기 — 도구 보유 97.5 / 도구 없음·미지정 65 (×1.5)", () => eq([power(g, slot("잠만보", "먹보", WATER)), power(g, slot("잠만보", "먹보", null))], [97.5, 65]));
-  guard("D3-fix79 2: 평가기 — 소모된 도구 65 / 메가스톤 65 / 점착 보유는 97.5 / 테크니션도 97.5(미적용)", () =>
-    eq([power(g, slot("잠만보", "먹보", "자뭉열매"), { defenderItemConsumed: true }), power(g, slot("잠만보", "먹보", "한카리아스나이트")), power(g, slot("잠만보", "점착", WATER)), power(slot("핫삼", "테크니션", null), slot("잠만보", "먹보", WATER))], [65, 65, 97.5, 97.5]));
+  guard("D3-fix79 2: 평가기 — 소모된 도구 65 / 제 종 메가스톤 65(fix-110: 남의 종 스톤은 ×1.5) / 점착 보유는 97.5 / 테크니션도 97.5(미적용)", () =>
+    eq([power(g, slot("잠만보", "먹보", "자뭉열매"), { defenderItemConsumed: true }), power(g, slot("한카리아스", "까칠한피부", "한카리아스나이트")), power(g, slot("잠만보", "점착", WATER)), power(slot("핫삼", "테크니션", null), slot("잠만보", "먹보", WATER))], [65, 65, 97.5, 97.5]));
   guard("D3-fix79 3: 평가기 — 탁쳐서떨구기가 아닌 기술은 불변(지진 위력 100)", () => {
     const r = ev.evaluateSlotMatchup(g, data.getMove("지진"), slot("잠만보", "먹보", WATER), {}); return eq(r?.damageParts?.hitPowers?.[0], 100);
   });
