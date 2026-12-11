@@ -1312,7 +1312,7 @@ function rollHit(c: PreHitCtx) {
     hustleCategory: c.move.category,
     attackerAbility: c.attackerAbility,
     defenderAbility: c.defenderAbility,
-    attackerItem: c.attackerItem,
+    attackerItem: c.attackerItem ?? (c.flungItemId ? getItem(c.flungItemId) : undefined), // 던진 도구도 명중 배율은 받는다(8.3 D3-fix-111)
     defenderItem: c.defenderItem,
     attackerMovesSecond: c.movesSecond,
   };
