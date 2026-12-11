@@ -1,0 +1,58 @@
+diff --git a/src/lib/battle/mirroredEffects.ts b/src/lib/battle/mirroredEffects.ts
+index 0eeb6508..93f5766e 100644
+--- a/src/lib/battle/mirroredEffects.ts
++++ b/src/lib/battle/mirroredEffects.ts
+@@ -295,6 +295,11 @@ function eatBerriesAndPayHp(c: MirroredCtx) {
+   }
+ }
+ 
++/** 상대 방향 부가 효과(Showdown secondaries)를 굴리는 횟수 — 본체에 닿은 타마다(8.3 D3-fix-118). 변화기·단타 = 1 */
++function secondaryRolls(c: MirroredCtx): number {
++  return c.effectiveMove.category === "status" ? 1 : Math.max(1, c.bodyHitCount);
++}
++
+ /** 기술 자신의 랭크·명중회피·급소 변화(칼춤 등)와 확률부 변화 굴림, 심술꾸러기 */
+ /**
+  * 기술이 실제로 "맞았는가" — 변화기는 항상 true, 데미지 기술은 명중 + 방어로 안 막힘 + (데미지 > 0 또는 대타에 맞음).
+@@ -323,13 +328,16 @@ function applyStatChanges(c: MirroredCtx) {
+   const sapFails = !!c.effectiveMove.drainsFromTargetAttackStat && c.defender.stages.atk <= -6;
+   c.rolledStatChanges = c.berryEatFailed || c.costHpFailed || sapFails || !landed
+     ? []
+-    : c.effectiveMove.statChanges?.filter((sc) => {
++    : (c.effectiveMove.statChanges ?? []).flatMap((sc) => {
+         if (c.secondaryEffectsBlockedByAbility && sc.target === "opponent") {
+           // 방어/대타/황금몸으로 이미 통째로 막힌 경우엔 "인분" 문구를 따로 낼 필요가 없다.
+           if (!c.opponentEffectsBlocked) c.secondaryBlockedByAbilityName = c.defenderAbility!.name;
+-          return false;
++          return [];
+         }
+-        return sc.chance === undefined || c.random() * 100 < sc.chance;
++        const rolls = sc.target === "opponent" ? secondaryRolls(c) : 1;
++        const kept = [];
++        for (let i = 0; i < rolls; i++) if (sc.chance === undefined || c.random() * 100 < sc.chance) kept.push(sc);
++        return kept;
+       });
+   const statChangeMove: Move = { ...c.effectiveMove, statChanges: c.rolledStatChanges };
+   // 심술꾸러기: 랭크 변화를 받는 쪽이 Contrary면 delta 부호를 뒤집은 기술로 적용한다(자기 랭크변화·상대가 건 랭크변화 모두).
+@@ -673,7 +681,9 @@ function inflictStatuses(c: MirroredCtx) {
+         continue;
+       }
+       const chance = effect.chance !== undefined ? effect.chance / 100 : 1;
+-      if (c.random() < chance) {
++      let rolled = false;
++      for (let i = 0; i < secondaryRolls(c); i++) if (c.random() < chance) rolled = true;
++      if (rolled) {
+         const before = c.defender.status.condition;
+         c.defender.status = inflictStatus(c.defender.status, effect.status);
+         if (c.defender.status.condition !== before) c.inflictedStatus = c.defender.status.condition;
+@@ -911,7 +921,9 @@ function statusCureAndVolatile(c: MirroredCtx) {
+         continue;
+       }
+       const chance = effect.chance !== undefined ? effect.chance / 100 : 1;
+-      if (c.random() >= chance) continue;
++      let rolled = false;
++      for (let i = 0, n = effect.target === "self" ? 1 : secondaryRolls(c); i < n; i++) if (c.random() < chance) rolled = true;
++      if (!rolled) continue;
+       if (effect.target === "self") {
+         c.attacker.volatile = inflictVolatile(c.attacker.volatile, effect.volatile, c.random);
+       } else {
