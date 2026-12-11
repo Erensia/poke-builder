@@ -9,6 +9,7 @@ import { BATTLE_STAT_KEYS, NEUTRAL_ACCURACY_STAGES, NEUTRAL_CRIT_STAGE, NEUTRAL_
 import { NO_STATUS_CONDITION, NO_VOLATILE_CONDITIONS, type StatusCondition, type StatusConditionState, type VolatileConditionState } from "@/types/status";
 import { type Ability } from "@/types/ability";
 import { getAbility, getItem, getMove, getPokemon } from "@/lib/data";
+import { isOwnMegaStone } from "@/lib/itemEffects";
 import { eulReul, eunNeun, roEuro } from "@/lib/josa";
 import { findMegaFormByStone, getEffectiveForm, getEffectiveGender } from "@/lib/pokemonForm";
 import { computeRealStats } from "@/lib/statCalculator";
@@ -816,7 +817,7 @@ export function isSemiInvulnerable(fighter: BattleFighterState): boolean {
 
 /** 도구를 지니고 있고 메가스톤이 아니며 점착(preventsItemLoss)이 아니면 떨어뜨리기·빼앗기·먹기 대상이 된다 */
 export function isItemRemovable(fighter: BattleFighterState, ability: Ability | undefined): boolean {
-  return !!fighter.currentItemId && getItem(fighter.currentItemId)?.category !== "mega-stone" && !ability?.preventsItemLoss;
+  return !!fighter.currentItemId && !isOwnMegaStone(fighter.slot.pokemonId, fighter.currentItemId) && !ability?.preventsItemLoss;
 }
 
 /**

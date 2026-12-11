@@ -1,6 +1,5 @@
 import { type FighterKey } from "@/types/battle";
 import { type Move } from "@/types/move";
-import { getItem } from "@/lib/data";
 import { NO_STATUS_CONDITION, type StatusCondition } from "@/types/status";
 import { applyMoveStatChanges, applyStageDelta } from "@/lib/statStages";
 import { resolveEffectiveDefenderAbility } from "@/lib/abilityModifiers";
@@ -8,7 +7,7 @@ import { isConfusionBlockedByField, isMagicBounceReflectable, isOpponentTargetin
 import { inflictStatus, isImmuneToStatus } from "@/lib/statusConditions";
 import { FIELD_DURATION } from "@/lib/fieldEffects";
 import { hasVolatile, inflictVolatile } from "@/lib/volatileConditions";
-import { getConfusionCureBerryResult, getMentalHerbCureResult } from "@/lib/itemEffects";
+import { getConfusionCureBerryResult, getMentalHerbCureResult, isOwnMegaStone } from "@/lib/itemEffects";
 import { BATTLE_STAT_KEYS, NEUTRAL_ACCURACY_STAGES, NEUTRAL_STAGES, type AccuracyEvasionKey, type BattleStatKey } from "@/types/battleStats";
 import {
   encorableMoveId,
@@ -456,8 +455,8 @@ export function effectMoveFails(state: BattleState, key: FighterKey, move: Move)
   }
   // 트릭·바꿔치기: 둘 다 무도구·어느 쪽이든 메가스톤·상대 점착이면 실패. 아픔나누기는 공통 차단(대타 등)만.
   if (kind === "itemSwap") {
-    const isMegaStone = (id: string | null) => !!id && getItem(id)?.category === "mega-stone";
-    return (!me.currentItemId && !target.currentItemId) || isMegaStone(me.currentItemId) || isMegaStone(target.currentItemId) || !!targetAbility?.preventsItemLoss;
+    const ownByEither = (id: string | null) => isOwnMegaStone(me.slot.pokemonId, id) || isOwnMegaStone(target.slot.pokemonId, id);
+    return (!me.currentItemId && !target.currentItemId) || ownByEither(me.currentItemId) || ownByEither(target.currentItemId) || !!targetAbility?.preventsItemLoss;
   }
   // 원한(트랙 M2): 상대 직전 기술의 PP를 0으로 만들 때만 의미가 있다(그 외엔 PP 소모전이 아닌 한 무의미 — 사용자 결정)
   if (kind === "spite") {
@@ -466,7 +465,7 @@ export function effectMoveFails(state: BattleState, key: FighterKey, move: Move)
   }
   // 부식가스(트랙 M6): 도구 없음·메가스톤·점착
   if (kind === "itemRemove") {
-    return !target.currentItemId || getItem(target.currentItemId)?.category === "mega-stone" || !!targetAbility?.preventsItemLoss;
+    return !target.currentItemId || isOwnMegaStone(target.slot.pokemonId, target.currentItemId) || !!targetAbility?.preventsItemLoss;
   }
   // 트랙 M3: 특성·타입 바꾸기(엔진 mirroredEffects와 같은 조건)
   if (kind === "abilitySwap") {

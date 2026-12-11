@@ -266,6 +266,11 @@ const DEX_ORDER: Record<string, number> = {
   "과미드라": 1019,
 };
 
+/** 전국도감 번호 — 리전폼·로토무 폼은 원종과 같다(Showdown baseSpecies.baseSpecies와 같은 묶음). 매핑에 없으면 undefined. */
+export function dexNumberOf(id: string): number | undefined {
+  return DEX_ORDER[id];
+}
+
 /** 도감 정렬 비교 함수 — 매핑에 없는 종은 맨 뒤로 보낸다(이론상 로스터 추가 시 매핑을 안 갱신한 경우만). */
 export function compareDexOrder(idA: string, idB: string): number {
   const a = DEX_ORDER[idA] ?? Infinity;

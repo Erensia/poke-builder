@@ -6,6 +6,7 @@ import { NO_STATUS_CONDITION, type StatusCondition, type StatusConditionState, t
 import { type Ability } from "@/types/ability";
 import { type Item } from "@/types/item";
 import { getAbility, getItem, getMove, getPokemon } from "@/lib/data";
+import { isOwnMegaStone } from "@/lib/itemEffects";
 import { abilityOf } from "./state";
 import { applyMoveStatChanges, applyStageDelta } from "@/lib/statStages";
 import { applyMoveAccuracyEvasionChanges, applyMoveCritStageChanges } from "@/lib/accuracyCrit";
@@ -1335,8 +1336,9 @@ function statSwapEffects(c: MirroredCtx) {
   if (!c.opponentEffectsBlocked && c.effectiveMove.swapsItemsWithTarget) {
     const mine = c.attacker.currentItemId;
     const theirs = c.defender.currentItemId;
-    const isMegaStone = (id: string | null) => !!id && getItem(id)?.category === "mega-stone";
-    if ((!mine && !theirs) || isMegaStone(mine) || isMegaStone(theirs) || c.defenderAbility?.preventsItemLoss) {
+    // 메가스톤은 지닌 쪽·받는 쪽 어느 한쪽의 종 스톤이어도 실패(Showdown trick: takeItem + singleEvent TakeItem(받는 쪽))
+    const ownByEither = (id: string | null) => isOwnMegaStone(c.attacker.slot.pokemonId, id) || isOwnMegaStone(c.defender.slot.pokemonId, id);
+    if ((!mine && !theirs) || ownByEither(mine) || ownByEither(theirs) || c.defenderAbility?.preventsItemLoss) {
       c.itemSwapFailed = true;
     } else {
       c.attacker.currentItemId = theirs;
@@ -1453,7 +1455,7 @@ function miscMoveEffects(c: MirroredCtx) {
   c.meltFailed = false;
   if (c.effectiveMove.removesTargetItem && c.hit && !c.opponentEffectsBlocked) {
     const itemId = c.defender.currentItemId;
-    if (!itemId || getItem(itemId)?.category === "mega-stone" || c.defenderAbility?.preventsItemLoss) {
+    if (!itemId || isOwnMegaStone(c.defender.slot.pokemonId, itemId) || c.defenderAbility?.preventsItemLoss) {
       c.meltFailed = true;
     } else {
       c.meltedItemName = getItem(itemId)?.name ?? itemId;
@@ -1472,7 +1474,8 @@ function miscMoveEffects(c: MirroredCtx) {
       c.itemEffect = { kind: "knockOff", itemName: item.name };
       c.defender.currentItemId = null;
       c.defender.choiceLockedMoveId = undefined;
-    } else if (c.effectiveMove.stealsTargetItem && !c.attacker.currentItemId) {
+    } else if (c.effectiveMove.stealsTargetItem && !c.attacker.currentItemId && !isOwnMegaStone(c.attacker.slot.pokemonId, item.id)) {
+      // 훔치는 쪽의 종 스톤은 못 받는다(Showdown thief·covet singleEvent TakeItem(source)). 매지션은 이 판정이 없다(hitResolution).
       c.itemEffect = { kind: "steal", itemName: item.name };
       c.attacker.currentItemId = item.id;
       c.attacker.itemConsumed = false;
