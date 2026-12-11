@@ -489,7 +489,9 @@ function forceTargetSwitch(ctx: RunTurnContext, key: FighterKey, action: ActionL
     !action.fainted &&
     !action.blockedByProtectMoveName &&
     !action.blockedBySubstituteMoveName &&
-    !action.hitSubstitute && // 대타를 맞힌 데미지 기술(대타가 깨져도)은 본체에 닿지 않아 끌어내지 못한다(Showdown spreadMoveHit HIT_SUBSTITUTE → targets[i] = null, 8.3 D3-fix-93·E10-16)
+    // 대타를 맞힌 데미지 기술은 본체에 닿지 않아 끌어내지 못한다(Showdown spreadMoveHit HIT_SUBSTITUTE → targets[i] = null, 8.3 D3-fix-93·E10-16).
+    // 단 부자유친·연속기가 대타를 깬 뒤 본체 타가 이어졌으면 그 타가 끌어낸다(8.3 D3-fix-115).
+    (!action.hitSubstitute || !!action.bodyHitAfterSubstitute) &&
     !action.hitNegatedByAbilityName &&
     !action.abilityAbsorbAbilityName &&
     !action.goodAsGoldBlockedByAbilityName && // 황금몸은 울부짖기·날려버리기도 막는다(Showdown `-immune`, 8.3 D3-fix-47 시험 15)
