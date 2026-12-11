@@ -22,7 +22,7 @@ import { getWeatherDamageMultiplier, getWeatherDefenseMultiplier } from "@/lib/w
 import { FIELD_DURATION, getFieldDamageMultiplier, isStatusBlockedByField } from "@/lib/fieldEffects";
 import { getBerryDefenseResult, getEnduranceResult, getItemCritStageBonus, getItemBasePowerMultiplier, getItemFinalMultiplier, getMentalHerbCureResult, healWithBigRoot } from "@/lib/itemEffects";
 import { effectiveHeldItem } from "./turnOrderInputs";
-import { STRUGGLE_MOVE, WEATHER_DURATION, layHazard, weatherRockBonusOfItem, setEffectiveAbility, activeWeather, applyMimicryForm, consumeItem, contraryDelta, hasLivingReserve, isFainted, isForcedSwitchBlocked, isItemRemovable, rollMultiHitCount, sideOf, statDropBlockStatsOf, statusImmunitiesOf, type BattleFighterState, type BattleState } from "./state";
+import { STRUGGLE_MOVE, WEATHER_DURATION, layHazard, weatherRockBonusOfItem, setEffectiveAbility, activeWeather, refreshMimicryTypes, consumeItem, contraryDelta, hasLivingReserve, isFainted, isForcedSwitchBlocked, isItemRemovable, rollMultiHitCount, sideOf, statDropBlockStatsOf, statusImmunitiesOf, type BattleFighterState, type BattleState } from "./state";
 import { applyAbilityGainEntry, triggerTerrainSeeds } from "./switching";
 import { cureStatusWithBerry, reflectSynchronize } from "./synchronize";
 
@@ -736,8 +736,7 @@ function defineAbilityHitEffect(c: HitCtx) {
       c.state.field = trigger.setsFieldOnHit;
       // 지속은 5턴 + 피격한 보유자의 유효 그라운드코트 +3(8.3 D3-fix-26)
       c.state.fieldTurnsRemaining = FIELD_DURATION + (effectiveHeldItem(c.defender, c.state)?.fieldDurationBonus ?? 0);
-      applyMimicryForm(c.attacker, c.state.field);
-      applyMimicryForm(c.defender, c.state.field);
+      refreshMimicryTypes(c.state, c.terrainSeedMessages);
       c.seedSowerField = trigger.setsFieldOnHit;
       ev.setFieldOnHit = trigger.setsFieldOnHit;
       evAny = true;

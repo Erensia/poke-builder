@@ -5,7 +5,7 @@ import { eunNeun } from "@/lib/josa";
 import { hasVolatile } from "@/lib/volatileConditions";
 import { compareTurnOrder } from "@/lib/turnOrder";
 import { buildTurnOrderActor, itemsSuppressedByRoom, orderBySpeed, quickFirstChances } from "./turnOrderInputs";
-import { STRUGGLE_MOVE, SWITCH_PASS_MOVE_ID, activeWeather, applyForecastForm, applyMimicryForm, cloneSide, consumeItem, hasLivingReserve, isFainted, isForcedSwitchBlocked, isSideWiped, opponentKey, sideOf, type BattleState } from "./state";
+import { STRUGGLE_MOVE, SWITCH_PASS_MOVE_ID, activeWeather, applyForecastForm, cloneSide, consumeItem, hasLivingReserve, isFainted, isForcedSwitchBlocked, isSideWiped, opponentKey, sideOf, type BattleState } from "./state";
 import { applyMegaEvolution, finishEntryBundle, forceRandomSwitch, hazardField, isTrappedFromSwitching, performSwitch, runEntryEffects } from "./switching";
 import { resolveAction } from "./resolveAction";
 import { finishTurn } from "./finishTurn";
@@ -204,16 +204,9 @@ export function runTurn(
   applyForecastForm(state.a, activeWeather(state));
   applyForecastForm(state.b, activeWeather(state));
 
-  // 의태(메더): 턴 시작 시점의 필드에 맞춰 타입을 다시 맞춘다. 필드 타입으로 바뀌면 안내한다.
+  // 의태는 필드가 바뀌는 자리에서 바로 맞춘다(refreshMimicryTypes, 8.3 D3-fix-116 S35) — 턴 시작에 다시 맞추면 물붓기·미러타입이 덮인다
   const turnStartAnnouncements: string[] = [];
   const megaEvolutions: MegaEvolutionLogEntry[] = [];
-  for (const key of ["a", "b"] as const) {
-    const changedTo = applyMimicryForm(state[key], state.field);
-    if (changedTo) {
-      const nm = getPokemon(state[key].slot.pokemonId)?.name ?? "포켓몬";
-      turnStartAnnouncements.push(`${nm}${eunNeun(nm)} ${changedTo} 타입이 되었다!`);
-    }
-  }
 
   // 메가진화 선언(§4): 턴 순서를 계산하기 전에 처리한다 — 메가폼의 스피드가 이번 턴 행동
   // 순서에 반영된다(본가 규칙). 교체한 쪽은 이번 턴 행동을 안 하므로 메가진화도 없다.

@@ -7,7 +7,7 @@ import { type Ability } from "@/types/ability";
 import { type Item } from "@/types/item";
 import { getAbility, getItem, getMove, getPokemon } from "@/lib/data";
 import { isOwnMegaStone } from "@/lib/itemEffects";
-import { abilityOf } from "./state";
+import { abilityOf, refreshMimicryTypes } from "./state";
 import { applyMoveStatChanges, applyStageDelta } from "@/lib/statStages";
 import { applyMoveAccuracyEvasionChanges, applyMoveCritStageChanges } from "@/lib/accuracyCrit";
 import { inflictRestSleep, inflictStatus, isImmuneToStatus } from "@/lib/statusConditions";
@@ -1016,6 +1016,7 @@ function hazardsAndSideEffects(c: MirroredCtx) {
     targetSide.safeguardTurnsRemaining = undefined;
     c.state.field = undefined;
     c.state.fieldTurnsRemaining = undefined;
+    refreshMimicryTypes(c.state, c.terrainSeedMessages);
     c.defogFieldCleared = hadEffect;
   }
 
@@ -1868,6 +1869,7 @@ function protectAndFieldSetup(c: MirroredCtx) {
       c.state.field = c.effectiveMove.setsField;
       // 그라운드코트: 필드를 깐 쪽이 이 도구를 지녔으면 지속시간이 늘어난다(기본 5턴 + 3 = 8턴).
       c.state.fieldTurnsRemaining = FIELD_DURATION + (c.attackerItem?.fieldDurationBonus ?? 0);
+      refreshMimicryTypes(c.state, c.terrainSeedMessages);
       c.terrainSeedMessages.push(...triggerTerrainSeeds(c.state));
     }
   }

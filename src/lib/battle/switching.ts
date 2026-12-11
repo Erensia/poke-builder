@@ -17,7 +17,7 @@ import { inflictStatus, isImmuneToStatus } from "@/lib/statusConditions";
 import { hasVolatile } from "@/lib/volatileConditions";
 import { calcSpikesDamage, calcStealthRockDamage } from "./entryCost";
 import { FIELD_DURATION, FIELD_ENTRY_ANNOUNCEMENT, isStatusBlockedByField } from "@/lib/fieldEffects";
-import { clearNegativeStages, applySyrupOnEntry, WEATHER_DURATION, setEffectiveAbility, abilityOf, activeWeather, applyForecastForm, applyMimicryForm, applyTransform, balloonEntryAnnouncement, cloneSide, consumeItem, contraryDelta, hazardEntryOrder, isFainted, opponentKey, sideOf, statDropBlockStatsOf, statusImmunitiesOf, weatherRockBonusOfItem, type BattleFighterState, type BattleState, applyOwnStatDropReaction, countLoweredStats } from "./state";
+import { clearNegativeStages, applySyrupOnEntry, WEATHER_DURATION, setEffectiveAbility, abilityOf, activeWeather, applyForecastForm, applyMimicryForm, refreshMimicryTypes, applyTransform, balloonEntryAnnouncement, cloneSide, consumeItem, contraryDelta, hazardEntryOrder, isFainted, opponentKey, sideOf, statDropBlockStatsOf, statusImmunitiesOf, weatherRockBonusOfItem, type BattleFighterState, type BattleState, applyOwnStatDropReaction, countLoweredStats } from "./state";
 
 export function isTrappedFromSwitching(fighter: BattleFighterState, state?: BattleState): boolean {
   if (isFainted(fighter)) return false;
@@ -327,7 +327,7 @@ function applyEntryAbilityOnSwitchIn(state: BattleState, key: FighterKey, log: s
   if (ability.bypassesDefensiveAbilities) log.push(moldBreakerAnnouncement(selfName, ability.name));
 
   // 일루전(§6-1): 등장 시 파티 마지막 슬롯 모습으로 위장한다(별도 로그 없음 — 상대는 눈치채지 못한다).
-  if (ability.illusion) {
+  if (ability.illusion && !gained) {
     const s = sideOf(state, key);
     self.illusionAs = computeIllusionTarget(s.party, s.activeIndex);
   }
@@ -374,7 +374,7 @@ function applyEntryAbilityOnSwitchIn(state: BattleState, key: FighterKey, log: s
       const selfItem = effectiveHeldItem(self, state); // 서투름·매직룸이면 불발(8.3 D3-fix-26)
       state.fieldTurnsRemaining = FIELD_DURATION + (selfItem?.fieldDurationBonus ?? 0);
       log.push(`${selfName}의 ${ability.name}! ${FIELD_ENTRY_ANNOUNCEMENT[state.field]}`);
-      applyMimicryForm(self, state.field);
+      refreshMimicryTypes(state, log);
     }
   }
   // 트레이스: 상대의 현재 특성을 복사 — 복사한 특성의 등장 효과도 같은 처리 안에서 바로 발동한다(8.3 D3-fix-49 E8-34)
@@ -385,7 +385,10 @@ function applyEntryAbilityOnSwitchIn(state: BattleState, key: FighterKey, log: s
     applyTransform(self, opponent);
     const opponentName = getPokemon(opponent.slot.pokemonId)?.name ?? "상대";
     log.push(`${selfName}의 ${ability.name}! ${selfName}${eunNeun(selfName)} ${opponentName}${roEuro(opponentName)} 변신했다!`);
+    applyEntryAbilityOnSwitchIn(state, key, log, true); // 복사한 특성의 시작 효과(8.3 D3-fix-116 S34)
   }
+  // 스킬스왑·역할 등으로 의태를 새로 얻으면 그 자리에서 맞춘다(Showdown onStart → TerrainChange). 교체 등장은 runEntryEffects ⑤
+  if (gained && ability.terrainTypeChange) refreshMimicryTypes(state, log);
 }
 
 /**
