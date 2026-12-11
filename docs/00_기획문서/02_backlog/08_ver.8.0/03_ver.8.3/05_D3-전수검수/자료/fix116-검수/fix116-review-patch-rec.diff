@@ -1,0 +1,242 @@
+diff --git a/src/lib/battle/ai/statusMoveEffects.ts b/src/lib/battle/ai/statusMoveEffects.ts
+index 5038190..027e904 100644
+--- a/src/lib/battle/ai/statusMoveEffects.ts
++++ b/src/lib/battle/ai/statusMoveEffects.ts
+@@ -28,6 +28,7 @@ import {
+   hasCourtChangeEffects,
+   hasLivingReserve,
+   applyTransform,
++  refreshMimicryTypes,
+   setEffectiveAbility,
+   isForcedSwitchBlocked,
+   TAILWIND_DURATION,
+@@ -625,6 +626,7 @@ export function applyEffectMove(clone: BattleState, key: FighterKey, move: Move)
+     case "field":
+       clone.field = move.setsField;
+       clone.fieldTurnsRemaining = effectDuration(clone, key, move);
++      refreshMimicryTypes(clone, []);
+       return true;
+     case "trickRoom":
+       clone.trickRoomTurnsRemaining = TRICK_ROOM_DURATION;
+diff --git a/src/lib/battle/finishTurn.ts b/src/lib/battle/finishTurn.ts
+index 1993091..9c9ec05 100644
+--- a/src/lib/battle/finishTurn.ts
++++ b/src/lib/battle/finishTurn.ts
+@@ -14,7 +14,7 @@ import { resolveMoveContext } from "@/lib/moveContext";
+ import { computeFieldEndOfTurnHeal } from "@/lib/fieldEffects";
+ import { calmRampageIfAsleep } from "./rampage";
+ import { getHpThresholdBerryHeal, getStatusCureBerryResult, healWithBigRoot, shouldTriggerWhiteHerb } from "@/lib/itemEffects";
+-import { NO_STATUS_SELF_CURE_ABILITY_NAMES, SANDSTORM_IMMUNE_ABILITY_NAMES, abilityOf, healFighter, activeWeather, applyForecastForm, consumeItem, contraryDelta, hasLivingReserve, isFainted, isForcedSwitchBlocked, isSemiInvulnerable, isSideWiped, opponentKey, sideOf, statDropBlockStatsOf, type BattleFighterState, type BattleState, clearNegativeStages, countLoweredStats, ownStatDropRises } from "./state";
++import { NO_STATUS_SELF_CURE_ABILITY_NAMES, SANDSTORM_IMMUNE_ABILITY_NAMES, abilityOf, healFighter, activeWeather, applyForecastForm, refreshMimicryTypes, consumeItem, contraryDelta, hasLivingReserve, isFainted, isForcedSwitchBlocked, isSemiInvulnerable, isSideWiped, opponentKey, sideOf, statDropBlockStatsOf, type BattleFighterState, type BattleState, clearNegativeStages, countLoweredStats, ownStatDropRises } from "./state";
+ import { statusBlockReason } from "./statusBlock";
+ import { type RunTurnContext, type RunTurnOutcome } from "./runTurn";
+ import { actionFailed } from "./moveFailure";
+@@ -1144,6 +1144,7 @@ function expireFieldAndWeather(c: FinishCtx) {
+       c.state.field = undefined;
+       c.state.fieldTurnsRemaining = undefined;
+       c.fieldExpired = true;
++      refreshMimicryTypes(c.state, []); // 원래 타입 복귀는 안내 없음
+     }
+   }
+ 
+diff --git a/src/lib/battle/hitResolution.ts b/src/lib/battle/hitResolution.ts
+index cb36c0f..f91db19 100644
+--- a/src/lib/battle/hitResolution.ts
++++ b/src/lib/battle/hitResolution.ts
+@@ -22,7 +22,7 @@ import { getWeatherDamageMultiplier, getWeatherDefenseMultiplier } from "@/lib/w
+ import { FIELD_DURATION, getFieldDamageMultiplier, isStatusBlockedByField } from "@/lib/fieldEffects";
+ import { getBerryDefenseResult, getEnduranceResult, getItemCritStageBonus, getItemBasePowerMultiplier, getItemFinalMultiplier, getMentalHerbCureResult, healWithBigRoot } from "@/lib/itemEffects";
+ import { effectiveHeldItem } from "./turnOrderInputs";
+-import { STRUGGLE_MOVE, WEATHER_DURATION, layHazard, weatherRockBonusOfItem, setEffectiveAbility, activeWeather, applyMimicryForm, consumeItem, contraryDelta, hasLivingReserve, isFainted, isForcedSwitchBlocked, isItemRemovable, rollMultiHitCount, sideOf, statDropBlockStatsOf, statusImmunitiesOf, type BattleFighterState, type BattleState } from "./state";
++import { STRUGGLE_MOVE, WEATHER_DURATION, layHazard, weatherRockBonusOfItem, setEffectiveAbility, activeWeather, refreshMimicryTypes, consumeItem, contraryDelta, hasLivingReserve, isFainted, isForcedSwitchBlocked, isItemRemovable, rollMultiHitCount, sideOf, statDropBlockStatsOf, statusImmunitiesOf, type BattleFighterState, type BattleState } from "./state";
+ import { applyAbilityGainEntry, triggerTerrainSeeds } from "./switching";
+ import { cureStatusWithBerry, reflectSynchronize } from "./synchronize";
+ 
+@@ -724,8 +724,7 @@ function defineAbilityHitEffect(c: HitCtx) {
+       c.state.field = trigger.setsFieldOnHit;
+       // 지속은 5턴 + 피격한 보유자의 유효 그라운드코트 +3(8.3 D3-fix-26)
+       c.state.fieldTurnsRemaining = FIELD_DURATION + (effectiveHeldItem(c.defender, c.state)?.fieldDurationBonus ?? 0);
+-      applyMimicryForm(c.attacker, c.state.field);
+-      applyMimicryForm(c.defender, c.state.field);
++      refreshMimicryTypes(c.state, c.terrainSeedMessages);
+       c.seedSowerField = trigger.setsFieldOnHit;
+       ev.setFieldOnHit = trigger.setsFieldOnHit;
+       evAny = true;
+diff --git a/src/lib/battle/mirroredEffects.ts b/src/lib/battle/mirroredEffects.ts
+index ad0ff8d..807b24f 100644
+--- a/src/lib/battle/mirroredEffects.ts
++++ b/src/lib/battle/mirroredEffects.ts
+@@ -6,7 +6,7 @@ import { NO_STATUS_CONDITION, type StatusCondition, type StatusConditionState, t
+ import { type Ability } from "@/types/ability";
+ import { type Item } from "@/types/item";
+ import { getAbility, getItem, getMove, getPokemon } from "@/lib/data";
+-import { abilityOf } from "./state";
++import { abilityOf, refreshMimicryTypes } from "./state";
+ import { applyMoveStatChanges, applyStageDelta } from "@/lib/statStages";
+ import { applyMoveAccuracyEvasionChanges, applyMoveCritStageChanges } from "@/lib/accuracyCrit";
+ import { inflictRestSleep, inflictStatus, isImmuneToStatus } from "@/lib/statusConditions";
+@@ -1015,6 +1015,7 @@ function hazardsAndSideEffects(c: MirroredCtx) {
+     targetSide.safeguardTurnsRemaining = undefined;
+     c.state.field = undefined;
+     c.state.fieldTurnsRemaining = undefined;
++    refreshMimicryTypes(c.state, c.terrainSeedMessages);
+     c.defogFieldCleared = hadEffect;
+   }
+ 
+@@ -1865,6 +1866,7 @@ function protectAndFieldSetup(c: MirroredCtx) {
+       c.state.field = c.effectiveMove.setsField;
+       // 그라운드코트: 필드를 깐 쪽이 이 도구를 지녔으면 지속시간이 늘어난다(기본 5턴 + 3 = 8턴).
+       c.state.fieldTurnsRemaining = FIELD_DURATION + (c.attackerItem?.fieldDurationBonus ?? 0);
++      refreshMimicryTypes(c.state, c.terrainSeedMessages);
+       c.terrainSeedMessages.push(...triggerTerrainSeeds(c.state));
+     }
+   }
+diff --git a/src/lib/battle/resolveAction.ts b/src/lib/battle/resolveAction.ts
+index c457b3a..5467e07 100644
+--- a/src/lib/battle/resolveAction.ts
++++ b/src/lib/battle/resolveAction.ts
+@@ -8,7 +8,7 @@ import { applyFlingEffect } from "./fling";
+ import { applyStageDelta } from "@/lib/statStages";
+ import { isOpponentTargetingMove, type OpponentEffectBlockers } from "@/lib/fieldEffects";
+ import { getHpThresholdBerryHeal } from "@/lib/itemEffects";
+-import { GRAVITY_DURATION, MAGIC_ROOM_DURATION, MAGNET_RISE_DURATION, SCREEN_DURATION, TAILWIND_DURATION, TRICK_ROOM_DURATION, WONDER_ROOM_DURATION, WEATHER_DURATION, activeWeather, applyForecastForm, consumeItem, contraryDelta, hasLivingReserve, isFainted, isForcedSwitchBlocked, sideOf, type BattleState } from "./state";
++import { GRAVITY_DURATION, MAGIC_ROOM_DURATION, MAGNET_RISE_DURATION, SCREEN_DURATION, TAILWIND_DURATION, TRICK_ROOM_DURATION, WONDER_ROOM_DURATION, WEATHER_DURATION, refreshMimicryTypes, activeWeather, applyForecastForm, consumeItem, contraryDelta, hasLivingReserve, isFainted, isForcedSwitchBlocked, sideOf, type BattleState } from "./state";
+ import { hasVolatile } from "@/lib/volatileConditions";
+ import { isTrappedFromSwitching } from "./switching";
+ import { resolvePreHitEffects } from "./preHitEffects";
+@@ -482,6 +482,7 @@ function applyFieldMoves(c: ActionCtx) {
+     c.destroyedField = c.state.field;
+     c.state.field = undefined;
+     c.state.fieldTurnsRemaining = undefined;
++    refreshMimicryTypes(c.state, c.terrainSeedMessages);
+   }
+ 
+   // 트릭룸: 이미 걸려 있으면 다시 쓸 때 해제된다(본가 — 트랙 M4에서 "재사용 실패"였던 규칙을 사용자 결정으로 변경).
+diff --git a/src/lib/battle/runTurn.ts b/src/lib/battle/runTurn.ts
+index ebff531..947e34a 100644
+--- a/src/lib/battle/runTurn.ts
++++ b/src/lib/battle/runTurn.ts
+@@ -5,7 +5,7 @@ import { eunNeun } from "@/lib/josa";
+ import { hasVolatile } from "@/lib/volatileConditions";
+ import { compareTurnOrder } from "@/lib/turnOrder";
+ import { buildTurnOrderActor, itemsSuppressedByRoom, orderBySpeed, quickFirstChances } from "./turnOrderInputs";
+-import { STRUGGLE_MOVE, SWITCH_PASS_MOVE_ID, activeWeather, applyForecastForm, applyMimicryForm, cloneSide, consumeItem, hasLivingReserve, isFainted, isForcedSwitchBlocked, isSideWiped, opponentKey, sideOf, type BattleState } from "./state";
++import { STRUGGLE_MOVE, SWITCH_PASS_MOVE_ID, activeWeather, applyForecastForm, cloneSide, consumeItem, hasLivingReserve, isFainted, isForcedSwitchBlocked, isSideWiped, opponentKey, sideOf, type BattleState } from "./state";
+ import { applyMegaEvolution, finishEntryBundle, forceRandomSwitch, hazardField, isTrappedFromSwitching, performSwitch, runEntryEffects } from "./switching";
+ import { resolveAction } from "./resolveAction";
+ import { finishTurn } from "./finishTurn";
+@@ -204,16 +204,9 @@ export function runTurn(
+   applyForecastForm(state.a, activeWeather(state));
+   applyForecastForm(state.b, activeWeather(state));
+ 
+-  // 의태(메더): 턴 시작 시점의 필드에 맞춰 타입을 다시 맞춘다. 필드 타입으로 바뀌면 안내한다.
++  // 의태는 필드가 바뀌는 자리에서 바로 맞춘다(refreshMimicryTypes, 8.3 D3-fix-116 S35) — 턴 시작에 다시 맞추면 물붓기·미러타입이 덮인다
+   const turnStartAnnouncements: string[] = [];
+   const megaEvolutions: MegaEvolutionLogEntry[] = [];
+-  for (const key of ["a", "b"] as const) {
+-    const changedTo = applyMimicryForm(state[key], state.field);
+-    if (changedTo) {
+-      const nm = getPokemon(state[key].slot.pokemonId)?.name ?? "포켓몬";
+-      turnStartAnnouncements.push(`${nm}${eunNeun(nm)} ${changedTo} 타입이 되었다!`);
+-    }
+-  }
+ 
+   // 메가진화 선언(§4): 턴 순서를 계산하기 전에 처리한다 — 메가폼의 스피드가 이번 턴 행동
+   // 순서에 반영된다(본가 규칙). 교체한 쪽은 이번 턴 행동을 안 하므로 메가진화도 없다.
+diff --git a/src/lib/battle/state.ts b/src/lib/battle/state.ts
+index 5b22bba..38d1373 100644
+--- a/src/lib/battle/state.ts
++++ b/src/lib/battle/state.ts
+@@ -674,10 +674,9 @@ const MIMICRY_TYPE_BY_FIELD: Record<FieldKind, PokemonType> = {
+ /**
+  * 의태 특성 소유자의 타입을 현재 필드에 맞춰 다시 설정한다. 필드가 있으면 그 필드 타입(단일),
+  * 없으면 종족 원래 타입으로 되돌린다. 필드 타입으로 "바뀌었을 때만" 그 타입을 돌려준다(로그용) —
+- * 원래 타입 복귀는 조용히 처리한다. 변신 중이면 건드리지 않는다.
++ * 원래 타입 복귀는 조용히 처리한다. 변신 중에도 따른다 — 필드가 없으면 원래 종(메타몽이면 노말) 타입(Showdown baseSpecies.types, 8.3 D3-fix-116).
+  */
+ export function applyMimicryForm(fighter: BattleFighterState, field: FieldKind | undefined): PokemonType | undefined {
+-  if (fighter.transformed) return undefined;
+   if (!abilityOf(fighter)?.terrainTypeChange) return undefined;
+   const baseTypes = getPokemon(fighter.slot.pokemonId)?.types ?? fighter.types;
+   const next: PokemonType[] = field ? [MIMICRY_TYPE_BY_FIELD[field]] : [...baseTypes];
+@@ -687,6 +686,18 @@ export function applyMimicryForm(fighter: BattleFighterState, field: FieldKind |
+   return changed && field ? next[0] : undefined;
+ }
+ 
++/** 필드가 바뀐 그 자리에서 양쪽 의태를 맞춘다(Showdown `onTerrainChange`, 8.3 D3-fix-116 S35). 필드 타입이 되면 안내 */
++export function refreshMimicryTypes(state: BattleState, log: string[]): void {
++  for (const key of ["a", "b"] as const) {
++    if (isFainted(state[key])) continue;
++    const to = applyMimicryForm(state[key], state.field);
++    if (to) {
++      const nm = getPokemon(state[key].slot.pokemonId)?.name ?? "포켓몬";
++      log.push(`${nm}${eunNeun(nm)} ${to} 타입이 되었다!`);
++    }
++  }
++}
++
+ /**
+  * 파티 슬롯과 보유 기술 목록으로 초기 배틀 상태를 만든다. HP는 만HP로 시작하고,
+  * 랭크·명중/회피/급소 카운터·상태이상은 전부 중립, PP는 각 기술의 최대치로 채운다.
+@@ -1163,6 +1174,9 @@ function resolveEntryAbilityEffects(
+       announcements.push(
+         `${pokemonName}의 ${ability.name}! ${pokemonName}${eunNeun(pokemonName)} ${opponentName}${roEuro(opponentName)} 변신했다!`,
+       );
++      // 복사한 특성의 시작 효과(Showdown transformInto → setAbility(isTransform) → onStart, 8.3 D3-fix-116 S34). 트레이스와 같은 자리
++      const copied = fighter.effectiveAbilityId ? getAbility(fighter.effectiveAbilityId) : undefined;
++      if (copied) runEntry({ slot, fighter, ability: copied, opponent, opponentSlot });
+     }
+     // 날씨부정(에어록/날씨부정): 등장하자마자 두 줄로 알린다. 실제 날씨 무시 처리는 activeWeather가 담당.
+     if (ability.negatesWeather) {
+@@ -1274,8 +1288,7 @@ export function createBattleState(init: { a: SideInit; b: SideInit; weather?: We
+   applyForecastForm(state.a, activeWeather(state));
+   applyForecastForm(state.b, activeWeather(state));
+   // 의태(메더): 등장 시점 필드에 맞춰 타입을 맞춰둔다(첫 턴 시작 훅이 안내는 따로 낸다).
+-  applyMimicryForm(state.a, state.field);
+-  applyMimicryForm(state.b, state.field);
++  refreshMimicryTypes(state, state.entryAnnouncements);
+ 
+   // 시드류: 배틀 시작 시점에 이미 필드가 깔려 있으면(등장 특성으로 방금 깔린 경우 포함) 발동.
+   state.entryAnnouncements.push(...triggerTerrainSeeds(state));
+diff --git a/src/lib/battle/switching.ts b/src/lib/battle/switching.ts
+index 4dcac5c..764c482 100644
+--- a/src/lib/battle/switching.ts
++++ b/src/lib/battle/switching.ts
+@@ -17,7 +17,7 @@ import { inflictStatus, isImmuneToStatus } from "@/lib/statusConditions";
+ import { hasVolatile } from "@/lib/volatileConditions";
+ import { calcSpikesDamage, calcStealthRockDamage } from "./entryCost";
+ import { FIELD_DURATION, FIELD_ENTRY_ANNOUNCEMENT, isStatusBlockedByField } from "@/lib/fieldEffects";
+-import { clearNegativeStages, applySyrupOnEntry, WEATHER_DURATION, setEffectiveAbility, abilityOf, activeWeather, applyForecastForm, applyMimicryForm, applyTransform, balloonEntryAnnouncement, cloneSide, consumeItem, contraryDelta, hazardEntryOrder, isFainted, opponentKey, sideOf, statDropBlockStatsOf, statusImmunitiesOf, weatherRockBonusOfItem, type BattleFighterState, type BattleState, applyOwnStatDropReaction, countLoweredStats } from "./state";
++import { clearNegativeStages, applySyrupOnEntry, WEATHER_DURATION, setEffectiveAbility, abilityOf, activeWeather, applyForecastForm, applyMimicryForm, refreshMimicryTypes, applyTransform, balloonEntryAnnouncement, cloneSide, consumeItem, contraryDelta, hazardEntryOrder, isFainted, opponentKey, sideOf, statDropBlockStatsOf, statusImmunitiesOf, weatherRockBonusOfItem, type BattleFighterState, type BattleState, applyOwnStatDropReaction, countLoweredStats } from "./state";
+ 
+ export function isTrappedFromSwitching(fighter: BattleFighterState, state?: BattleState): boolean {
+   if (isFainted(fighter)) return false;
+@@ -327,7 +327,7 @@ function applyEntryAbilityOnSwitchIn(state: BattleState, key: FighterKey, log: s
+   if (ability.bypassesDefensiveAbilities) log.push(moldBreakerAnnouncement(selfName, ability.name));
+ 
+   // 일루전(§6-1): 등장 시 파티 마지막 슬롯 모습으로 위장한다(별도 로그 없음 — 상대는 눈치채지 못한다).
+-  if (ability.illusion) {
++  if (ability.illusion && !gained) {
+     const s = sideOf(state, key);
+     self.illusionAs = computeIllusionTarget(s.party, s.activeIndex);
+   }
+@@ -374,7 +374,7 @@ function applyEntryAbilityOnSwitchIn(state: BattleState, key: FighterKey, log: s
+       const selfItem = effectiveHeldItem(self, state); // 서투름·매직룸이면 불발(8.3 D3-fix-26)
+       state.fieldTurnsRemaining = FIELD_DURATION + (selfItem?.fieldDurationBonus ?? 0);
+       log.push(`${selfName}의 ${ability.name}! ${FIELD_ENTRY_ANNOUNCEMENT[state.field]}`);
+-      applyMimicryForm(self, state.field);
++      refreshMimicryTypes(state, log);
+     }
+   }
+   // 트레이스: 상대의 현재 특성을 복사 — 복사한 특성의 등장 효과도 같은 처리 안에서 바로 발동한다(8.3 D3-fix-49 E8-34)
+@@ -385,7 +385,10 @@ function applyEntryAbilityOnSwitchIn(state: BattleState, key: FighterKey, log: s
+     applyTransform(self, opponent);
+     const opponentName = getPokemon(opponent.slot.pokemonId)?.name ?? "상대";
+     log.push(`${selfName}의 ${ability.name}! ${selfName}${eunNeun(selfName)} ${opponentName}${roEuro(opponentName)} 변신했다!`);
++    applyEntryAbilityOnSwitchIn(state, key, log, true); // 복사한 특성의 시작 효과(8.3 D3-fix-116 S34)
+   }
++  // 스킬스왑·역할 등으로 의태를 새로 얻으면 그 자리에서 맞춘다(Showdown onStart → TerrainChange). 교체 등장은 runEntryEffects ⑤
++  if (gained && ability.terrainTypeChange) refreshMimicryTypes(state, log);
+ }
+ 
+ /**
