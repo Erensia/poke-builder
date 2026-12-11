@@ -1,0 +1,31 @@
+diff --git a/src/lib/battle/resolveAction.ts b/src/lib/battle/resolveAction.ts
+index c457b3a..c29c36f 100644
+--- a/src/lib/battle/resolveAction.ts
++++ b/src/lib/battle/resolveAction.ts
+@@ -301,8 +301,10 @@ interface ActionCtx {
+ /** 반사·열매·랭크·상태이상 등 이어지는 효과(mirroredEffects)를 풀고 던진 도구 효과 처리 */
+ function resolveMirroredPhase(c: ActionCtx) {
+ 
++  // 부자유친·연속기가 대타를 깨고 본체 타가 이어졌으면(마지막 타가 본체) 상대 방향 효과·도구 효과는 그 타에 붙는다 — 대타 차단을 풀어 넘긴다(Showdown 타마다 spreadMoveHit, 8.3 D3-fix-115).
++  // 단일 대상이라 본체 타가 있었다면 대타 외 차단(방어·황금몸·가루·방음·방탄·면역)은 성립할 수 없다.
+   const mirrorResult = resolveMirroredMoveEffects({
+-    abilityLoweredAttackerDropCount: c.abilityLoweredAttackerDropCount, bouncedByMagicMirror: c.bouncedByMagicMirror, destinyBondWasArmed: c.destinyBondWasArmed, move: c.move, effectiveMove: c.effectiveMove, opponentEffectsBlocked: c.opponentEffectsBlocked, random: c.random, state: c.state, hit: c.hit, movesSecond: c.movesSecond, defenderKey: c.defenderKey, damage: c.damage, hitSubstitute: c.hitSubstitute, bodyHitAfterSubstitute: c.bodyHitAfterSubstitute, bodyHitCount: c.bodyHitCount, defenderMove: c.defenderMove, actorKey: c.actorKey, defenderBerriesBlocked: c.defenderBerriesBlocked, attackerBerriesBlocked: c.attackerBerriesBlocked, blockedByProtect: c.blockedByProtect, sheerForceAbilityName: c.sheerForceAbilityName, isDamaging: c.isDamaging, selfCuredStatus: c.selfCuredStatus, terrainSeedMessages: c.terrainSeedMessages, defenderAbility: c.defenderAbility, attacker: c.attacker, defender: c.defender, attackerAbility: c.attackerAbility, attackerItem: c.attackerItem, defenderItem: c.defenderItem, abilityInflictedStatusOnAttacker: c.abilityInflictedStatusOnAttacker, abilityInflictedStatusAbilityName: c.abilityInflictedStatusAbilityName, statusCureBerryItemName: c.statusCureBerryItemName, mentalMoveBlockedByAbilityName: c.mentalMoveBlockedByAbilityName,
++    abilityLoweredAttackerDropCount: c.abilityLoweredAttackerDropCount, bouncedByMagicMirror: c.bouncedByMagicMirror, destinyBondWasArmed: c.destinyBondWasArmed, move: c.move, effectiveMove: c.effectiveMove, opponentEffectsBlocked: c.opponentEffectsBlocked && !c.bodyHitAfterSubstitute, random: c.random, state: c.state, hit: c.hit, movesSecond: c.movesSecond, defenderKey: c.defenderKey, damage: c.damage, hitSubstitute: c.hitSubstitute && !c.bodyHitAfterSubstitute, bodyHitAfterSubstitute: c.bodyHitAfterSubstitute, bodyHitCount: c.bodyHitCount, defenderMove: c.defenderMove, actorKey: c.actorKey, defenderBerriesBlocked: c.defenderBerriesBlocked, attackerBerriesBlocked: c.attackerBerriesBlocked, blockedByProtect: c.blockedByProtect, sheerForceAbilityName: c.sheerForceAbilityName, isDamaging: c.isDamaging, selfCuredStatus: c.selfCuredStatus, terrainSeedMessages: c.terrainSeedMessages, defenderAbility: c.defenderAbility, attacker: c.attacker, defender: c.defender, attackerAbility: c.attackerAbility, attackerItem: c.attackerItem, defenderItem: c.defenderItem, abilityInflictedStatusOnAttacker: c.abilityInflictedStatusOnAttacker, abilityInflictedStatusAbilityName: c.abilityInflictedStatusAbilityName, statusCureBerryItemName: c.statusCureBerryItemName, mentalMoveBlockedByAbilityName: c.mentalMoveBlockedByAbilityName,
+   });
+   c.bouncedMoveName = mirrorResult.bouncedMoveName;
+   c.bounceUserBlock = mirrorResult.bounceUserBlock;
+diff --git a/src/lib/battle/runTurn.ts b/src/lib/battle/runTurn.ts
+index ebff531..6e76bb3 100644
+--- a/src/lib/battle/runTurn.ts
++++ b/src/lib/battle/runTurn.ts
+@@ -489,7 +489,9 @@ function forceTargetSwitch(ctx: RunTurnContext, key: FighterKey, action: ActionL
+     !action.fainted &&
+     !action.blockedByProtectMoveName &&
+     !action.blockedBySubstituteMoveName &&
+-    !action.hitSubstitute && // 대타를 맞힌 데미지 기술(대타가 깨져도)은 본체에 닿지 않아 끌어내지 못한다(Showdown spreadMoveHit HIT_SUBSTITUTE → targets[i] = null, 8.3 D3-fix-93·E10-16)
++    // 대타를 맞힌 데미지 기술은 본체에 닿지 않아 끌어내지 못한다(Showdown spreadMoveHit HIT_SUBSTITUTE → targets[i] = null, 8.3 D3-fix-93·E10-16).
++    // 단 부자유친·연속기가 대타를 깬 뒤 본체 타가 이어졌으면 그 타가 끌어낸다(8.3 D3-fix-115).
++    (!action.hitSubstitute || !!action.bodyHitAfterSubstitute) &&
+     !action.hitNegatedByAbilityName &&
+     !action.abilityAbsorbAbilityName &&
+     !action.goodAsGoldBlockedByAbilityName && // 황금몸은 울부짖기·날려버리기도 막는다(Showdown `-immune`, 8.3 D3-fix-47 시험 15)
