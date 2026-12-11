@@ -186,7 +186,7 @@ function isPointlessNow(state: BattleState, move: Move, user: BattleFighterState
     case "gravity":
       return state.gravityTurnsRemaining !== undefined;
     case "magnetRise":
-      return state.gravityTurnsRemaining !== undefined || !!user.smackedDown || (user.magnetRiseTurnsRemaining ?? 0) > 0;
+      return state.gravityTurnsRemaining !== undefined || !!user.smackedDown || hasVolatile(user.volatile, "ingrain") || (user.magnetRiseTurnsRemaining ?? 0) > 0;
   }
   if (move.setsScreen) {
     const userSide = state.sideA.party.includes(user) ? state.sideA : state.sideB;

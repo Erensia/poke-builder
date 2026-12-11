@@ -22,6 +22,7 @@ export function isUsageBlocked(state: BattleState, fighter: BattleFighterState, 
   // 전광쌍격: 그 타입이 없으면 실패(엔진 checkMoveTryGates의 거울 — 8.3 D3-fix-63)
   if (move.losesTypeAfterUse && !fighter.types.includes(move.losesTypeAfterUse)) return true;
   if (isSelectionBlocked(state, fighter, move)) return true;
+  if (move.failsInSingles) return true;
   // 내던지기(트랙 M5): 던질 수 있는 도구(서투름·매직룸 제외)가 없으면 실패
   if (move.flingsHeldItem && !effectiveHeldItem(fighter, state)?.flingPower) return true;
   switch (move.usageCondition) {

@@ -1539,6 +1539,7 @@
   },
   {
     "id": "도우미",
+    "failsInSingles": true,
     "pressureExempt": true,
     "bypassesSubstitute": true,
     "excludedFromCopycat": true,
@@ -7390,6 +7391,7 @@
   },
   {
     "id": "분노가루",
+    "failsInSingles": true,
     "pressureExempt": true,
     "excludedFromCopycat": true,
     "name": "분노가루",
@@ -9026,6 +9028,7 @@
   },
   {
     "id": "순서미루기",
+    "failsInSingles": true,
     "name": "순서미루기",
     "type": "악",
     "category": "status",
@@ -9495,6 +9498,7 @@
   },
   {
     "id": "아로마미스트",
+    "failsInSingles": true,
     "pressureExempt": true,
     "bypassesSubstitute": true,
     "name": "아로마미스트",
@@ -10054,6 +10058,7 @@
   },
   {
     "id": "날따름",
+    "failsInSingles": true,
     "pressureExempt": true,
     "excludedFromCopycat": true,
     "name": "날따름",

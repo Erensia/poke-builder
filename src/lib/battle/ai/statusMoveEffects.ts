@@ -430,6 +430,7 @@ export function effectMoveFails(state: BattleState, key: FighterKey, move: Move)
     return (
       state.gravityTurnsRemaining !== undefined ||
       !!me.smackedDown ||
+      hasVolatile(me.volatile, "ingrain") ||
       !!effectiveHeldItem(me, state)?.groundsHolder ||
       (me.magnetRiseTurnsRemaining ?? 0) > 0
     );
