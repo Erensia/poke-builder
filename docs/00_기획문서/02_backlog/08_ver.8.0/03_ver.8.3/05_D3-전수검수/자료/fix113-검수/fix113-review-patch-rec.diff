@@ -1,0 +1,278 @@
+diff --git a/scripts/battle-ai-scenarios/06-engine-m1-m2.mjs b/scripts/battle-ai-scenarios/06-engine-m1-m2.mjs
+index ea68bb4..33b3047 100644
+--- a/scripts/battle-ai-scenarios/06-engine-m1-m2.mjs
++++ b/scripts/battle-ai-scenarios/06-engine-m1-m2.mjs
+@@ -68,6 +68,7 @@ export default async function ({ server, data, ev, dec, pts, mon, battle, opt, c
+       sw.a.currentHp = 10;
+       sw.a.stockpileCount = 2;
+       sw.a.stages = { ...sw.a.stages, def: 2, spd: 2 };
++      sw.a.stockpileStages = { def: 2, spd: 2 };
+       const w1 = turn(sw, "꿀꺽", "칼춤");
+       const empty = battle([mon("잠만보", ["꿀꺽"])], [mon("팬텀", ["칼춤"])]);
+       const wAct = rt.runTurn(empty, act("꿀꺽"), act("칼춤"), () => 0.5).result.actions.find((x) => x.actor === "a");
+diff --git a/scripts/battle-ai-scenarios/11-ver19-limits.mjs b/scripts/battle-ai-scenarios/11-ver19-limits.mjs
+index bbb71bb..85373d0 100644
+--- a/scripts/battle-ai-scenarios/11-ver19-limits.mjs
++++ b/scripts/battle-ai-scenarios/11-ver19-limits.mjs
+@@ -123,10 +123,10 @@ export default async function ({ server, data, ev, pts, mon, battle, opt, check
+       st.weatherTurnsRemaining = 5;
+       results.hydration = rt.runTurn(st, act("칼춤"), act("칼춤"), () => 0.9).nextState.a.status.condition === null;
+     }
+-    // 포자: 접촉하면 30%로 독·마비·잠듦(난수 0 → 발동·첫 번째 독), 풀 타입은 무효
++    // 포자: 접촉하면 0~99 한 번으로 잠듦 11·마비 10·독 9(난수 0 → 잠듦), 풀 타입은 무효(8.3 D3-fix-113)
+     {
+       const hit = (attacker) => rt.runTurn(battle([attacker], [mon("라플레시아", ["칼춤"], "포자", null, pts({ hp: 32, def: 32 }))]), act("막치기"), act("칼춤"), () => 0).nextState.a.status.condition;
+-      results.effectSpore = hit(mon("한카리아스", ["막치기"])) === "poison" && hit(mon("메가니움", ["막치기"])) !== "poison";
++      results.effectSpore = hit(mon("한카리아스", ["막치기"])) === "sleep" && hit(mon("메가니움", ["막치기"])) === null;
+     }
+     // 잠복: 이번 턴 교체해 들어온 상대에게 ×2
+     {
+diff --git a/scripts/battle-ai-scenarios/84-ver83-d3fix53.mjs b/scripts/battle-ai-scenarios/84-ver83-d3fix53.mjs
+index cfe269b..d2cf962 100644
+--- a/scripts/battle-ai-scenarios/84-ver83-d3fix53.mjs
++++ b/scripts/battle-ai-scenarios/84-ver83-d3fix53.mjs
+@@ -30,9 +30,9 @@ export default async function ({ server, data, mon, battle, check }) {
+     guard(`D3-fix53 1: 싱크로 공격측 × 방어측 ${ab} + 아이언헤드 — 둘 다 ${want}`, () => eq(conds(go({ bAb: ab, am: "아이언헤드" }).st), [want, want]));
+   }
+   // 2·3 포자
+-  guard("D3-fix53 2: 포자(독) — 둘 다 독", () => withRandomStatuses(["poison"], () => eq(conds(go({ bAb: "포자", am: "아이언헤드" }).st), ["poison", "poison"])));
+-  guard("D3-fix53 2: 포자(마비) — 둘 다 마비", () => withRandomStatuses(["paralysis"], () => eq(conds(go({ bAb: "포자", am: "아이언헤드" }).st), ["paralysis", "paralysis"])));
+-  guard("D3-fix53 3: 포자(잠듦) — 보유자만 잠듦, 방어측 무상태", () => withRandomStatuses(["sleep"], () => eq(conds(go({ bAb: "포자", am: "아이언헤드" }).st), ["sleep", null])));
++  guard("D3-fix53 2: 포자(독) — 둘 다 독", () => withRandomStatuses([["poison", 30]], () => eq(conds(go({ bAb: "포자", am: "아이언헤드" }).st), ["poison", "poison"])));
++  guard("D3-fix53 2: 포자(마비) — 둘 다 마비", () => withRandomStatuses([["paralysis", 30]], () => eq(conds(go({ bAb: "포자", am: "아이언헤드" }).st), ["paralysis", "paralysis"])));
++  guard("D3-fix53 3: 포자(잠듦) — 보유자만 잠듦, 방어측 무상태", () => withRandomStatuses([["sleep", 30]], () => eq(conds(go({ bAb: "포자", am: "아이언헤드" }).st), ["sleep", null])));
+   // 4 하바네로분출(비접촉으로도 화상) — 메가스코빌런은 불꽃 타입이라 면역이므로 잠만보에 능력만 준다(규칙 시험)
+   guard("D3-fix53 4: 하바네로분출 × 물의파동(비접촉) — 둘 다 화상", () => eq(conds(go({ bAb: "하바네로분출", am: "물의파동" }).st), ["burn", "burn"]));
+   // 5 부리캐논: 선공 접촉기로 때리면 보유자가 화상 → 부리캐논 사용자에게도 화상
+@@ -91,5 +91,5 @@ export default async function ({ server, data, mon, battle, check }) {
+   // 19 보유자 자신이 리샘열매: 복사는 일어난다(보유자 치료는 이 시험 범위 밖)
+   guard("D3-fix53 19: 보유자 자신이 리샘열매 + 정전기 — 방어측 마비 복사는 일어남", () => go({ aItem: "리샘열매", bAb: "정전기", am: "아이언헤드" }).st.b.status.condition === "paralysis" ? true : "복사 없음");
+   // 20 독 타입 보유자 상대(라플레시아 포자 독) — 복사 면역
+-  guard("D3-fix53 20: 라플레시아 포자(독) — p1 독, p2 무상태(면역)", () => withRandomStatuses(["poison"], () => eq(conds(go({ bId: "라플레시아", bAb: "포자", am: "아이언헤드" }).st), ["poison", null])));
++  guard("D3-fix53 20: 라플레시아 포자(독) — p1 독, p2 무상태(면역)", () => withRandomStatuses([["poison", 30]], () => eq(conds(go({ bId: "라플레시아", bAb: "포자", am: "아이언헤드" }).st), ["poison", null])));
+ }
+diff --git a/scripts/battle-ai-scenarios/89-ver83-d3fix58.mjs b/scripts/battle-ai-scenarios/89-ver83-d3fix58.mjs
+index 15fb431..5e9a5bd 100644
+--- a/scripts/battle-ai-scenarios/89-ver83-d3fix58.mjs
++++ b/scripts/battle-ai-scenarios/89-ver83-d3fix58.mjs
+@@ -33,12 +33,12 @@ export default async function ({ server, data, mon, battle, check }) {
+     guard(`D3-fix58 4: 방어측 편 신비의부적은 무관 — ${ab}이(가) ${want}`, () => eq(cond(go({ bAb: ab, am: "아이언헤드", prep: (s) => { s.sideB.safeguardTurnsRemaining = 5; } }).st.a), want));
+   }
+   guard("D3-fix58 2: 비접지(비행) 공격측은 미스트필드여도 정전기 마비", () => eq(cond(go({ aId: "아머까오", bAb: "정전기", am: "아이언헤드", prep: (s) => { s.field = "미스트필드"; } }).st.a), "paralysis"));
+-  guard("D3-fix58 3b: 포자(마비) + 공격측 편 신비의부적 — 없음", () => withRandomStatuses(["paralysis"], () => eq(cond(go({ bAb: "포자", am: "아이언헤드", prep: (s) => { s.sideA.safeguardTurnsRemaining = 5; } }).st.a), null)));
++  guard("D3-fix58 3b: 포자(마비) + 공격측 편 신비의부적 — 없음", () => withRandomStatuses([["paralysis", 30]], () => eq(cond(go({ bAb: "포자", am: "아이언헤드", prep: (s) => { s.sideA.safeguardTurnsRemaining = 5; } }).st.a), null)));
+   guard("D3-fix58 5: 틈새포착 공격측도 반응은 뚫지 못한다(신비의부적)", () => eq(cond(go({ aAb: "틈새포착", bAb: "정전기", am: "아이언헤드", prep: (s) => { s.sideA.safeguardTurnsRemaining = 5; } }).st.a), null));
+   guard("D3-fix58 6: 일렉트릭필드 — 포자 잠듦은 막히고, 마비는 걸린다", () => {
+     const prep = (s) => { s.field = "일렉트릭필드"; };
+-    const slp = withRandomStatuses(["sleep"], () => cond(go({ bAb: "포자", am: "아이언헤드", prep }).st.a));
+-    const par = withRandomStatuses(["paralysis"], () => cond(go({ bAb: "포자", am: "아이언헤드", prep }).st.a));
++    const slp = withRandomStatuses([["sleep", 30]], () => cond(go({ bAb: "포자", am: "아이언헤드", prep }).st.a));
++    const par = withRandomStatuses([["paralysis", 30]], () => cond(go({ bAb: "포자", am: "아이언헤드", prep }).st.a));
+     return eq([slp, par], [null, "paralysis"]);
+   });
+   guard("D3-fix58 7: (회귀) 부리캐논·토치카 + 공격측 편 신비의부적/미스트필드 — 상태이상 없음", () => {
+@@ -56,7 +56,7 @@ export default async function ({ server, data, mon, battle, check }) {
+       return eq([cond(st.a), st.a.itemConsumed === true, act.reactionStatusCuredItemName], [null, true, item]);
+     });
+   }
+-  guard("D3-fix58 8b: 포자(잠듦) + 유루열매 — 치료·소모", () => withRandomStatuses(["sleep"], () => {
++  guard("D3-fix58 8b: 포자(잠듦) + 유루열매 — 치료·소모", () => withRandomStatuses([["sleep", 30]], () => {
+     const { st, act } = go({ aItem: "유루열매", bAb: "포자", am: "아이언헤드" });
+     return eq([cond(st.a), st.a.itemConsumed === true, act.reactionStatusCuredItemName], [null, true, "유루열매"]);
+   }));
+diff --git a/src/data/abilities.json b/src/data/abilities.json
+index 4969c8b..58ef783 100644
+--- a/src/data/abilities.json
++++ b/src/data/abilities.json
+@@ -925,7 +925,7 @@
+     "id": "포자",
+     "name": "포자",
+     "description": "접촉기로 공격당하면 30% 확률로 상대를 독·마비·잠듦 중 하나로 만든다.",
+-    "hitTrigger": { "on": "contact", "chance": 30, "inflictsRandomStatusOnAttacker": ["poison", "paralysis", "sleep"] }
++    "hitTrigger": { "on": "contact", "inflictsRandomStatusOnAttacker": [["sleep", 11], ["paralysis", 10], ["poison", 9]] }
+   },
+   {
+     "id": "불면",
+diff --git a/src/lib/battle/finishTurn.ts b/src/lib/battle/finishTurn.ts
+index 1993091..18c9c32 100644
+--- a/src/lib/battle/finishTurn.ts
++++ b/src/lib/battle/finishTurn.ts
+@@ -1,4 +1,4 @@
+-import { computeTurnOrderSpeed, effectiveHeldItem, itemsSuppressedByRoom } from "./turnOrderInputs";
++import { computeTurnOrderSpeed, effectiveHeldItem, itemsSuppressedByRoom, orderBySpeed } from "./turnOrderInputs";
+ import { isGrounded } from "./grounding";
+ import { type EndOfTurnLogEntry, type FighterKey } from "@/types/battle";
+ import { BATTLE_STAT_KEYS, type BattleStatKey } from "@/types/battleStats";
+@@ -166,7 +166,7 @@ const applyIngrainHeal = (ctx: EndOfTurnFighterContext): void => applyRegenHeal(
+  * 매직가드: 걸린 쪽이 매직가드면 HP를 잃지 않고, 따라서 상대 회복도 없다(본가 규칙).
+  */
+ function applyLeechSeedDamage(ctx: EndOfTurnFighterContext): void {
+-  const { state, key, fighter, fighterAbility, endOfTurn } = ctx;
++  const { state, key, fighter, fighterAbility, random, endOfTurn } = ctx;
+   // 씨를 뿌린 자리가 비었으면(이번 턴 기절, 교대 전) 흡수할 대상이 없어 발동하지 않는다
+   if (!hasVolatile(fighter.volatile, "leechSeed") || fighterAbility?.negatesIndirectDamage || ctx.opponentFainted) return;
+   const seedDamage = Math.min(fighter.currentHp, Math.floor(fighter.maxHp / 8));
+@@ -179,8 +179,12 @@ function applyLeechSeedDamage(ctx: EndOfTurnFighterContext): void {
+     leechSeedDamage: seedDamage,
+   });
+   const healer = state[opponentKey(key)];
+-  if (seedDamage > 0 && !isFainted(healer) && !hasVolatile(healer.volatile, "healBlock")) {
+-    if (fighterAbility?.reverseDrainHealsToDamage) {
++  // 회복봉인과 해감액은 같은 TryHeal 이벤트의 핸들러라 빠른 쪽이 먼저 돈다(Showdown speedSort, 동속은 난수 — 8.3 D3-fix-113).
++  // 해감액 보유자가 먼저면 피해를 주고, 회복봉인이 먼저면 둘 다 없다
++  const healBlocked = hasVolatile(healer.volatile, "healBlock");
++  const ooze = !!fighterAbility?.reverseDrainHealsToDamage && (!healBlocked || orderBySpeed(state, random, [key, opponentKey(key)])[0] === key);
++  if (seedDamage > 0 && !isFainted(healer) && (ooze || !healBlocked)) {
++    if (ooze) {
+       // 해감액: 씨뿌리기로 빨아들이려던 상대가 회복 대신 같은 양의 데미지를 입는다. 매직가드면 피해도 회복도 없다(Showdown magicguard.onDamage, 8.3 D3-fix-98)
+       const healerAbility = healer.effectiveAbilityId ? getAbility(healer.effectiveAbilityId) : undefined;
+       if (healerAbility?.negatesIndirectDamage) return;
+diff --git a/src/lib/battle/hitResolution.ts b/src/lib/battle/hitResolution.ts
+index cb36c0f..6b280ce 100644
+--- a/src/lib/battle/hitResolution.ts
++++ b/src/lib/battle/hitResolution.ts
+@@ -612,7 +612,11 @@ function defineAbilityHitEffect(c: HitCtx) {
+     const trigger = c.defenderAbility?.hitTrigger;
+     if (!trigger) return undefined;
+     const chance = trigger.chance !== undefined ? trigger.chance / 100 : 1;
+-    if (!hitTriggerMatchesMove(trigger, c.effectiveMove) || c.random() >= chance) return undefined;
++    if (!hitTriggerMatchesMove(trigger, c.effectiveMove)) return undefined;
++    // 포자는 확률 굴림이 구간표 굴림 하나다(Showdown effectspore random(100)) — 가루 면역이면 굴리지 않는다(8.3 D3-fix-113)
++    const randomStatuses = trigger.inflictsRandomStatusOnAttacker;
++    const powderImmune = c.attacker.types.includes("풀") || !!c.attackerAbility?.immuneToPowder;
++    if (randomStatuses ? powderImmune : c.random() >= chance) return undefined;
+ 
+     // 이번 호출(=이 한 타)에서 방어측 특성이 한 일 — 다단히트 로그를 타별로 찍는 데 쓴다.
+     // 기존 집계 변수(abilityRaisedDefenderStats 등)는 그대로 두고 여기에 병렬로 담기만 한다.
+@@ -634,10 +638,13 @@ function defineAbilityHitEffect(c: HitCtx) {
+         afterAttackerStatusInflicted(c, c.attacker.status.condition!, "hitTrigger", ev);
+       }
+     }
+-    // 포자(ver.1.9 A5): 독·마비·잠듦 중 무작위 하나 — 풀 타입(가루 면역)은 무효
+-    const randomStatuses = trigger.inflictsRandomStatusOnAttacker;
+-    if (randomStatuses?.length && !c.attacker.types.includes("풀") && !c.attackerAbility?.immuneToPowder) {
+-      const pick = randomStatuses[Math.min(randomStatuses.length - 1, Math.floor(c.random() * randomStatuses.length))];
++    // 포자(ver.1.9 A5): 0~99 한 번으로 잠듦 11·마비 10·독 9, 나머지 70은 없음 — 상태 면역은 굴림 뒤(trySetStatus)
++    let pick: StatusCondition | undefined;
++    if (randomStatuses) {
++      let r = Math.floor(c.random() * 100);
++      pick = randomStatuses.find(([, width]) => (r -= width) < 0)?.[0];
++    }
++    if (pick) {
+       if (!isImmuneToStatus(pick, c.attacker.types, statusImmunitiesOf(c.attacker, c.attackerAbility, activeWeather(c.state))) && !attackerStatusBlockedByFieldOrSafeguard(c, pick)) {
+         const before = c.attacker.status.condition;
+         c.attacker.status = inflictStatus(c.attacker.status, pick);
+diff --git a/src/lib/battle/mirroredEffects.ts b/src/lib/battle/mirroredEffects.ts
+index ad0ff8d..7be18de 100644
+--- a/src/lib/battle/mirroredEffects.ts
++++ b/src/lib/battle/mirroredEffects.ts
+@@ -21,7 +21,7 @@ import { reflectSynchronize } from "./synchronize";
+ import { eatBerryNow } from "./fling";
+ import { type ItemEffectLog, type SpinCleared, type SpinClearedHazard } from "@/types/battle";
+ import { cureConditionsBlockedByAbility, isFixedAbility, isUncopyableAbility } from "./abilityChange";
+-import { encorableMoveId, lastSlotMoveId, healFighter, moveRestrictionOf, abilityStatusImmunitiesOf, SWITCH_PASS_MOVE_ID, layHazard, setEffectiveAbility, activeWeather, applyTransform, consumeItem, contraryDelta, contraryMoveFor, emptyHazardState, hasCourtChangeEffects, hasLivingReserve, isFainted, isItemRemovable, sideOf, statDropBlockStatsOf, statusImmunitiesOf, type BattleFighterState, type BattleState, clearNegativeStages, countLoweredStats, ownStatDropRises } from "./state";
++import { encorableMoveId, lastSlotMoveId, healFighter, moveRestrictionOf, abilityStatusImmunitiesOf, SWITCH_PASS_MOVE_ID, layHazard, setEffectiveAbility, activeWeather, applyTransform, consumeItem, contraryDelta, contraryMoveFor, releaseStockpileStages, emptyHazardState, hasCourtChangeEffects, hasLivingReserve, isFainted, isItemRemovable, sideOf, statDropBlockStatsOf, statusImmunitiesOf, type BattleFighterState, type BattleState, clearNegativeStages, countLoweredStats, ownStatDropRises } from "./state";
+ import { applyAbilityGainEntry, triggerTerrainSeeds } from "./switching";
+ import { restFailure, statusBlockReason } from "./statusBlock";
+ 
+@@ -1275,7 +1275,7 @@ function healAndThaw(c: MirroredCtx) {
+       c.healedTarget = "self";
+       c.healedAmount = healFighter(c.attacker, swallowHealAmount(c.attacker.maxHp, spent));
+       c.attacker.stockpileCount = 0;
+-      c.attacker.stages = applyStageDelta(applyStageDelta(c.attacker.stages, "def", contraryDelta(c.attacker, -spent)), "spd", contraryDelta(c.attacker, -spent));
++      releaseStockpileStages(c.attacker);
+     }
+   }
+ }
+diff --git a/src/lib/battle/preHitEffects.ts b/src/lib/battle/preHitEffects.ts
+index 8a45beb..90d997f 100644
+--- a/src/lib/battle/preHitEffects.ts
++++ b/src/lib/battle/preHitEffects.ts
+@@ -21,7 +21,7 @@ import { WEIGHT_MOVE_FALLBACK_POWER, absoluteWeightPowerValue, computeDamage, sh
+ import { applyWeatherBall, solarPowerHalved } from "@/lib/weatherEffects";
+ import { applyFieldPulse, getFieldPowerMultiplier, isMagicBounceReflectable, isOpponentTargetingMove, isPriorityMoveBlockedByField, isStatusBlockedByField, opponentEffectBlockers, targetsFoePokemon } from "@/lib/fieldEffects";
+ import { computeBattleHitChance, toxicNeverMisses } from "./hitChance";
+-import { CONFUSION_SELF_HIT_MOVE, STRUGGLE_MOVE, abilityOf, healFighter, moveRestrictionOf, choiceLockedMoveOf, activeWeather, consumeItem, contraryDelta, contraryMoveFor, hasSheerForceSecondaryEffect, fighterWeightKg, isFainted, opponentKey, sideOf, statusImmunitiesOf, type BattleFighterState, type BattleState } from "./state";
++import { CONFUSION_SELF_HIT_MOVE, STRUGGLE_MOVE, abilityOf, healFighter, moveRestrictionOf, choiceLockedMoveOf, activeWeather, consumeItem, contraryDelta, contraryMoveFor, releaseStockpileStages, hasSheerForceSecondaryEffect, fighterWeightKg, isFainted, opponentKey, sideOf, statusImmunitiesOf, type BattleFighterState, type BattleState } from "./state";
+ 
+ /** resolvePreHitEffects의 단계 사이에서 공유되는 값 — 한 단계 안에서만 쓰는 변수는 각 단계 함수의 지역 변수다 */
+ interface PreHitCtx {
+@@ -1243,15 +1243,17 @@ function recordUsageEffects(c: PreHitCtx) {
+   // 데이터의 statChanges로 처리된다.
+   if (c.effectiveMove.addsStockpile) {
+     c.attacker.stockpileCount = Math.min(3, (c.attacker.stockpileCount ?? 0) + 1);
++    // 실제로 바뀐 능력만 센다 — 바뀐 크기(단순 ±2)가 아니라 횟수. 자기 대상 랭크업은 막는 효과가 없어 상한만 보면 된다(8.3 D3-fix-113)
++    const up = contraryDelta(c.attacker, 1) > 0;
++    const moved = (v: number) => (up ? v < 6 : v > -6) ? 1 : 0;
++    const prev = c.attacker.stockpileStages ?? { def: 0, spd: 0 };
++    c.attacker.stockpileStages = { def: prev.def + moved(c.attacker.stages.def), spd: prev.spd + moved(c.attacker.stages.spd) };
+   }
+   // 토해내기: 사용 즉시 비축 스택을 0으로 되돌리고, 비축하기로 올렸던 방어·특방 랭크도 그만큼 내린다.
+   // (위에서 이미 스택 수로 위력을 확정한 뒤라 여기서 소비해도 안전.)
+   if (c.effectiveMove.spitUpPower) {
+-    const spent = c.attacker.stockpileCount ?? 0;
+     c.attacker.stockpileCount = 0;
+-    if (spent > 0) {
+-      c.attacker.stages = applyStageDelta(applyStageDelta(c.attacker.stages, "def", contraryDelta(c.attacker, -spent)), "spd", contraryDelta(c.attacker, -spent));
+-    }
++    releaseStockpileStages(c.attacker);
+   }
+ 
+   // 변환자재/리베로: 여기까지 왔다는 건 상태이상·행동방해를 뚫고 실제로 이 기술을 쓴다는 뜻이라,
+diff --git a/src/lib/battle/state.ts b/src/lib/battle/state.ts
+index 5b22bba..21ee587 100644
+--- a/src/lib/battle/state.ts
++++ b/src/lib/battle/state.ts
+@@ -131,6 +131,8 @@ export interface BattleFighterState {
+   streakMoveId?: string;
+   /** 비축하기(Stockpile) 스택(0~3). 토해내기가 위력·랭크 소비에 쓴다. */
+   stockpileCount?: number;
++  /** 비축하기로 방어·특방이 실제로 바뀐 횟수(Showdown stockpile effectState.def/spd, Gen 7+). 되돌릴 때 이 횟수만큼 −1을 특성 보정과 함께 건다(8.3 D3-fix-113) */
++  stockpileStages?: { def: number; spd: number };
+   /** 질투의불꽃 판정용 — 이번 턴이 시작된 시점의 랭크 스냅샷. runTurn이 매 턴 갱신한다. */
+   statStagesAtTurnStart?: StatStages;
+   /**
+@@ -522,6 +524,13 @@ export function contraryDelta(fighter: BattleFighterState, delta: number): numbe
+   return delta * stageChangeFactor(abilityOf(fighter));
+ }
+ 
++/** 비축으로 바뀐 방어·특방을 되돌린다 — 바뀐 횟수만큼 −1씩, 지금 특성(단순·심술꾸러기)을 거쳐(Showdown stockpile onEnd) */
++export function releaseStockpileStages(f: BattleFighterState) {
++  const n = f.stockpileStages;
++  f.stockpileStages = undefined;
++  if (n) f.stages = applyStageDelta(applyStageDelta(f.stages, "def", contraryDelta(f, -n.def)), "spd", contraryDelta(f, -n.spd));
++}
++
+ /** 랭크 변화 계수: 심술꾸러기 −1, 단순 ×2(8.3 D3-fix-74, 이름은 호출처가 많아 contraryDelta를 유지), 그 외 1. 한 특성이라 겹치지 않는다. */
+ export function stageChangeFactor(ability: Ability | undefined): -1 | 1 | 2 {
+   return ability?.invertsStatChanges ? -1 : ability?.doublesStatChanges ? 2 : 1;
+diff --git a/src/lib/battle/switching.ts b/src/lib/battle/switching.ts
+index 4dcac5c..9455c2f 100644
+--- a/src/lib/battle/switching.ts
++++ b/src/lib/battle/switching.ts
+@@ -565,6 +565,7 @@ export function performSwitch(
+   outgoing.choiceLockedMoveId = undefined;
+   outgoing.supremeOverlordCount = undefined;
+   outgoing.stockpileCount = undefined;
++  outgoing.stockpileStages = undefined;
+   outgoing.perishCount = undefined;
+   outgoing.destinyBondArmed = undefined;
+   outgoing.glaiveRushVulnerable = undefined;
+diff --git a/src/types/ability.ts b/src/types/ability.ts
+index f90bd07..adc7cb9 100644
+--- a/src/types/ability.ts
++++ b/src/types/ability.ts
+@@ -157,10 +157,10 @@ export interface AbilityHitTrigger {
+    */
+   setsFieldOnHit?: FieldKind;
+   /**
+-   * 포자(ver.1.9 A5): 발동하면 이 상태이상 중 하나를 무작위로 공격자에게 건다(독·마비·잠듦 — 본가 9·10·11%를 균등 근사).
+-   * 풀 타입·방진(가루 면역) 공격자에겐 무효. on:"contact"·chance와 함께 쓴다.
++   * 포자(ver.1.9 A5, 8.3 D3-fix-113): [상태, 폭] 구간표 — 0~99를 한 번 굴려 앞에서부터 폭만큼 차지한다(Showdown effectspore 잠듦 11·마비 10·독 9).
++   * 풀 타입·방진(가루 면역) 공격자에겐 굴리지 않는다. chance는 쓰지 않는다.
+    */
+-  inflictsRandomStatusOnAttacker?: StatusCondition[];
++  inflictsRandomStatusOnAttacker?: [StatusCondition, number][];
+   /** 독치장(ver.1.9 A5): 물리 기술을 맞으면 공격자 편에 독압정을 한 층 뿌린다(최대 2층). on:"physical"과 함께 쓴다. */
+   setsToxicSpikesOnAttackerSide?: boolean;
+ }
