@@ -123,10 +123,10 @@ export default async function ({ server, data, ev, pts, mon, battle, opt, check 
       st.weatherTurnsRemaining = 5;
       results.hydration = rt.runTurn(st, act("칼춤"), act("칼춤"), () => 0.9).nextState.a.status.condition === null;
     }
-    // 포자: 접촉하면 30%로 독·마비·잠듦(난수 0 → 발동·첫 번째 독), 풀 타입은 무효
+    // 포자: 접촉하면 0~99 한 번으로 잠듦 11·마비 10·독 9(난수 0 → 잠듦), 풀 타입은 무효(8.3 D3-fix-113)
     {
       const hit = (attacker) => rt.runTurn(battle([attacker], [mon("라플레시아", ["칼춤"], "포자", null, pts({ hp: 32, def: 32 }))]), act("막치기"), act("칼춤"), () => 0).nextState.a.status.condition;
-      results.effectSpore = hit(mon("한카리아스", ["막치기"])) === "poison" && hit(mon("메가니움", ["막치기"])) !== "poison";
+      results.effectSpore = hit(mon("한카리아스", ["막치기"])) === "sleep" && hit(mon("메가니움", ["막치기"])) === null;
     }
     // 잠복: 이번 턴 교체해 들어온 상대에게 ×2
     {

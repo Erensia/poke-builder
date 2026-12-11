@@ -33,12 +33,12 @@ export default async function ({ server, data, mon, battle, check }) {
     guard(`D3-fix58 4: 방어측 편 신비의부적은 무관 — ${ab}이(가) ${want}`, () => eq(cond(go({ bAb: ab, am: "아이언헤드", prep: (s) => { s.sideB.safeguardTurnsRemaining = 5; } }).st.a), want));
   }
   guard("D3-fix58 2: 비접지(비행) 공격측은 미스트필드여도 정전기 마비", () => eq(cond(go({ aId: "아머까오", bAb: "정전기", am: "아이언헤드", prep: (s) => { s.field = "미스트필드"; } }).st.a), "paralysis"));
-  guard("D3-fix58 3b: 포자(마비) + 공격측 편 신비의부적 — 없음", () => withRandomStatuses(["paralysis"], () => eq(cond(go({ bAb: "포자", am: "아이언헤드", prep: (s) => { s.sideA.safeguardTurnsRemaining = 5; } }).st.a), null)));
+  guard("D3-fix58 3b: 포자(마비) + 공격측 편 신비의부적 — 없음", () => withRandomStatuses([["paralysis", 30]], () => eq(cond(go({ bAb: "포자", am: "아이언헤드", prep: (s) => { s.sideA.safeguardTurnsRemaining = 5; } }).st.a), null)));
   guard("D3-fix58 5: 틈새포착 공격측도 반응은 뚫지 못한다(신비의부적)", () => eq(cond(go({ aAb: "틈새포착", bAb: "정전기", am: "아이언헤드", prep: (s) => { s.sideA.safeguardTurnsRemaining = 5; } }).st.a), null));
   guard("D3-fix58 6: 일렉트릭필드 — 포자 잠듦은 막히고, 마비는 걸린다", () => {
     const prep = (s) => { s.field = "일렉트릭필드"; };
-    const slp = withRandomStatuses(["sleep"], () => cond(go({ bAb: "포자", am: "아이언헤드", prep }).st.a));
-    const par = withRandomStatuses(["paralysis"], () => cond(go({ bAb: "포자", am: "아이언헤드", prep }).st.a));
+    const slp = withRandomStatuses([["sleep", 30]], () => cond(go({ bAb: "포자", am: "아이언헤드", prep }).st.a));
+    const par = withRandomStatuses([["paralysis", 30]], () => cond(go({ bAb: "포자", am: "아이언헤드", prep }).st.a));
     return eq([slp, par], [null, "paralysis"]);
   });
   guard("D3-fix58 7: (회귀) 부리캐논·토치카 + 공격측 편 신비의부적/미스트필드 — 상태이상 없음", () => {
@@ -56,7 +56,7 @@ export default async function ({ server, data, mon, battle, check }) {
       return eq([cond(st.a), st.a.itemConsumed === true, act.reactionStatusCuredItemName], [null, true, item]);
     });
   }
-  guard("D3-fix58 8b: 포자(잠듦) + 유루열매 — 치료·소모", () => withRandomStatuses(["sleep"], () => {
+  guard("D3-fix58 8b: 포자(잠듦) + 유루열매 — 치료·소모", () => withRandomStatuses([["sleep", 30]], () => {
     const { st, act } = go({ aItem: "유루열매", bAb: "포자", am: "아이언헤드" });
     return eq([cond(st.a), st.a.itemConsumed === true, act.reactionStatusCuredItemName], [null, true, "유루열매"]);
   }));

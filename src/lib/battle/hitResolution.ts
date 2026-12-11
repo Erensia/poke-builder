@@ -614,7 +614,11 @@ function defineAbilityHitEffect(c: HitCtx) {
     const trigger = c.defenderAbility?.hitTrigger;
     if (!trigger) return undefined;
     const chance = trigger.chance !== undefined ? trigger.chance / 100 : 1;
-    if (!hitTriggerMatchesMove(trigger, c.effectiveMove) || c.random() >= chance) return undefined;
+    if (!hitTriggerMatchesMove(trigger, c.effectiveMove)) return undefined;
+    // 포자는 확률 굴림이 구간표 굴림 하나다(Showdown effectspore random(100)) — 가루 면역이면 굴리지 않는다(8.3 D3-fix-113)
+    const randomStatuses = trigger.inflictsRandomStatusOnAttacker;
+    const powderImmune = c.attacker.types.includes("풀") || !!c.attackerAbility?.immuneToPowder;
+    if (randomStatuses ? powderImmune : c.random() >= chance) return undefined;
 
     // 이번 호출(=이 한 타)에서 방어측 특성이 한 일 — 다단히트 로그를 타별로 찍는 데 쓴다.
     // 기존 집계 변수(abilityRaisedDefenderStats 등)는 그대로 두고 여기에 병렬로 담기만 한다.
@@ -636,10 +640,13 @@ function defineAbilityHitEffect(c: HitCtx) {
         afterAttackerStatusInflicted(c, c.attacker.status.condition!, "hitTrigger", ev);
       }
     }
-    // 포자(ver.1.9 A5): 독·마비·잠듦 중 무작위 하나 — 풀 타입(가루 면역)은 무효
-    const randomStatuses = trigger.inflictsRandomStatusOnAttacker;
-    if (randomStatuses?.length && !c.attacker.types.includes("풀") && !c.attackerAbility?.immuneToPowder) {
-      const pick = randomStatuses[Math.min(randomStatuses.length - 1, Math.floor(c.random() * randomStatuses.length))];
+    // 포자(ver.1.9 A5): 0~99 한 번으로 잠듦 11·마비 10·독 9, 나머지 70은 없음 — 상태 면역은 굴림 뒤(trySetStatus)
+    let pick: StatusCondition | undefined;
+    if (randomStatuses) {
+      let r = Math.floor(c.random() * 100);
+      pick = randomStatuses.find(([, width]) => (r -= width) < 0)?.[0];
+    }
+    if (pick) {
       if (!isImmuneToStatus(pick, c.attacker.types, statusImmunitiesOf(c.attacker, c.attackerAbility, activeWeather(c.state))) && !attackerStatusBlockedByFieldOrSafeguard(c, pick)) {
         const before = c.attacker.status.condition;
         c.attacker.status = inflictStatus(c.attacker.status, pick);

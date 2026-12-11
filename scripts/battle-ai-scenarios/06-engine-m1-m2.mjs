@@ -68,6 +68,7 @@ export default async function ({ server, data, ev, dec, pts, mon, battle, opt, c
       sw.a.currentHp = 10;
       sw.a.stockpileCount = 2;
       sw.a.stages = { ...sw.a.stages, def: 2, spd: 2 };
+      sw.a.stockpileStages = { def: 2, spd: 2 };
       const w1 = turn(sw, "꿀꺽", "칼춤");
       const empty = battle([mon("잠만보", ["꿀꺽"])], [mon("팬텀", ["칼춤"])]);
       const wAct = rt.runTurn(empty, act("꿀꺽"), act("칼춤"), () => 0.5).result.actions.find((x) => x.actor === "a");
