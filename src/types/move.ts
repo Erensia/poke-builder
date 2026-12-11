@@ -243,6 +243,8 @@ export interface Move {
     | "all-other-moves-used"
     // 배수의진(ver.1.9): 이미 배수의진 상태(noRetreat)면 실패
     | "not-no-retreat";
+  /** 싱글 배틀에서는 항상 실패한다(8.3 D3-fix-112 S13 — Showdown `activePerHalf > 1` onTry·동료 대상 기술의 대상 없음). 잠꼬대 후보에는 남는다. */
+  failsInSingles?: boolean;
   /** usageCondition: "weather-required"일 때만 의미 있음 — 이 날씨가 아니면 사용 자체가 실패한다(오로라베일=눈) */
   requiresWeather?: WeatherKind;
   /**

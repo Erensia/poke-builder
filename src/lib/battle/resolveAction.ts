@@ -558,6 +558,7 @@ function applyFieldMoves(c: ActionCtx) {
     if (
       c.state.gravityTurnsRemaining !== undefined ||
       c.attacker.smackedDown ||
+      hasVolatile(c.attacker.volatile, "ingrain") ||
       effectiveHeldItem(c.attacker, c.state)?.groundsHolder ||
       (c.attacker.magnetRiseTurnsRemaining ?? 0) > 0
     ) {
