@@ -1,0 +1,170 @@
+diff --git a/src/data/moves.json b/src/data/moves.json
+index 0f2c2cc8..02545557 100644
+--- a/src/data/moves.json
++++ b/src/data/moves.json
+@@ -1539,6 +1539,7 @@
+   },
+   {
+     "id": "도우미",
++    "failsInSingles": true,
+     "pressureExempt": true,
+     "bypassesSubstitute": true,
+     "excludedFromCopycat": true,
+@@ -7388,6 +7389,7 @@
+   },
+   {
+     "id": "분노가루",
++    "failsInSingles": true,
+     "pressureExempt": true,
+     "excludedFromCopycat": true,
+     "name": "분노가루",
+@@ -9024,6 +9026,7 @@
+   },
+   {
+     "id": "순서미루기",
++    "failsInSingles": true,
+     "name": "순서미루기",
+     "type": "악",
+     "category": "status",
+@@ -9493,6 +9496,7 @@
+   },
+   {
+     "id": "아로마미스트",
++    "failsInSingles": true,
+     "pressureExempt": true,
+     "bypassesSubstitute": true,
+     "name": "아로마미스트",
+@@ -10051,6 +10055,7 @@
+   },
+   {
+     "id": "날따름",
++    "failsInSingles": true,
+     "pressureExempt": true,
+     "excludedFromCopycat": true,
+     "name": "날따름",
+diff --git a/src/lib/battle/ai/opponentMoveModel.ts b/src/lib/battle/ai/opponentMoveModel.ts
+index 534bfdaf..6b80c120 100644
+--- a/src/lib/battle/ai/opponentMoveModel.ts
++++ b/src/lib/battle/ai/opponentMoveModel.ts
+@@ -186,7 +186,7 @@ function isPointlessNow(state: BattleState, move: Move, user: BattleFighterState
+     case "gravity":
+       return state.gravityTurnsRemaining !== undefined;
+     case "magnetRise":
+-      return state.gravityTurnsRemaining !== undefined || !!user.smackedDown || (user.magnetRiseTurnsRemaining ?? 0) > 0;
++      return state.gravityTurnsRemaining !== undefined || !!user.smackedDown || hasVolatile(user.volatile, "ingrain") || (user.magnetRiseTurnsRemaining ?? 0) > 0;
+   }
+   if (move.setsScreen) {
+     const userSide = state.sideA.party.includes(user) ? state.sideA : state.sideB;
+diff --git a/src/lib/battle/ai/statusMoveEffects.ts b/src/lib/battle/ai/statusMoveEffects.ts
+index 50381907..1e5344a8 100644
+--- a/src/lib/battle/ai/statusMoveEffects.ts
++++ b/src/lib/battle/ai/statusMoveEffects.ts
+@@ -431,6 +431,7 @@ export function effectMoveFails(state: BattleState, key: FighterKey, move: Move)
+     return (
+       state.gravityTurnsRemaining !== undefined ||
+       !!me.smackedDown ||
++      hasVolatile(me.volatile, "ingrain") ||
+       !!effectiveHeldItem(me, state)?.groundsHolder ||
+       (me.magnetRiseTurnsRemaining ?? 0) > 0
+     );
+diff --git a/src/lib/battle/ai/usageConditions.ts b/src/lib/battle/ai/usageConditions.ts
+index 8a004402..02ef93ab 100644
+--- a/src/lib/battle/ai/usageConditions.ts
++++ b/src/lib/battle/ai/usageConditions.ts
+@@ -22,6 +22,7 @@ export function isUsageBlocked(state: BattleState, fighter: BattleFighterState,
+   // 전광쌍격: 그 타입이 없으면 실패(엔진 checkMoveTryGates의 거울 — 8.3 D3-fix-63)
+   if (move.losesTypeAfterUse && !fighter.types.includes(move.losesTypeAfterUse)) return true;
+   if (isSelectionBlocked(state, fighter, move)) return true;
++  if (move.failsInSingles) return true;
+   // 내던지기(트랙 M5): 던질 수 있는 도구(서투름·매직룸 제외)가 없으면 실패
+   if (move.flingsHeldItem && !effectiveHeldItem(fighter, state)?.flingPower) return true;
+   switch (move.usageCondition) {
+diff --git a/src/lib/battle/preHitEffects.ts b/src/lib/battle/preHitEffects.ts
+index 8a45beb1..75b730d0 100644
+--- a/src/lib/battle/preHitEffects.ts
++++ b/src/lib/battle/preHitEffects.ts
+@@ -347,6 +347,7 @@ function checkMoveTryGates(c: PreHitCtx) {
+   // 전광쌍격(Move.losesTypeAfterUse): 그 타입이 없으면 실패 — Showdown `onTryMove`(PP 차감 뒤). 8.3 D3-fix-63
+   if (c.move.losesTypeAfterUse && !c.attacker.types.includes(c.move.losesTypeAfterUse)) return { value: c.blocked("usageCondition") };
+   if (c.move.usageCondition === "sleep-only" && c.attacker.status.condition !== "sleep") return { value: c.blocked("usageCondition") };
++  if (c.move.failsInSingles) return { value: c.blocked("usageCondition") }; // 분노가루·날따름·순서미루기·도우미·아로마미스트(8.3 D3-fix-112)
+   if (c.firstTurnOnlyFailed) return { value: c.blocked("usageCondition") };
+   // 아이언롤러: 활성화된 필드가 하나도 없으면 실패한다(본가 규칙)
+   if (c.move.usageCondition === "field-required" && !c.state.field) {
+@@ -839,11 +840,8 @@ function checkDefenderImmunities(c: PreHitCtx) {
+   c.bulletproofBlockedByAbilityName = blockers.bulletproofAbilityName;
+   // 대타는 매직미러 반사보다 뒤 단계다(Showdown `spreadMoveHit` 0단계 — 방어류 3 → 매직미러 1 → 황금몸·방음 0 → 가루 면역 → 대타, 8.3 D3-fix-45 E8-14).
+   // 그래서 반사 성립 여부는 대타를 뺀 차단으로만 본다.
+-  const blockedOtherThanSubstitute = c.blockedByGoodAsGold ||
+-    c.blockedByProtect ||
+-    c.blockedByPowderImmunity ||
+-    blockedBySoundproof ||
+-    blockedByBulletproof;
++  const blockedAtTryHit = c.blockedByGoodAsGold || c.blockedByProtect || blockedBySoundproof || blockedByBulletproof;
++  const blockedOtherThanSubstitute = blockedAtTryHit || c.blockedByPowderImmunity;
+   c.opponentEffectsBlocked = blockedOtherThanSubstitute || c.blockedBySubstitute;
+ 
+   // 매직미러: 방어측이 이 특성을 지녔고(틀깨기면 위에서 defenderAbility가 이미 undefined), 이번
+@@ -852,12 +850,15 @@ function checkDefenderImmunities(c: PreHitCtx) {
+   // isMagicBounceReflectable(Showdown reflectable과 같은 집합 — 설치기·강제 교체·뒤집어엎기 포함, 8.3 fix-44)이 따로 포함한다. 되돌린 기술은 빗나가지 않고(아래 hit
+   // 강제), "방어측 방향 효과" 블록 진입 직전에 공격/방어 바인딩을 통째로 맞바꿔 원래 시전자에게
+   // 효과가 그대로 꽂히게 한다.
+-  c.bouncedByMagicMirror = !blockedOtherThanSubstitute &&
++  // 가루 면역(TryImmunity)은 매직미러(TryHit)보다 뒤라 반사를 막지 않는다(8.3 D3-fix-112 S15). 되돌아간 쪽의 가루 면역은 반사 구간이 다시 판정한다.
++  c.bouncedByMagicMirror = !blockedAtTryHit &&
+     !!c.defenderAbility?.reflectsOpponentStatusMoves &&
+     isMagicBounceReflectable(c.move);
+   // 반사되면 반사한 쪽의 대타는 이 기술을 받지 않는다. 받는 쪽(원래 사용자)의 대타·면역은 반사 구간(mirroredEffects)이 다시 판정한다.
+   if (c.bouncedByMagicMirror) {
+     c.blockedBySubstitute = false;
++    c.blockedByPowderImmunity = false; // 반사한 쪽(풀)의 가루 면역은 쓰이지 않는다 — 표시는 반사 구간의 bounceUserBlock.powder만(8.3 D3-fix-112 S15)
++    c.powderBlockedByAbilityName = undefined;
+     c.opponentEffectsBlocked = false;
+   }
+   // 짓궂은마음 면역(8.3 D3-fix-64, E8-56): Showdown hit step은 TryHit(방어류·황금몸·가루·방음·방탄·매직미러) → 타입 면역 → 짓궂은마음 → 명중 → 대타다.
+@@ -1334,10 +1335,16 @@ function rollHit(c: PreHitCtx) {
+   const glaiveRushGuaranteesHit = c.defender.glaiveRushVulnerable && isOpponentTargetingMove(c.effectiveMove);
+   // 매직미러로 되돌릴 기술은 명중 굴림을 건너뛴다(반사는 빗나가지 않는다).
+   // 흡수는 명중 판정보다 먼저다(Showdown TryHit 단계 → accuracy 단계) — 빗나갈 기술도 흡수된다(8.3 D3-fix-47 시험 18).
+-  c.hit = c.bouncedByMagicMirror || c.absorbedByDefenderAbility
+-    ? true
+-    : c.evadedByCharge
+-      ? false
++  // 8.3 D3-fix-112(S14): Showdown 순서는 숨음(Invulnerability) → TryHit(방어류·황금몸·방음·방탄·옹골참 일격기) → 타입 면역 → TryImmunity(가루·일격기 타입) → 명중.
++  // 명중보다 앞 단계에서 막히면 굴림을 생략한다. 숨은 상대는 그보다도 앞이라 반사·흡수·차단보다 먼저 빗나간다.
++  const blockedBeforeAccuracy = c.blockedByProtect || c.blockedByPowderImmunity || c.blockedByGoodAsGold ||
++    !!c.soundproofBlockedByAbilityName || !!c.bulletproofBlockedByAbilityName ||
++    !!c.ohkoBlockedByAbilityName || c.ohkoImmune ||
++    (c.typeEffectiveness === 0 && (c.move.respectsTypeImmunity || c.move.category !== "status"));
++  c.hit = c.evadedByCharge
++    ? false
++    : c.bouncedByMagicMirror || c.absorbedByDefenderAbility || blockedBeforeAccuracy
++      ? true
+       : c.hitChance === null
+         ? true
+         : glaiveRushGuaranteesHit
+diff --git a/src/lib/battle/resolveAction.ts b/src/lib/battle/resolveAction.ts
+index c457b3a0..c2228a93 100644
+--- a/src/lib/battle/resolveAction.ts
++++ b/src/lib/battle/resolveAction.ts
+@@ -558,6 +558,7 @@ function applyFieldMoves(c: ActionCtx) {
+     if (
+       c.state.gravityTurnsRemaining !== undefined ||
+       c.attacker.smackedDown ||
++      hasVolatile(c.attacker.volatile, "ingrain") ||
+       effectiveHeldItem(c.attacker, c.state)?.groundsHolder ||
+       (c.attacker.magnetRiseTurnsRemaining ?? 0) > 0
+     ) {
+diff --git a/src/types/move.ts b/src/types/move.ts
+index 250209fc..1f97fda2 100644
+--- a/src/types/move.ts
++++ b/src/types/move.ts
+@@ -243,6 +243,8 @@ export interface Move {
+     | "all-other-moves-used"
+     // 배수의진(ver.1.9): 이미 배수의진 상태(noRetreat)면 실패
+     | "not-no-retreat";
++  /** 싱글 배틀에서는 항상 실패한다(8.3 D3-fix-112 S13 — Showdown `activePerHalf > 1` onTry·동료 대상 기술의 대상 없음). 잠꼬대 후보에는 남는다. */
++  failsInSingles?: boolean;
+   /** usageCondition: "weather-required"일 때만 의미 있음 — 이 날씨가 아니면 사용 자체가 실패한다(오로라베일=눈) */
+   requiresWeather?: WeatherKind;
+   /**

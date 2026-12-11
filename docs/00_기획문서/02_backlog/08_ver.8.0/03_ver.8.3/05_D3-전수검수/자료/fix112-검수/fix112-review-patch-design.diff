@@ -1,0 +1,16 @@
+diff --git a/src/lib/battle/preHitEffects.ts b/src/lib/battle/preHitEffects.ts
+index 8a45beb1..f32bd988 100644
+--- a/src/lib/battle/preHitEffects.ts
++++ b/src/lib/battle/preHitEffects.ts
+@@ -1334,7 +1334,10 @@ function rollHit(c: PreHitCtx) {
+   const glaiveRushGuaranteesHit = c.defender.glaiveRushVulnerable && isOpponentTargetingMove(c.effectiveMove);
+   // 매직미러로 되돌릴 기술은 명중 굴림을 건너뛴다(반사는 빗나가지 않는다).
+   // 흡수는 명중 판정보다 먼저다(Showdown TryHit 단계 → accuracy 단계) — 빗나갈 기술도 흡수된다(8.3 D3-fix-47 시험 18).
+-  c.hit = c.bouncedByMagicMirror || c.absorbedByDefenderAbility
++  // 8.3 D3-fix-112(S14): 방어류·황금몸·방음·방탄(Showdown TryHit)과 가루 면역(TryImmunity)도 명중 굴림보다 먼저다 — 막히면 굴림을 생략한다.
++  const blockedBeforeAccuracy = c.blockedByProtect || c.blockedByPowderImmunity || c.blockedByGoodAsGold ||
++    !!c.soundproofBlockedByAbilityName || !!c.bulletproofBlockedByAbilityName;
++  c.hit = c.bouncedByMagicMirror || c.absorbedByDefenderAbility || blockedBeforeAccuracy
+     ? true
+     : c.evadedByCharge
+       ? false
