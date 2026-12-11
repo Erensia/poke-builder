@@ -41,7 +41,7 @@ export interface ActionMainLineProps {
 }
 
 /** 기술을 쓴 줄 머리 — 흉내쟁이 줄·"○○의 기술"·잠꼬대 표기. 반사된 줄(variant "bounced")은 반사한 쪽이 되받아쳤다는 문구(8.3 B6) */
-export function MoveUseLabel({ action, actorName, variant }: { action: ActionLogEntry; actorName: string; variant?: "bounced" }) {
+export function MoveUseLabel({ action, actorName, defenderName, variant }: { action: ActionLogEntry; actorName: string; defenderName: string; variant?: "bounced" }) {
   if (variant === "bounced") {
     return (
       <>
@@ -54,6 +54,14 @@ export function MoveUseLabel({ action, actorName, variant }: { action: ActionLog
   return (
     <>
       {/* 흉내쟁이(트랙 M2): "OO의 흉내쟁이!" 다음 줄에 따라 쓴 기술 — action.move는 따라 쓴 기술이다 */}
+      {/* 지휘(8.3 D3-fix-117): 끼워진 행동은 한국어판 문구 "○○의 지시로 △△는 기술을 사용했다!" 다음 줄에 기술 줄. 지휘한 쪽은 이 행동의 상대다 */}
+      {action.instructed && (
+        <>
+          {defenderName}의 지시로 <strong>{actorName}</strong>
+          {eunNeun(actorName)} 기술을 사용했다!
+          <br />
+        </>
+      )}
       {action.copycatCalledMoveName && (
         <>
           <strong>{actorName}</strong>의 흉내쟁이!
@@ -71,7 +79,7 @@ export function ActionMainLineHead({ action, actorName, defenderName, headDamage
   const { actorHp } = useActionHp(action);
   return (
     <>
-      <MoveUseLabel action={action} actorName={actorName} variant={headVariant} />
+      <MoveUseLabel action={action} actorName={actorName} defenderName={defenderName} variant={headVariant} />
       {action.blockedReason === "usageCondition" && "!"}
       {action.blockedReason === "moveRestricted" && "!"}
       {action.blockedReason === "status" && action.blockedByStatus === undefined && " — 상태이상으로 행동 불가"}
@@ -253,6 +261,7 @@ export function ActionMainLineField({ action, actorName, defenderName }: ActionM
         </>
       )}
       {!action.blockedReason && action.magnetRiseFailed && <> · 그러나 실패했다!</>}
+      {!action.blockedReason && action.instructFailed && <> · 그러나 실패했다!</>}
       {!action.blockedReason && action.smackedDownTarget && (
         <>
           {" "}

@@ -508,6 +508,10 @@ export interface Move {
    * 반사 대상에서 자연히 빠진다.)
    */
   notReflectable?: boolean;
+  /** 지휘(8.3 D3-fix-117): 상대가 직전에 쓴 기술을 이 행동 바로 뒤에 한 번 더 쓰게 한다(Showdown instruct). 실제 끼워 넣기는 runTurn */
+  instructsTarget?: boolean;
+  /** 지휘로 다시 쓸 수 없는 기술(Showdown failinstruct 플래그, 8.3 D3-fix-117). 모으기(chargeTurn)·반동(recharge)은 이 플래그 없이 따로 판정한다 */
+  failsInstruct?: boolean;
   /**
    * 떨어뜨리기(Smack Down)처럼, 차지 기술 준비 턴(공중날기 등)으로 무적인 상대에게 명중하면
    * 그 즉시 상대의 차징을 캔슬시키는 기술. bypassesHiding에 해당 무적 종류를 넣어 명중까지
@@ -792,7 +796,7 @@ export interface Move {
   setsRoom?: "wonderRoom" | "magicRoom";
   /** 중력(트랙 M4): 5턴 동안 모두 접지·명중 ×5/3·공중 기술 사용 불가. 이미 걸려 있으면 실패 */
   setsGravity?: boolean;
-  /** 전자부유(트랙 M4): 5턴 동안 자신이 떠올라 땅 기술을 무시. 중력·검은철구·떨어뜨리기·이미 떠 있으면 실패 */
+  /** 전자부유(트랙 M4): 5턴 동안 자신이 떠올라 땅 기술을 무시. 중력·떨어뜨리기·뿌리박기·이미 떠 있으면 실패. 검은철구를 지녀도 성공하지만 철구가 있는 동안은 땅에 붙어 있다(Showdown isGrounded, 8.3 D3-fix-117) */
   setsMagnetRise?: boolean;
   /** 떨어뜨리기(트랙 M4): 맞은 상대를 물러날 때까지 땅에 떨어뜨린다 */
   groundsTarget?: boolean;

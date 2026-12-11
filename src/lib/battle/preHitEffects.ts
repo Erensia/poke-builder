@@ -30,6 +30,8 @@ interface PreHitCtx {
   move: Move;
   random: () => number;
   movesSecond: boolean;
+  /** 지휘로 끼운 행동이면 값이 있다(8.3 D3-fix-117). actionsRemain: 이 행동 뒤에 이번 턴 order 차례가 남아 있는가(Showdown queue.willAct) */
+  instructed?: { actionsRemain: boolean };
   defenderMove: Move;
   defenderKey: FighterKey;
   attacker: BattleFighterState;
@@ -385,7 +387,8 @@ function checkMoveTryGates(c: PreHitCtx) {
   if (
     c.move.cannotUseConsecutively &&
     c.prevLastMoveId === c.move.id &&
-    c.attacker.encoreForcedMoveId !== c.move.id
+    c.attacker.encoreForcedMoveId !== c.move.id &&
+    !c.instructed // 지휘로 다시 쓴 거대해머는 막지 않는다(Showdown onDisableMove는 선택 시점뿐, 8.3 D3-fix-117 N3)
   ) {
     return { value: c.blocked("usageCondition") };
   }
@@ -483,7 +486,7 @@ function checkActionBlockers(c: PreHitCtx) {
     // 트집(트랙 M2): 직전에 쓴 기술을 다시 못 쓴다(다음 턴부터). 봉인(트랙 M2): 봉인을 쓴 상대가 배운 기술은 못 쓴다.
     // 둘 다 물러나기 전까지 이어져 턴 소모가 없다.
     // 트집은 턴 시작에 이미 걸려 있었을 때만 막는다(8.3 D3-fix-62, Showdown torment는 onDisableMove뿐). runTurn 밖 호출로 값이 없으면(undefined) 기존대로 막는다.
-    if (hasVolatile(c.attacker.volatile, "torment") && c.attacker.tormentedAtTurnStart !== false && c.attacker.lastMoveId === c.move.id) restrictionBlockedKind ??= "torment";
+    if (hasVolatile(c.attacker.volatile, "torment") && c.attacker.tormentedAtTurnStart !== false && c.attacker.lastMoveId === c.move.id && !c.instructed) restrictionBlockedKind ??= "torment"; // 지휘로 다시 쓴 기술은 막지 않는다(8.3 D3-fix-117 N3)
     if (hasVolatile(c.defender.volatile, "imprison") && c.defender.remainingPp[c.move.id] !== undefined) {
       restrictionBlockedKind ??= "imprison";
     }
@@ -1495,19 +1498,21 @@ function collectResult(c: PreHitCtx) {
   };
 }
 
+/** movesSecond: 이번 턴 상대보다 늦게 움직이는가. 객체면 지휘로 끼운 행동(8.3 D3-fix-117)이다 — 늘 나중이고, actionsRemain은 이 행동 뒤에 order 차례가 남았는가(Showdown queue.willAct) */
 export function resolvePreHitEffects(
   state: BattleState,
   actorKey: FighterKey,
   move: Move,
   random: () => number,
-  movesSecond: boolean,
+  movesSecond: boolean | { actionsRemain: boolean },
   defenderMove: Move,
 ) {
   const c = {} as PreHitCtx;
   c.actorKey = actorKey;
   c.state = state;
   c.move = move;
-  c.movesSecond = movesSecond;
+  c.movesSecond = movesSecond !== false;
+  c.instructed = typeof movesSecond === "object" ? movesSecond : undefined;
   c.defenderMove = defenderMove;
   c.random = random;
 

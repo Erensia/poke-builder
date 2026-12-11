@@ -3,7 +3,6 @@ import { type FieldKind } from "@/types/field";
 import { type ActionLogEntry, type DropReactionRise, type FighterKey, type ItemEffectLog, type SpinCleared } from "@/types/battle";
 import { BATTLE_STAT_KEYS } from "@/types/battleStats";
 import { getAbility, getItem, getMove } from "@/lib/data";
-import { effectiveHeldItem } from "./turnOrderInputs";
 import { applyFlingEffect } from "./fling";
 import { applyStageDelta } from "@/lib/statStages";
 import { isOpponentTargetingMove, type OpponentEffectBlockers } from "@/lib/fieldEffects";
@@ -32,6 +31,8 @@ interface ActionCtx {
   move: Move;
   random: () => number;
   movesSecond: boolean;
+  /** 지휘로 끼운 행동이면 값이 있다(8.3 D3-fix-117). actionsRemain: 이 행동 뒤에 이번 턴 order 차례가 남아 있는가(Showdown queue.willAct) */
+  instructed?: { actionsRemain: boolean };
   defenderMove: Move;
   pre: Extract<ReturnType<typeof resolvePreHitEffects>, { chargeStatRises: unknown }>;
   defenderKey: FighterKey;
@@ -206,6 +207,8 @@ interface ActionCtx {
   swappedSpeedMoveName: string | undefined;
   transformedIntoName: string | undefined;
   transformFailed: boolean;
+  instructFailed: boolean;
+  instructedMoveId: string | undefined;
   regenSetFailed: boolean;
   leechSeedSetFailed: boolean;
   leechSeedBlockedByGrass: boolean;
@@ -304,7 +307,7 @@ function resolveMirroredPhase(c: ActionCtx) {
   // 부자유친·연속기가 대타를 깨고 본체 타가 이어졌으면(마지막 타가 본체) 상대 방향 효과·도구 효과는 그 타에 붙는다 — 대타 차단을 풀어 넘긴다(Showdown 타마다 spreadMoveHit, 8.3 D3-fix-115).
   // 단일 대상이라 본체 타가 있었다면 대타 외 차단(방어·황금몸·가루·방음·방탄·면역)은 성립할 수 없다.
   const mirrorResult = resolveMirroredMoveEffects({
-    abilityLoweredAttackerDropCount: c.abilityLoweredAttackerDropCount, bouncedByMagicMirror: c.bouncedByMagicMirror, destinyBondWasArmed: c.destinyBondWasArmed, move: c.move, effectiveMove: c.effectiveMove, opponentEffectsBlocked: c.opponentEffectsBlocked && !c.bodyHitAfterSubstitute, random: c.random, state: c.state, hit: c.hit, movesSecond: c.movesSecond, defenderKey: c.defenderKey, damage: c.damage, hitSubstitute: c.hitSubstitute && !c.bodyHitAfterSubstitute, bodyHitAfterSubstitute: c.bodyHitAfterSubstitute, bodyHitCount: c.bodyHitCount, defenderMove: c.defenderMove, actorKey: c.actorKey, defenderBerriesBlocked: c.defenderBerriesBlocked, attackerBerriesBlocked: c.attackerBerriesBlocked, blockedByProtect: c.blockedByProtect, sheerForceAbilityName: c.sheerForceAbilityName, isDamaging: c.isDamaging, selfCuredStatus: c.selfCuredStatus, terrainSeedMessages: c.terrainSeedMessages, defenderAbility: c.defenderAbility, attacker: c.attacker, defender: c.defender, attackerAbility: c.attackerAbility, attackerItem: c.attackerItem, defenderItem: c.defenderItem, abilityInflictedStatusOnAttacker: c.abilityInflictedStatusOnAttacker, abilityInflictedStatusAbilityName: c.abilityInflictedStatusAbilityName, statusCureBerryItemName: c.statusCureBerryItemName, mentalMoveBlockedByAbilityName: c.mentalMoveBlockedByAbilityName,
+    abilityLoweredAttackerDropCount: c.abilityLoweredAttackerDropCount, bouncedByMagicMirror: c.bouncedByMagicMirror, destinyBondWasArmed: c.destinyBondWasArmed, instructed: c.instructed, move: c.move, effectiveMove: c.effectiveMove, opponentEffectsBlocked: c.opponentEffectsBlocked && !c.bodyHitAfterSubstitute, random: c.random, state: c.state, hit: c.hit, movesSecond: c.movesSecond, defenderKey: c.defenderKey, damage: c.damage, hitSubstitute: c.hitSubstitute && !c.bodyHitAfterSubstitute, bodyHitAfterSubstitute: c.bodyHitAfterSubstitute, bodyHitCount: c.bodyHitCount, defenderMove: c.defenderMove, actorKey: c.actorKey, defenderBerriesBlocked: c.defenderBerriesBlocked, attackerBerriesBlocked: c.attackerBerriesBlocked, blockedByProtect: c.blockedByProtect, sheerForceAbilityName: c.sheerForceAbilityName, isDamaging: c.isDamaging, selfCuredStatus: c.selfCuredStatus, terrainSeedMessages: c.terrainSeedMessages, defenderAbility: c.defenderAbility, attacker: c.attacker, defender: c.defender, attackerAbility: c.attackerAbility, attackerItem: c.attackerItem, defenderItem: c.defenderItem, abilityInflictedStatusOnAttacker: c.abilityInflictedStatusOnAttacker, abilityInflictedStatusAbilityName: c.abilityInflictedStatusAbilityName, statusCureBerryItemName: c.statusCureBerryItemName, mentalMoveBlockedByAbilityName: c.mentalMoveBlockedByAbilityName,
   });
   c.bouncedMoveName = mirrorResult.bouncedMoveName;
   c.bounceUserBlock = mirrorResult.bounceUserBlock;
@@ -359,6 +362,8 @@ function resolveMirroredPhase(c: ActionCtx) {
   c.swappedSpeedMoveName = mirrorResult.swappedSpeedMoveName;
   c.transformedIntoName = mirrorResult.transformedIntoName;
   c.transformFailed = mirrorResult.transformFailed;
+  c.instructFailed = mirrorResult.instructFailed;
+  c.instructedMoveId = mirrorResult.instructedMoveId;
   c.regenSetFailed = mirrorResult.regenSetFailed;
   c.leechSeedSetFailed = mirrorResult.leechSeedSetFailed;
   c.leechSeedBlockedByGrass = mirrorResult.leechSeedBlockedByGrass;
@@ -554,7 +559,7 @@ function applyFieldMoves(c: ActionCtx) {
     }
   }
 
-  // 전자부유(트랙 M4): 5턴 동안 떠오른다. 중력·떨어뜨리기·검은철구(땅에 붙잡힘)·이미 떠 있으면 실패.
+  // 전자부유(트랙 M4): 5턴 동안 떠오른다. 중력·떨어뜨리기·뿌리박기·이미 떠 있으면 실패. 검은철구는 막지 않는다(철구가 있는 동안 땅에 붙어 있을 뿐, Showdown magnetrise.onTry, 8.3 D3-fix-117).
   c.magnetRiseSet = false;
   c.magnetRiseFailed = false;
   if (c.effectiveMove.setsMagnetRise) {
@@ -562,7 +567,6 @@ function applyFieldMoves(c: ActionCtx) {
       c.state.gravityTurnsRemaining !== undefined ||
       c.attacker.smackedDown ||
       hasVolatile(c.attacker.volatile, "ingrain") ||
-      effectiveHeldItem(c.attacker, c.state)?.groundsHolder ||
       (c.attacker.magnetRiseTurnsRemaining ?? 0) > 0
     ) {
       c.magnetRiseFailed = true;
@@ -925,6 +929,8 @@ function collectResult(c: ActionCtx) {
     shellSideArmCategory: c.shellSideArmCategory,
     transformedIntoName: c.transformedIntoName,
     transformFailed: c.transformFailed || undefined,
+    instructFailed: c.instructFailed || undefined,
+    instructedMoveId: c.instructedMoveId,
     sheerForceAbilityName: c.sheerForceAbilityName,
     substituteBroke: c.substituteBroke,
     hitSubstitute: c.hitSubstitute,
@@ -1034,12 +1040,13 @@ function collectResult(c: ActionCtx) {
   };
 }
 
+/** movesSecond: 이번 턴 상대보다 늦게 움직이는가. 객체면 지휘로 끼운 행동(8.3 D3-fix-117)이다 — 늘 나중이고, actionsRemain은 이 행동 뒤에 order 차례가 남았는가(Showdown queue.willAct) */
 export function resolveAction(
   state: BattleState,
   actorKey: FighterKey,
   move: Move,
   random: () => number,
-  movesSecond: boolean,
+  movesSecond: boolean | { actionsRemain: boolean },
   defenderMove: Move,
 ): ActionLogEntry {
   const c = {} as ActionCtx;
@@ -1047,7 +1054,8 @@ export function resolveAction(
   c.actorKey = actorKey;
   c.move = move;
   c.random = random;
-  c.movesSecond = movesSecond;
+  c.movesSecond = movesSecond !== false;
+  c.instructed = typeof movesSecond === "object" ? movesSecond : undefined;
   c.defenderMove = defenderMove;
   c.attackerUnburdenBeforeAction = state[actorKey].unburdenActive === true;
   c.defenderUnburdenBeforeAction = state[actorKey === "a" ? "b" : "a"].unburdenActive === true;
@@ -1055,7 +1063,7 @@ export function resolveAction(
   // 길동무(8.3 A5): preHit이 행동 시작 때 예약을 지우므로 그 전에 읽는다. 잠꼬대 등 호출 기술이 아니라 길동무를 직접 골랐을 때만 연속 실패 대상이다.
   c.destinyBondWasArmed = move.protectEffect === "destinyBond" && state[actorKey].destinyBondArmed === true;
 
-  const pre = resolvePreHitEffects(c.state, c.actorKey, c.move, c.random, c.movesSecond, c.defenderMove);
+  const pre = resolvePreHitEffects(c.state, c.actorKey, c.move, c.random, c.instructed ?? c.movesSecond, c.defenderMove);
   if (!("defenderKey" in pre)) {
     // 행동하지 못한 턴(마비·수면·풀죽음·사용 불가 등)은 방어류를 성공하지 못한 턴이다 — Showdown은 stall이 만료돼 다음 방어가 확정 성공(8.3 A5, Q22).
     c.state[c.actorKey].protectStreak = 0;

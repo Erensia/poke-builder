@@ -406,6 +406,12 @@ export interface ActionLogEntry {
   transformedIntoName?: string;
   /** 변신을 썼지만 이미 변신 상태라 실패했으면 true */
   transformFailed?: boolean;
+  /** 지휘(8.3 D3-fix-117): 성공하면 상대가 바로 다시 쓸 기술 id — 다음 행동으로 끼워진다 */
+  instructedMoveId?: string;
+  /** 지휘가 실패했으면 true(직전 기술 없음·지휘 불가 기술·모으기·반동·PP 0·부리캐논/힘껏펀치를 고름) */
+  instructFailed?: boolean;
+  /** 지휘를 받아 끼워진 행동이면 true — 화면은 기술 줄 앞에 "○○의 지시로 △△는 기술을 사용했다!" */
+  instructed?: boolean;
   /** 우격다짐(또는 같은 축의 특성)이 이번 기술의 부가효과를 없애고 위력을 올렸으면 그 특성 이름 */
   sheerForceAbilityName?: string;
   /** 이 행동(상대를 공격)으로 상대의 대타가 이번 타격에 깨졌으면 true */

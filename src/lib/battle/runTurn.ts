@@ -60,6 +60,8 @@ export interface RunTurnContext {
   moves: Record<FighterKey, Move>;
   random: () => number;
   didSwitch: Record<FighterKey, boolean>;
+  /** 지휘로 다음에 끼울 행동(8.3 D3-fix-117) — 루프가 order의 다음 차례보다 먼저 꺼낸다. 교체 대기로 멈췄다 이어가도 ctx에 남아 순서가 유지된다 */
+  instructedNext?: { key: FighterKey; move: Move };
   turnStartAnnouncements: string[];
   megaEvolutions: MegaEvolutionLogEntry[];
   actions: ActionLogEntry[];
@@ -564,7 +566,7 @@ function ejectButtonChoice(ctx: RunTurnContext, key: FighterKey, action: ActionL
  * `mustrecharge`가 행동을 막는다). 멘탈허브는 걸리는 순간 앙코르를 치료·소모해 `setEncoreMoveName`이 비므로 자연히 빠지고, 매직미러로 반사돼 사용자에게 걸린 경우는 상대에게 앙코르가 없어 빠진다.
  * 행동 순서는 원래 선택 기준을 유지한다(남은 행동이 하나라 Showdown `changeAction`의 재정렬과 결과가 같다). PP는 `resolveAction`이 `c.move` 기준으로 깎아 앙코르 기술에서 소모된다.
  * ponytail: 앙코르 기술의 PP가 0이면 바꾸지 않는다 — Showdown은 PP 0이면 앙코르 자체가 실패하는데 엔진의 `encoreSetFailed`는 그 조건이 없어(백로그 E-영역), 0 PP 기술을 공짜로 실행하지 않으려는 안전 가드다.
- * `ctx.actionIdx`는 루프에서 `i + 1`로 이미 증가한 값이라 현재 행동자는 `order.indexOf(opp) < actionIdx`에 걸리지 않는다.
+ * `ctx.actionIdx`는 `nextActor`가 이미 증가시킨 값이라 현재 행동자는 `order.indexOf(opp) < actionIdx`에 걸리지 않는다.
  */
 function overrideEncoredPending(ctx: RunTurnContext, key: FighterKey, action: ActionLogEntry): void {
   if (!action.setEncoreMoveName) return;
@@ -588,16 +590,29 @@ function overrideEncoredPending(ctx: RunTurnContext, key: FighterKey, action: Ac
 function runActionPhase(ctx: RunTurnContext): RunTurnOutcome | RunTurnPaused {
   const { state, order, moves, random, actions } = ctx;
 
-  for (let i = ctx.actionIdx; i < order.length; i++) {
-    const key = order[i];
-    ctx.actionIdx = i + 1;
+  // 지휘로 끼운 행동이 있으면 order의 다음 차례보다 먼저 꺼낸다(8.3 D3-fix-117, Showdown queue.prioritizeAction). order는 TurnResult.order로 나가므로 건드리지 않는다
+  const nextActor = (): { key: FighterKey; move: Move; instructed: boolean } | undefined => {
+    const n = ctx.instructedNext;
+    if (n) {
+      ctx.instructedNext = undefined;
+      return { ...n, instructed: true };
+    }
+    if (ctx.actionIdx >= order.length) return undefined;
+    const key = order[ctx.actionIdx++];
+    return { key, move: moves[key], instructed: false };
+  };
+  for (let next = nextActor(); next; next = nextActor()) {
+    const key = next.key;
     if (ctx.didSwitch[key]) continue; // 이번 턴 교체한 쪽은 행동하지 않는다(교체가 곧 그 턴 행동)
     if (isFainted(state[key])) continue; // 이미 쓰러진 쪽은 행동 못 함
     // 상대가 이미 쓰러져 있어도(이번 턴 반동·교체 직후 설치물 등) 계속 진행한다 — 자기 대상·필드 기술(칼춤·스텔스록 등)은 실행되고,
     // 쓰러진 상대를 노리는 기술은 resolveAction이 "실패"로 처리한다. 대체는 턴 끝(Showdown gen 9 checkFainted, 8.3 D3-fix-55).
     // 포커스렌즈 판정용 — 이번 턴 order 기준으로 상대보다 늦게 움직이는 쪽인지
-    const movesSecond = order[1] === key;
-    const action = resolveAction(state, key, moves[key], random, movesSecond, moves[opponentKey(key)]);
+    // 끼운 행동은 지휘를 쓴 쪽이 이미 움직인 뒤라 늘 나중(Showdown queue.willMove). 방어류만 남은 행동 여부(actionsRemain)를 따로 본다(D5)
+    const movesSecond = next.instructed ? { actionsRemain: ctx.actionIdx < order.length } : order[1] === key;
+    const action = resolveAction(state, key, next.move, random, movesSecond, moves[opponentKey(key)]);
+    if (next.instructed) action.instructed = true;
+    if (action.instructedMoveId) ctx.instructedNext = { key: opponentKey(key), move: getMove(action.instructedMoveId)! };
     actions.push(action);
     overrideEncoredPending(ctx, key, action);
     // 난동(ver.1.9): 시작·이어가기·끝나면 혼란 / 소란이면 잠든 포켓몬 깨움
@@ -610,6 +625,8 @@ function runActionPhase(ctx: RunTurnContext): RunTurnOutcome | RunTurnPaused {
     const oppForcedOut = forceTargetSwitch(ctx, key, action);
     const defenderExit = ejectButtonChoice(ctx, key, action, oppForcedOut) ?? emergencyExitChoice(ctx, key, action, oppForcedOut);
     const selfPivot = selfPivotChoice(ctx, key, action);
+    // 자기 교체로 물러나는 쪽의 남은 행동은 버린다(Showdown runAction: !pokemon.isActive). 지휘로 다시 쓴 유턴처럼 아직 자기 차례가 남았을 때 필요하다(8.3 D3-fix-117 N1)
+    if (selfPivot) ctx.didSwitch[selfPivot.side] = true;
     const choices = [selfPivot, defenderExit].filter((c): c is PendingChoice => !!c);
     if (choices.length) {
       ctx.pivotQueue = choices.slice(1);
