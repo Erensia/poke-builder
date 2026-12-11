@@ -1,4 +1,4 @@
-import { computeTurnOrderSpeed, effectiveHeldItem, itemsSuppressedByRoom } from "./turnOrderInputs";
+import { computeTurnOrderSpeed, effectiveHeldItem, itemsSuppressedByRoom, orderBySpeed } from "./turnOrderInputs";
 import { isGrounded } from "./grounding";
 import { type EndOfTurnLogEntry, type FighterKey } from "@/types/battle";
 import { BATTLE_STAT_KEYS, type BattleStatKey } from "@/types/battleStats";
@@ -166,7 +166,7 @@ const applyIngrainHeal = (ctx: EndOfTurnFighterContext): void => applyRegenHeal(
  * 매직가드: 걸린 쪽이 매직가드면 HP를 잃지 않고, 따라서 상대 회복도 없다(본가 규칙).
  */
 function applyLeechSeedDamage(ctx: EndOfTurnFighterContext): void {
-  const { state, key, fighter, fighterAbility, endOfTurn } = ctx;
+  const { state, key, fighter, fighterAbility, random, endOfTurn } = ctx;
   // 씨를 뿌린 자리가 비었으면(이번 턴 기절, 교대 전) 흡수할 대상이 없어 발동하지 않는다
   if (!hasVolatile(fighter.volatile, "leechSeed") || fighterAbility?.negatesIndirectDamage || ctx.opponentFainted) return;
   const seedDamage = Math.min(fighter.currentHp, Math.floor(fighter.maxHp / 8));
@@ -179,8 +179,12 @@ function applyLeechSeedDamage(ctx: EndOfTurnFighterContext): void {
     leechSeedDamage: seedDamage,
   });
   const healer = state[opponentKey(key)];
-  if (seedDamage > 0 && !isFainted(healer) && !hasVolatile(healer.volatile, "healBlock")) {
-    if (fighterAbility?.reverseDrainHealsToDamage) {
+  // 회복봉인과 해감액은 같은 TryHeal 이벤트의 핸들러라 빠른 쪽이 먼저 돈다(Showdown speedSort, 동속은 난수 — 8.3 D3-fix-113).
+  // 해감액 보유자가 먼저면 피해를 주고, 회복봉인이 먼저면 둘 다 없다
+  const healBlocked = hasVolatile(healer.volatile, "healBlock");
+  const ooze = !!fighterAbility?.reverseDrainHealsToDamage && (!healBlocked || orderBySpeed(state, random, [key, opponentKey(key)])[0] === key);
+  if (seedDamage > 0 && !isFainted(healer) && (ooze || !healBlocked)) {
+    if (ooze) {
       // 해감액: 씨뿌리기로 빨아들이려던 상대가 회복 대신 같은 양의 데미지를 입는다. 매직가드면 피해도 회복도 없다(Showdown magicguard.onDamage, 8.3 D3-fix-98)
       const healerAbility = healer.effectiveAbilityId ? getAbility(healer.effectiveAbilityId) : undefined;
       if (healerAbility?.negatesIndirectDamage) return;

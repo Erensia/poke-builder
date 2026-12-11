@@ -30,9 +30,9 @@ export default async function ({ server, data, mon, battle, check }) {
     guard(`D3-fix53 1: 싱크로 공격측 × 방어측 ${ab} + 아이언헤드 — 둘 다 ${want}`, () => eq(conds(go({ bAb: ab, am: "아이언헤드" }).st), [want, want]));
   }
   // 2·3 포자
-  guard("D3-fix53 2: 포자(독) — 둘 다 독", () => withRandomStatuses(["poison"], () => eq(conds(go({ bAb: "포자", am: "아이언헤드" }).st), ["poison", "poison"])));
-  guard("D3-fix53 2: 포자(마비) — 둘 다 마비", () => withRandomStatuses(["paralysis"], () => eq(conds(go({ bAb: "포자", am: "아이언헤드" }).st), ["paralysis", "paralysis"])));
-  guard("D3-fix53 3: 포자(잠듦) — 보유자만 잠듦, 방어측 무상태", () => withRandomStatuses(["sleep"], () => eq(conds(go({ bAb: "포자", am: "아이언헤드" }).st), ["sleep", null])));
+  guard("D3-fix53 2: 포자(독) — 둘 다 독", () => withRandomStatuses([["poison", 30]], () => eq(conds(go({ bAb: "포자", am: "아이언헤드" }).st), ["poison", "poison"])));
+  guard("D3-fix53 2: 포자(마비) — 둘 다 마비", () => withRandomStatuses([["paralysis", 30]], () => eq(conds(go({ bAb: "포자", am: "아이언헤드" }).st), ["paralysis", "paralysis"])));
+  guard("D3-fix53 3: 포자(잠듦) — 보유자만 잠듦, 방어측 무상태", () => withRandomStatuses([["sleep", 30]], () => eq(conds(go({ bAb: "포자", am: "아이언헤드" }).st), ["sleep", null])));
   // 4 하바네로분출(비접촉으로도 화상) — 메가스코빌런은 불꽃 타입이라 면역이므로 잠만보에 능력만 준다(규칙 시험)
   guard("D3-fix53 4: 하바네로분출 × 물의파동(비접촉) — 둘 다 화상", () => eq(conds(go({ bAb: "하바네로분출", am: "물의파동" }).st), ["burn", "burn"]));
   // 5 부리캐논: 선공 접촉기로 때리면 보유자가 화상 → 부리캐논 사용자에게도 화상
@@ -91,5 +91,5 @@ export default async function ({ server, data, mon, battle, check }) {
   // 19 보유자 자신이 리샘열매: 복사는 일어난다(보유자 치료는 이 시험 범위 밖)
   guard("D3-fix53 19: 보유자 자신이 리샘열매 + 정전기 — 방어측 마비 복사는 일어남", () => go({ aItem: "리샘열매", bAb: "정전기", am: "아이언헤드" }).st.b.status.condition === "paralysis" ? true : "복사 없음");
   // 20 독 타입 보유자 상대(라플레시아 포자 독) — 복사 면역
-  guard("D3-fix53 20: 라플레시아 포자(독) — p1 독, p2 무상태(면역)", () => withRandomStatuses(["poison"], () => eq(conds(go({ bId: "라플레시아", bAb: "포자", am: "아이언헤드" }).st), ["poison", null])));
+  guard("D3-fix53 20: 라플레시아 포자(독) — p1 독, p2 무상태(면역)", () => withRandomStatuses([["poison", 30]], () => eq(conds(go({ bId: "라플레시아", bAb: "포자", am: "아이언헤드" }).st), ["poison", null])));
 }

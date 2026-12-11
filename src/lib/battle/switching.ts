@@ -565,6 +565,7 @@ export function performSwitch(
   outgoing.choiceLockedMoveId = undefined;
   outgoing.supremeOverlordCount = undefined;
   outgoing.stockpileCount = undefined;
+  outgoing.stockpileStages = undefined;
   outgoing.perishCount = undefined;
   outgoing.destinyBondArmed = undefined;
   outgoing.glaiveRushVulnerable = undefined;

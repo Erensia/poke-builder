@@ -925,7 +925,7 @@
     "id": "포자",
     "name": "포자",
     "description": "접촉기로 공격당하면 30% 확률로 상대를 독·마비·잠듦 중 하나로 만든다.",
-    "hitTrigger": { "on": "contact", "chance": 30, "inflictsRandomStatusOnAttacker": ["poison", "paralysis", "sleep"] }
+    "hitTrigger": { "on": "contact", "inflictsRandomStatusOnAttacker": [["sleep", 11], ["paralysis", 10], ["poison", 9]] }
   },
   {
     "id": "불면",

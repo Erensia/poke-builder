@@ -132,6 +132,8 @@ export interface BattleFighterState {
   streakMoveId?: string;
   /** 비축하기(Stockpile) 스택(0~3). 토해내기가 위력·랭크 소비에 쓴다. */
   stockpileCount?: number;
+  /** 비축하기로 방어·특방이 실제로 바뀐 횟수(Showdown stockpile effectState.def/spd, Gen 7+). 되돌릴 때 이 횟수만큼 −1을 특성 보정과 함께 건다(8.3 D3-fix-113) */
+  stockpileStages?: { def: number; spd: number };
   /** 질투의불꽃 판정용 — 이번 턴이 시작된 시점의 랭크 스냅샷. runTurn이 매 턴 갱신한다. */
   statStagesAtTurnStart?: StatStages;
   /**
@@ -521,6 +523,13 @@ export function activeWeather(state: BattleState): WeatherKind | undefined {
  */
 export function contraryDelta(fighter: BattleFighterState, delta: number): number {
   return delta * stageChangeFactor(abilityOf(fighter));
+}
+
+/** 비축으로 바뀐 방어·특방을 되돌린다 — 바뀐 횟수만큼 −1씩, 지금 특성(단순·심술꾸러기)을 거쳐(Showdown stockpile onEnd) */
+export function releaseStockpileStages(f: BattleFighterState) {
+  const n = f.stockpileStages;
+  f.stockpileStages = undefined;
+  if (n) f.stages = applyStageDelta(applyStageDelta(f.stages, "def", contraryDelta(f, -n.def)), "spd", contraryDelta(f, -n.spd));
 }
 
 /** 랭크 변화 계수: 심술꾸러기 −1, 단순 ×2(8.3 D3-fix-74, 이름은 호출처가 많아 contraryDelta를 유지), 그 외 1. 한 특성이라 겹치지 않는다. */

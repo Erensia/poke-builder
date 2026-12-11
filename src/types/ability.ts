@@ -157,10 +157,10 @@ export interface AbilityHitTrigger {
    */
   setsFieldOnHit?: FieldKind;
   /**
-   * 포자(ver.1.9 A5): 발동하면 이 상태이상 중 하나를 무작위로 공격자에게 건다(독·마비·잠듦 — 본가 9·10·11%를 균등 근사).
-   * 풀 타입·방진(가루 면역) 공격자에겐 무효. on:"contact"·chance와 함께 쓴다.
+   * 포자(ver.1.9 A5, 8.3 D3-fix-113): [상태, 폭] 구간표 — 0~99를 한 번 굴려 앞에서부터 폭만큼 차지한다(Showdown effectspore 잠듦 11·마비 10·독 9).
+   * 풀 타입·방진(가루 면역) 공격자에겐 굴리지 않는다. chance는 쓰지 않는다.
    */
-  inflictsRandomStatusOnAttacker?: StatusCondition[];
+  inflictsRandomStatusOnAttacker?: [StatusCondition, number][];
   /** 독치장(ver.1.9 A5): 물리 기술을 맞으면 공격자 편에 독압정을 한 층 뿌린다(최대 2층). on:"physical"과 함께 쓴다. */
   setsToxicSpikesOnAttackerSide?: boolean;
 }

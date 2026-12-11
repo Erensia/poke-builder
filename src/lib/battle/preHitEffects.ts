@@ -21,7 +21,7 @@ import { WEIGHT_MOVE_FALLBACK_POWER, absoluteWeightPowerValue, computeDamage, sh
 import { applyWeatherBall, solarPowerHalved } from "@/lib/weatherEffects";
 import { applyFieldPulse, getFieldPowerMultiplier, isMagicBounceReflectable, isOpponentTargetingMove, isPriorityMoveBlockedByField, isStatusBlockedByField, opponentEffectBlockers, targetsFoePokemon } from "@/lib/fieldEffects";
 import { computeBattleHitChance, toxicNeverMisses } from "./hitChance";
-import { CONFUSION_SELF_HIT_MOVE, STRUGGLE_MOVE, abilityOf, healFighter, moveRestrictionOf, choiceLockedMoveOf, activeWeather, consumeItem, contraryDelta, contraryMoveFor, hasSheerForceSecondaryEffect, fighterWeightKg, isFainted, opponentKey, sideOf, statusImmunitiesOf, type BattleFighterState, type BattleState } from "./state";
+import { CONFUSION_SELF_HIT_MOVE, STRUGGLE_MOVE, abilityOf, healFighter, moveRestrictionOf, choiceLockedMoveOf, activeWeather, consumeItem, contraryDelta, contraryMoveFor, releaseStockpileStages, hasSheerForceSecondaryEffect, fighterWeightKg, isFainted, opponentKey, sideOf, statusImmunitiesOf, type BattleFighterState, type BattleState } from "./state";
 
 /** resolvePreHitEffects의 단계 사이에서 공유되는 값 — 한 단계 안에서만 쓰는 변수는 각 단계 함수의 지역 변수다 */
 interface PreHitCtx {
@@ -1244,15 +1244,17 @@ function recordUsageEffects(c: PreHitCtx) {
   // 데이터의 statChanges로 처리된다.
   if (c.effectiveMove.addsStockpile) {
     c.attacker.stockpileCount = Math.min(3, (c.attacker.stockpileCount ?? 0) + 1);
+    // 실제로 바뀐 능력만 센다 — 바뀐 크기(단순 ±2)가 아니라 횟수. 자기 대상 랭크업은 막는 효과가 없어 상한만 보면 된다(8.3 D3-fix-113)
+    const up = contraryDelta(c.attacker, 1) > 0;
+    const moved = (v: number) => (up ? v < 6 : v > -6) ? 1 : 0;
+    const prev = c.attacker.stockpileStages ?? { def: 0, spd: 0 };
+    c.attacker.stockpileStages = { def: prev.def + moved(c.attacker.stages.def), spd: prev.spd + moved(c.attacker.stages.spd) };
   }
   // 토해내기: 사용 즉시 비축 스택을 0으로 되돌리고, 비축하기로 올렸던 방어·특방 랭크도 그만큼 내린다.
   // (위에서 이미 스택 수로 위력을 확정한 뒤라 여기서 소비해도 안전.)
   if (c.effectiveMove.spitUpPower) {
-    const spent = c.attacker.stockpileCount ?? 0;
     c.attacker.stockpileCount = 0;
-    if (spent > 0) {
-      c.attacker.stages = applyStageDelta(applyStageDelta(c.attacker.stages, "def", contraryDelta(c.attacker, -spent)), "spd", contraryDelta(c.attacker, -spent));
-    }
+    releaseStockpileStages(c.attacker);
   }
 
   // 변환자재/리베로: 여기까지 왔다는 건 상태이상·행동방해를 뚫고 실제로 이 기술을 쓴다는 뜻이라,
