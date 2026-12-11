@@ -684,10 +684,9 @@ const MIMICRY_TYPE_BY_FIELD: Record<FieldKind, PokemonType> = {
 /**
  * 의태 특성 소유자의 타입을 현재 필드에 맞춰 다시 설정한다. 필드가 있으면 그 필드 타입(단일),
  * 없으면 종족 원래 타입으로 되돌린다. 필드 타입으로 "바뀌었을 때만" 그 타입을 돌려준다(로그용) —
- * 원래 타입 복귀는 조용히 처리한다. 변신 중이면 건드리지 않는다.
+ * 원래 타입 복귀는 조용히 처리한다. 변신 중에도 따른다 — 필드가 없으면 원래 종(메타몽이면 노말) 타입(Showdown baseSpecies.types, 8.3 D3-fix-116).
  */
 export function applyMimicryForm(fighter: BattleFighterState, field: FieldKind | undefined): PokemonType | undefined {
-  if (fighter.transformed) return undefined;
   if (!abilityOf(fighter)?.terrainTypeChange) return undefined;
   const baseTypes = getPokemon(fighter.slot.pokemonId)?.types ?? fighter.types;
   const next: PokemonType[] = field ? [MIMICRY_TYPE_BY_FIELD[field]] : [...baseTypes];
@@ -695,6 +694,18 @@ export function applyMimicryForm(fighter: BattleFighterState, field: FieldKind |
   const changed = next.length !== fighter.types.length || next.some((t, i) => t !== fighter.types[i]);
   fighter.types = next;
   return changed && field ? next[0] : undefined;
+}
+
+/** 필드가 바뀐 그 자리에서 양쪽 의태를 맞춘다(Showdown `onTerrainChange`, 8.3 D3-fix-116 S35). 필드 타입이 되면 안내 */
+export function refreshMimicryTypes(state: BattleState, log: string[]): void {
+  for (const key of ["a", "b"] as const) {
+    if (isFainted(state[key])) continue;
+    const to = applyMimicryForm(state[key], state.field);
+    if (to) {
+      const nm = getPokemon(state[key].slot.pokemonId)?.name ?? "포켓몬";
+      log.push(`${nm}${eunNeun(nm)} ${to} 타입이 되었다!`);
+    }
+  }
 }
 
 /**
@@ -1173,6 +1184,9 @@ function resolveEntryAbilityEffects(
       announcements.push(
         `${pokemonName}의 ${ability.name}! ${pokemonName}${eunNeun(pokemonName)} ${opponentName}${roEuro(opponentName)} 변신했다!`,
       );
+      // 복사한 특성의 시작 효과(Showdown transformInto → setAbility(isTransform) → onStart, 8.3 D3-fix-116 S34). 트레이스와 같은 자리
+      const copied = fighter.effectiveAbilityId ? getAbility(fighter.effectiveAbilityId) : undefined;
+      if (copied) runEntry({ slot, fighter, ability: copied, opponent, opponentSlot });
     }
     // 날씨부정(에어록/날씨부정): 등장하자마자 두 줄로 알린다. 실제 날씨 무시 처리는 activeWeather가 담당.
     if (ability.negatesWeather) {
@@ -1284,8 +1298,7 @@ export function createBattleState(init: { a: SideInit; b: SideInit; weather?: We
   applyForecastForm(state.a, activeWeather(state));
   applyForecastForm(state.b, activeWeather(state));
   // 의태(메더): 등장 시점 필드에 맞춰 타입을 맞춰둔다(첫 턴 시작 훅이 안내는 따로 낸다).
-  applyMimicryForm(state.a, state.field);
-  applyMimicryForm(state.b, state.field);
+  refreshMimicryTypes(state, state.entryAnnouncements);
 
   // 시드류: 배틀 시작 시점에 이미 필드가 깔려 있으면(등장 특성으로 방금 깔린 경우 포함) 발동.
   state.entryAnnouncements.push(...triggerTerrainSeeds(state));

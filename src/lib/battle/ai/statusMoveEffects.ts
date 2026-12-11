@@ -27,6 +27,7 @@ import {
   hasCourtChangeEffects,
   hasLivingReserve,
   applyTransform,
+  refreshMimicryTypes,
   setEffectiveAbility,
   isForcedSwitchBlocked,
   TAILWIND_DURATION,
@@ -625,6 +626,7 @@ export function applyEffectMove(clone: BattleState, key: FighterKey, move: Move)
     case "field":
       clone.field = move.setsField;
       clone.fieldTurnsRemaining = effectDuration(clone, key, move);
+      refreshMimicryTypes(clone, []);
       return true;
     case "trickRoom":
       clone.trickRoomTurnsRemaining = TRICK_ROOM_DURATION;
