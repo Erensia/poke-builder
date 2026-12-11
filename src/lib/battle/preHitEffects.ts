@@ -582,7 +582,7 @@ function checkActionBlockers(c: PreHitCtx) {
   }
 }
 
-/** 호출 경로 전용 선공 차단 판정(여왕의위엄·테일아머 → 사이코필드) — 부른 기술(c.move)·부른 쪽 우선도 기준. checkMoveTryGates는 호출 기술에 돌지 않는다(설계 §6) */
+/** 호출 경로 전용 선공 차단 판정(여왕의위엄·테일아머 → 사이코필드) — 부른 기술(c.move)·부른 쪽 우선도 기준. 부른 기술의 게이트(checkMoveTryGates)는 handleChargeAndCopyMoves가 따로 부른다(8.3 D3-fix-104·109) */
 function priorityBlockReason(c: PreHitCtx, priority: number): "queenlyMajesty" | "psychicFieldPriority" | null {
   if (c.defenderAbility?.blocksOpponentPriorityMoves && priority >= 1 && isOpponentTargetingMove(c.move)) return "queenlyMajesty";
   if (isPriorityMoveBlockedByField(c.state.field, priority, c.move, isGrounded(c.state, c.defender, c.defenderAbility))) return "psychicFieldPriority";
@@ -657,6 +657,13 @@ function startCharge(c: PreHitCtx) {
   }
 }
 
+/** 잠꼬대로 나갈 수 있는 기술(Showdown sleeptalk: nosleeptalk·charge만 뺀다. 사용 조건 기술은 후보이고 부른 뒤 실패, 8.3 D3-fix-109) */
+export function sleepTalkCandidates(fighter: BattleFighterState, sleepTalk: Move): Move[] {
+  return Object.keys(fighter.remainingPp)
+    .map((id) => getMove(id))
+    .filter((m): m is Move => !!m && m.id !== sleepTalk.id && !m.chargeTurn && !m.excludedFromSleepTalk);
+}
+
 /** 차지 1턴째·잠꼬대·흉내쟁이·서투름 도구 무효 */
 function handleChargeAndCopyMoves(c: PreHitCtx) {
   const direct = startCharge(c);
@@ -671,12 +678,7 @@ function handleChargeAndCopyMoves(c: PreHitCtx) {
   // 짓궂은마음 표식은 호출 기술로 덮어쓰기 전에 저장한다 — 잠꼬대(변화기)가 부른 공격기도 표식을 이어받는다(Showdown 476행).
   c.pranksterBoosted = !!c.attackerAbility?.statusMovePriorityBoost && c.move.category === "status";
   if (c.move.callsRandomLearnedMove) {
-    const candidates = Object.keys(c.attacker.remainingPp)
-      .map((id) => getMove(id))
-      .filter(
-        (m): m is Move =>
-          !!m && m.id !== c.move.id && !m.chargeTurn && !m.usageCondition && !m.excludedFromSleepTalk,
-      );
+    const candidates = sleepTalkCandidates(c.attacker, c.move);
     if (candidates.length === 0) {
       // 배운 기술이 잠꼬대 하나뿐이거나 전부 제외 대상이면 대신 낼 기술이 없어 실패한다.
       return { value: c.blocked("usageCondition") };
@@ -717,11 +719,9 @@ function handleChargeAndCopyMoves(c: PreHitCtx) {
     const reason = priorityBlockReason(c, c.callerBlockPriority ?? 0);
     const blockedByPriority = () => ({ value: c.blocked(reason!) });
     if (reason === "queenlyMajesty") return blockedByPriority();
-    if (c.copycatCalledMoveName) {
-      c.firstTurnOnlyFailed = c.move.usageCondition === "first-turn-only" && c.actedBeforeThisAction;
-      const gate = checkMoveTryGates(c);
-      if (gate) return gate;
-    }
+    c.firstTurnOnlyFailed = c.move.usageCondition === "first-turn-only" && c.actedBeforeThisAction;
+    const gate = checkMoveTryGates(c);
+    if (gate) return gate;
     if (reason) return blockedByPriority();
   }
 

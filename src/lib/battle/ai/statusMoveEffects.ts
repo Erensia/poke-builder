@@ -1,6 +1,6 @@
 import { type FighterKey } from "@/types/battle";
 import { type Move } from "@/types/move";
-import { getItem, getMove } from "@/lib/data";
+import { getItem } from "@/lib/data";
 import { NO_STATUS_CONDITION, type StatusCondition } from "@/types/status";
 import { applyMoveStatChanges, applyStageDelta } from "@/lib/statStages";
 import { resolveEffectiveDefenderAbility } from "@/lib/abilityModifiers";
@@ -961,11 +961,4 @@ export function hazardCarry(state: BattleState, key: FighterKey, move: Move): nu
   return total;
 }
 
-/**
- * 잠꼬대로 나갈 수 있는 기술(엔진 preHitEffects와 같은 조건 — 배운 기술 중 자신·2턴 기술·사용 조건 기술·제외 기술 빼고).
- */
-export function sleepTalkCandidates(fighter: BattleFighterState, sleepTalk: Move): Move[] {
-  return Object.keys(fighter.remainingPp)
-    .map((id) => getMove(id))
-    .filter((m): m is Move => !!m && m.id !== sleepTalk.id && !m.chargeTurn && !m.usageCondition && !m.excludedFromSleepTalk);
-}
+export { sleepTalkCandidates } from "../preHitEffects";

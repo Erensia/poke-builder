@@ -2346,6 +2346,7 @@
     "id": "힘껏펀치",
     "excludedFromCopycat": true,
     "name": "힘껏펀치",
+    "excludedFromSleepTalk": true,
     "type": "격투",
     "category": "physical",
     "power": 150,
@@ -3348,6 +3349,7 @@
   {
     "id": "소란피기",
     "name": "소란피기",
+    "excludedFromSleepTalk": true,
     "type": "노말",
     "category": "special",
     "power": 90,
@@ -9636,6 +9638,7 @@
     "id": "부리캐논",
     "excludedFromCopycat": true,
     "name": "부리캐논",
+    "excludedFromSleepTalk": true,
     "type": "비행",
     "category": "physical",
     "power": 120,

@@ -735,7 +735,7 @@ function sleepTalkKillTurns(
   if (candidates.length === 0) return undefined;
   let bestTypeEffectiveness = 0;
   const rates = candidates.map((m) => {
-    if (m.category === "status") return 0;
+    if (m.category === "status" || isUsageBlocked(state, me, m, state[oppKey])) return 0; // 사용 조건 실패는 턴 낭비(8.3 D3-fix-109)
     const estimate = estimateMoveHits({ state, attacker: me, defender: state[oppKey], defenderSide: sideOf(state, oppKey), attackerMovesSecond }, m);
     if (!estimate || !Number.isFinite(estimate.rawHits) || estimate.rawHits <= 0) return 0;
     bestTypeEffectiveness = Math.max(bestTypeEffectiveness, estimate.typeEffectiveness);
