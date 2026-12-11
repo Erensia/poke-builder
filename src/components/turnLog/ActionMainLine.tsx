@@ -37,7 +37,7 @@ export function ActionLines(props: ActionMainLineProps) {
   return (
     <>
       <div className="battle-turn-line">
-        <MoveUseLabel action={action} actorName={actorName} />
+        <MoveUseLabel action={action} actorName={actorName} defenderName={defenderName} />
       </div>
       <div className="battle-turn-line is-muted">
         {defenderName}의 {action.bouncedByAbilityName}!

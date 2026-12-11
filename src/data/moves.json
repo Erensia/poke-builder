@@ -135,7 +135,8 @@
     "chargeTurn": true,
     "chargeSkipWeather": "쾌청",
     "halvesPowerInRainSandSnow": true,
-    "makesContact": false
+    "makesContact": false,
+    "failsInstruct": true
   },
   {
     "id": "용의춤",
@@ -334,7 +335,8 @@
     ],
     "chargeTurn": true,
     "chargeHideType": "underwater",
-    "makesContact": true
+    "makesContact": true,
+    "failsInstruct": true
   },
   {
     "id": "돌림노래",
@@ -452,7 +454,8 @@
       "춤"
     ],
     "makesContact": true,
-    "rampage": "confuse"
+    "rampage": "confuse",
+    "failsInstruct": true
   },
   {
     "id": "기가드레인",
@@ -640,7 +643,8 @@
     "chargeTurn": true,
     "chargeHideType": "hidden",
     "makesContact": true,
-    "bypassesProtect": true
+    "bypassesProtect": true,
+    "failsInstruct": true
   },
   {
     "id": "길동무",
@@ -1283,7 +1287,8 @@
       "혼란"
     ],
     "makesContact": true,
-    "rampage": "confuse"
+    "rampage": "confuse",
+    "failsInstruct": true
   },
   {
     "id": "용성군",
@@ -1446,7 +1451,8 @@
     ],
     "chargeTurn": true,
     "chargeHideType": "underground",
-    "makesContact": true
+    "makesContact": true,
+    "failsInstruct": true
   },
   {
     "id": "금속음",
@@ -2020,7 +2026,8 @@
     "effect": "자신이 배운 기술 중 하나를 무작위로 날린다. 자신이 잠들어 있을 때만 쓸 수 있다.",
     "makesContact": false,
     "usageCondition": "sleep-only",
-    "callsRandomLearnedMove": true
+    "callsRandomLearnedMove": true,
+    "failsInstruct": true
   },
   {
     "id": "잠자기",
@@ -2341,7 +2348,8 @@
     "priority": 0,
     "effect": "직전에 나온 기술을 흉내 내어 같은 기술을 쓴다. 기술이 나오지 않았으면 실패한다.",
     "makesContact": false,
-    "excludedFromSleepTalk": true
+    "excludedFromSleepTalk": true,
+    "failsInstruct": true
   },
   {
     "id": "힘껏펀치",
@@ -2364,7 +2372,8 @@
     "classification": [
       "펀치"
     ],
-    "makesContact": true
+    "makesContact": true,
+    "failsInstruct": true
   },
   {
     "id": "객기",
@@ -3367,7 +3376,8 @@
       "소리"
     ],
     "makesContact": false,
-    "rampage": "uproar"
+    "rampage": "uproar",
+    "failsInstruct": true
   },
   {
     "id": "아쿠아링",
@@ -3756,7 +3766,8 @@
     ],
     "chargeTurn": true,
     "chargeHideType": "sky",
-    "makesContact": true
+    "makesContact": true,
+    "failsInstruct": true
   },
   {
     "id": "깃털댄스",
@@ -4081,7 +4092,8 @@
         "status": "paralysis",
         "chance": 30
       }
-    ]
+    ],
+    "failsInstruct": true
   },
   {
     "id": "마하펀치",
@@ -5654,7 +5666,8 @@
     "chargeTurn": true,
     "chargeSkipWeather": "쾌청",
     "halvesPowerInRainSandSnow": true,
-    "makesContact": true
+    "makesContact": true,
+    "failsInstruct": true
   },
   {
     "id": "야습",
@@ -6743,7 +6756,8 @@
       "혼란"
     ],
     "makesContact": true,
-    "rampage": "confuse"
+    "rampage": "confuse",
+    "failsInstruct": true
   },
   {
     "id": "번개엄니",
@@ -6883,7 +6897,8 @@
       "비접촉"
     ],
     "makesContact": false,
-    "excludedFromSleepTalk": true
+    "excludedFromSleepTalk": true,
+    "failsInstruct": true
   },
   {
     "id": "플레어송",
@@ -7045,7 +7060,8 @@
       }
     ],
     "makesContact": false,
-    "chargeTurn": true
+    "chargeTurn": true,
+    "failsInstruct": true
   },
   {
     "id": "쪼아대기",
@@ -8065,7 +8081,8 @@
     "protectContactPenalty": {
       "stat": "atk",
       "delta": -1
-    }
+    },
+    "failsInstruct": true
   },
   {
     "id": "파워트릭",
@@ -8592,7 +8609,8 @@
     "effect": "상대 포켓몬으로 변신한다. 타입·능력치·특성·기술을 상대와 똑같이 복사한다(HP와 현재 상태이상은 제외).",
     "tags": [],
     "makesContact": false,
-    "transformsIntoTarget": true
+    "transformsIntoTarget": true,
+    "failsInstruct": true
   },
   {
     "id": "셸블레이드",
@@ -9659,7 +9677,8 @@
     ],
     "makesContact": false,
     "burnsContactAttackerBeforeResolve": true,
-    "turnStartUserAnnouncement": "부리를 가열시켰다!"
+    "turnStartUserAnnouncement": "부리를 가열시켰다!",
+    "failsInstruct": true
   },
   {
     "id": "그림자꿰매기",
@@ -9738,9 +9757,12 @@
     "accuracy": null,
     "pp": 16,
     "priority": 0,
-    "effect": "상대에게 지시하여 상대가 쓴 기술을 다시 한번 쓰게 할 수 있다. (더블 전용 — 1v1 시뮬레이터엔 대상이 없어 스텁)",
+    "effect": "상대에게 지시하여 상대가 직전에 쓴 기술을 한 번 더 쓰게 한다.",
     "tags": [],
-    "makesContact": false
+    "makesContact": false,
+    "failsInstruct": true,
+    "instructsTarget": true,
+    "notReflectable": true
   },
   {
     "id": "토치카",
@@ -9952,11 +9974,14 @@
     "accuracy": null,
     "pp": 16,
     "priority": 0,
-    "effect": "데코레이션을 해서 상대의 공격과 특수공격을 2랭크 올린다. (더블 전용 — 1v1 시뮬레이터엔 대상이 없어 스텁)",
+    "effect": "데코레이션을 해서 상대의 공격과 특수공격을 2랭크 올린다.",
     "tags": [
       "랭크"
     ],
-    "makesContact": false
+    "makesContact": false,
+    "statChanges": [{ "target": "opponent", "stat": "atk", "delta": 2 }, { "target": "opponent", "stat": "spa", "delta": 2 }],
+    "bypassesProtect": true,
+    "notReflectable": true
   },
   {
     "id": "마법가루",
@@ -10594,7 +10619,8 @@
         "volatile": "recharge",
         "target": "self"
       }
-    ]
+    ],
+    "failsInstruct": true
   },
   {
     "id": "물고버티기",

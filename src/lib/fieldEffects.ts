@@ -80,6 +80,7 @@ export function isOpponentTargetingMove(move: Move): boolean {
   if (move.inflictsVolatile?.some((v) => v.target === "opponent")) return true;
   if (move.statChanges?.some((s) => s.target === "opponent")) return true;
   if (move.setsLeechSeed) return true;
+  if (move.instructsTarget) return true; // 지휘(8.3 D3-fix-117) — 방어에 막히고 짓궂은마음 악 면역 대상
   // 트랙 M1: 트릭·바꿔치기(도구 교환)·아픔나누기(HP 나눔)는 상대를 겨냥한다(방어·대타·매직미러 판정 대상)
   if (move.swapsItemsWithTarget || move.sharesHpWithTarget) return true;
   if (move.setsDisable || move.setsEncore || move.reducesTargetLastMovePp) return true;
@@ -212,7 +213,7 @@ export function needsLivingTarget(move: Move): boolean {
 /**
  * "상대 포켓몬을 겨냥하는 기술인가" — 짓궂은마음 악 타입 면역(8.3 D3-fix-64)과 "대상 없음" 판정(fix-56 `noTargetApplies`)이 같이 쓴다.
  * `needsLivingTarget`에 더해 고스트 저주(사용자가 고스트일 때만 상대 대상)·록온·문어굳히기를 포함한다. 설치기·필드·자기·전체 대상(멸망의노래·흑안개)은 포함하지 않는다.
- * Showdown 대조(검수 `fix64-xcheck`): 엔진 변화기 전부에서 일치 169·과차단 0·누락은 싱글에서 실패하는 순서미루기·당신먼저·지휘·데코레이션뿐.
+ * Showdown 대조(검수 `fix64-xcheck`): 엔진 변화기 전부에서 일치 169·과차단 0·누락은 싱글에서 실패하는 순서미루기·당신먼저뿐(지휘·데코레이션은 8.3 D3-fix-117에서 배선).
  */
 export function targetsFoePokemon(move: Move, attacker: { types: PokemonType[] }): boolean {
   return (
