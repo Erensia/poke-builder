@@ -17,7 +17,7 @@ import { resolveMirroredMoveEffects } from "./mirroredEffects";
 import { type Ability } from "@/types/ability";
 import { type AccuracyEvasionKey, type BattleStatKey } from "@/types/battleStats";
 import { type BattleFighterState } from "@/lib/battle/state";
-import { type FlingEffectResult, type HitAbilityEvent, type SynchronizeReflectLog } from "@/types/battle";
+import { type FlingEffectResult, type HitAbilityEvent, type HitBerryHeal, type SynchronizeReflectLog } from "@/types/battle";
 import { cureStatusWithBerry, reflectSynchronize } from "./synchronize";
 import { type Item } from "@/types/item";
 import { type StatusCondition, type VolatileCondition } from "@/types/status";
@@ -135,7 +135,7 @@ interface ActionCtx {
   liquidOozeAbilityName: string | undefined;
   liquidOozeDamage: number;
   mummifiedAttackerAbilityName: string | undefined;
-  perHitLog: { damage: number; damagePercent: number; critical: boolean; abilityEvent?: HitAbilityEvent; }[] | undefined;
+  perHitLog: { damage: number; damagePercent: number; critical: boolean; abilityEvent?: HitAbilityEvent; berries?: HitBerryHeal[] }[] | undefined;
   pickpocketAbilityName: string | undefined;
   pickpocketStolenItemName: string | undefined;
   recoilDamage: number;
@@ -635,27 +635,36 @@ function applyWeatherAndSideMoves(c: ActionCtx) {
   }
 }
 
-/** 자뭉열매·오랭열매 — 행동으로 생긴 모든 HP 변화가 끝난 뒤의 자동 발동(위기회피와의 상호작용 포함) */
-function triggerBerryHeals(c: ActionCtx) {
+/**
+ * 자뭉열매·오랭열매 — 행동으로 생긴 모든 HP 변화가 끝난 뒤의 자동 발동(위기회피와의 상호작용 포함).
+ * 8.3 D3-fix-114: 다단·부자유친은 타 사이에도 부른다(Showdown 타마다 Update). perHit이면 먹은 기록을 행동 단위 필드가 아니라 반환값으로만
+ * 넘겨 그 타 레코드에 붙인다(화면이 타 사이에 찍음). 행동 단위 필드는 덮어쓰지 않는다 — 앞에서 먹은 기록이 행동 끝 재호출에서 지워지지 않게.
+ */
+function triggerBerryHeals(c: ActionCtx, perHit = false): HitBerryHeal[] {
+  const eaten: HitBerryHeal[] = [];
 
   // 자뭉열매/오랭열매: 이번 행동으로 생긴 모든 HP 변화(피격/반동/회복 등)가 끝난 뒤, 체력이 최대
   // HP 1/2 이하인 쪽(공격자든 방어자든)이 있으면 자동 발동한다. attacker를 먼저 확인하는 순서는
   // 임의지만, 도구는 각자 한 개씩만 지니므로 서로 간섭하지 않는다.
-  c.attackerBerryHealAmount = 0;
+  c.attackerBerryHealAmount ??= 0;
 
   // 회복봉인 중에는 HP 회복 열매를 먹지 않고 보존한다(8.3 A3 — 해제된 뒤 조건이 맞으면 그때 먹는다)
   if (!isFainted(c.attacker) && !c.attackerBerriesBlocked && !hasVolatile(c.attacker.volatile, "healBlock")) {
-    c.attackerBerryHealAmount = getHpThresholdBerryHeal(
+    const heal = getHpThresholdBerryHeal(
       c.attackerItem,
       c.attacker.currentHp,
       c.attacker.maxHp,
       c.attacker.itemConsumed ?? false,
       !!c.attackerAbility?.doublesBerryEffect, // 숙성
     );
-    if (c.attackerBerryHealAmount > 0) {
-      c.attacker.currentHp = Math.min(c.attacker.maxHp, c.attacker.currentHp + c.attackerBerryHealAmount);
+    if (heal > 0) {
+      c.attacker.currentHp = Math.min(c.attacker.maxHp, c.attacker.currentHp + heal);
       consumeItem(c.attacker);
-      c.attackerBerryHealItemName = c.attackerItem!.name;
+      eaten.push({ side: "attacker", itemName: c.attackerItem!.name, amount: heal });
+      if (!perHit) {
+        c.attackerBerryHealAmount = heal;
+        c.attackerBerryHealItemName = c.attackerItem!.name;
+      }
     }
   }
   // 위기회피가 실제로 발동할 피격(절반 초과→이하, 나갈 예비 있음·봉인 아님)이면 HP 회복 열매는
@@ -670,22 +679,27 @@ function triggerBerryHeals(c: ActionCtx) {
     hasLivingReserve(sideOf(c.state, c.defenderKey)) &&
     !isForcedSwitchBlocked(c.defender) &&
     !isTrappedFromSwitching(c.defender);
-  c.defenderBerryHealAmount = 0;
+  c.defenderBerryHealAmount ??= 0;
 
   if (!isFainted(c.defender) && !c.defenderBerriesBlocked && !defenderExitsAtHalf && !hasVolatile(c.defender.volatile, "healBlock")) {
-    c.defenderBerryHealAmount = getHpThresholdBerryHeal(
+    const heal = getHpThresholdBerryHeal(
       c.defenderItem,
       c.defender.currentHp,
       c.defender.maxHp,
       c.defender.itemConsumed ?? false,
       !!c.defenderAbility?.doublesBerryEffect, // 숙성
     );
-    if (c.defenderBerryHealAmount > 0) {
-      c.defender.currentHp = Math.min(c.defender.maxHp, c.defender.currentHp + c.defenderBerryHealAmount);
+    if (heal > 0) {
+      c.defender.currentHp = Math.min(c.defender.maxHp, c.defender.currentHp + heal);
       consumeItem(c.defender);
-      c.defenderBerryHealItemName = c.defenderItem!.name;
+      eaten.push({ side: "defender", itemName: c.defenderItem!.name, amount: heal });
+      if (!perHit) {
+        c.defenderBerryHealAmount = heal;
+        c.defenderBerryHealItemName = c.defenderItem!.name;
+      }
     }
   }
+  return eaten;
 }
 
 /** 자기과신·천정부지·마지막일침·스크린 부수기·곡예 — 쓰러뜨린 뒤/도구를 잃은 뒤의 발동 */
@@ -1112,7 +1126,7 @@ export function resolveAction(
   }
 
   const _d0 = resolveHitAndApplyDamage({
-    state: c.state, defenderKey: c.defenderKey, move: c.move, selectedMove: move, effectiveMove: c.effectiveMove, random: c.random, attacker: c.attacker, defender: c.defender, attackerAbility: c.attackerAbility, defenderAbility: c.defenderAbility, attackerItem: c.attackerItem, flungItem: c.flungItemId ? getItem(c.flungItemId) : undefined, defenderItem: c.defenderItem, typeEffectiveness: c.typeEffectiveness, blockedByProtect: c.blockedByProtect, blockedBySubstitute: c.blockedBySubstitute, opponentEffectsBlocked: c.opponentEffectsBlocked, unseenFistPiercing, hitChance, perHitChance, evadedByCharge, defenderHideType, gemMultiplier, ownMoveTypeBoostMultiplier, rivalryMultiplier, sheerForceAbilityName: c.sheerForceAbilityName, defenderBerriesBlocked: c.defenderBerriesBlocked, attackerBerriesBlocked: c.attackerBerriesBlocked, defenderMove: c.defenderMove, movesSecond: c.movesSecond, abilityOffenseMultiplier, statOffenseMultiplier, abilityDefenseMultiplier, finalDefenseMultiplier, stabMultiplier
+    state: c.state, defenderKey: c.defenderKey, move: c.move, selectedMove: move, effectiveMove: c.effectiveMove, random: c.random, attacker: c.attacker, defender: c.defender, attackerAbility: c.attackerAbility, defenderAbility: c.defenderAbility, attackerItem: c.attackerItem, flungItem: c.flungItemId ? getItem(c.flungItemId) : undefined, defenderItem: c.defenderItem, typeEffectiveness: c.typeEffectiveness, blockedByProtect: c.blockedByProtect, blockedBySubstitute: c.blockedBySubstitute, opponentEffectsBlocked: c.opponentEffectsBlocked, unseenFistPiercing, hitChance, perHitChance, evadedByCharge, defenderHideType, gemMultiplier, ownMoveTypeBoostMultiplier, rivalryMultiplier, sheerForceAbilityName: c.sheerForceAbilityName, defenderBerriesBlocked: c.defenderBerriesBlocked, attackerBerriesBlocked: c.attackerBerriesBlocked, defenderMove: c.defenderMove, movesSecond: c.movesSecond, afterEachHit: (perHit) => triggerBerryHeals(c, perHit), abilityOffenseMultiplier, statOffenseMultiplier, abilityDefenseMultiplier, finalDefenseMultiplier, stabMultiplier
   });
   c.abilityDamageAbilityName = _d0.abilityDamageAbilityName;
   c.lostTypeAfterUse = _d0.lostTypeAfterUse;

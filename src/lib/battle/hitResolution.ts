@@ -4,7 +4,7 @@ import { isGrounded } from "./grounding";
 import { type WeatherKind } from "@/types/weather";
 import { type PokemonType } from "@/types/pokemon-type";
 import { type FieldKind } from "@/types/field";
-import { type FighterKey, type HitAbilityEvent, type SynchronizeReflectLog } from "@/types/battle";
+import { type FighterKey, type HitAbilityEvent, type HitBerryHeal, type SynchronizeReflectLog } from "@/types/battle";
 import { type BattleStatKey } from "@/types/battleStats";
 import { type StatusCondition, type StatusConditionState, type VolatileCondition } from "@/types/status";
 import { type Ability } from "@/types/ability";
@@ -65,6 +65,8 @@ interface HitResolutionInput {
   delayedHit?: boolean;
   /** 호출 전에 고른 기술(잠꼬대·흉내쟁이가 부른 기술 말고 부른 쪽) — 저주받은바디가 봉인하는 대상. 생략하면 `move`(8.3 D3-fix-48) */
   selectedMove?: Move;
+  /** 다단·부자유친의 타 사이 판정(8.3 D3-fix-114, Showdown 타마다 eachEvent('Update')) — HP 회복 열매. 생략하면 없음 */
+  afterEachHit?: (perHit: boolean) => HitBerryHeal[];
   /** 공격측 열매 차단(긴장감 등) — 반응·부리캐논 상태이상을 공격측 열매가 치료하는지(8.3 D3-fix-58). 생략하면 false */
   attackerBerriesBlocked?: boolean;
   /** 방어측이 고른 기술과 공격측이 뒤에 움직이는지 — 부리캐논이 접촉 타마다 화상을 거는 데 쓴다(8.3 D3-fix-58). 생략하면 없음 */
@@ -125,7 +127,7 @@ interface HitCtx {
   drainAccountedDamage: number;
   isCritical: boolean;
   hitCount: number | undefined;
-  perHitLog: | { damage: number; damagePercent: number; critical: boolean; abilityEvent?: HitAbilityEvent }[]
+  perHitLog: | { damage: number; damagePercent: number; critical: boolean; abilityEvent?: HitAbilityEvent; berries?: HitBerryHeal[] }[]
     | undefined;
   abilityInflictedStatusOnAttacker: StatusConditionState["condition"] | undefined;
   abilityInflictedStatusAbilityName: string | undefined;
@@ -161,6 +163,7 @@ interface HitCtx {
   terrainSeedMessages: string[];
   hidingBypassMultiplier: number;
   hitHiddenDefender: boolean;
+  afterEachHit: ((perHit: boolean) => HitBerryHeal[]) | undefined;
   resolveHit: (hitMove: Move, hpFullEffectLost?: boolean, followUp?: boolean) => { damage: number; isCritical: boolean; };
   enduredItemName: string | undefined;
   enduredAbilityName: string | undefined;
@@ -955,6 +958,8 @@ function resolveMainHit(c: HitCtx) {
       // 이 타에서 방어측 on-hit 특성이 한 일을 그 타 레코드에 붙인다(로그를 타별로 찍기 위함).
       c.perHitLog[c.perHitLog.length - 1].abilityEvent = triggerHitReactions(c, hitResult.damage);
       c.applyContactItemRecoil(hitResult.damage);
+      const berries = c.afterEachHit?.(true);
+      if (berries?.length) c.perHitLog[c.perHitLog.length - 1].berries = berries; // 화면이 이 타 뒤에 찍는다(D3)
       // 상대가 쓰러지거나, 1타 반응(까칠한피부·울퉁불퉁멧 등)으로 공격측이 쓰러지면 남은 타수는 진행하지 않는다(8.3 D3-fix-48).
       // 대타가 깨져도 남은 타는 본체를 친다(Showdown, 8.3 D3-fix-84).
       if (isFainted(c.defender) || isFainted(c.attacker)) break;
@@ -1090,6 +1095,7 @@ function resolveCountersAndFollowUp(c: HitCtx) {
   ) {
     // 둘째 타 위력은 그대로(×0.25는 기본 피해 단계). 풀피 조건 방어 특성(멀티스케일)은 첫 타로 HP가 깎이면 듣지 않는다(R3).
     const startedAtFullHp = c.defender.currentHp + c.damage >= c.defender.maxHp;
+    c.afterEachHit?.(false); // 타별 줄이 없어 행동 끝 줄로 표시. 첫 타 뒤 열매(Showdown 부자유친도 hitStepMoveHitLoop 2타, 8.3 D3-fix-114)
     const followUpResult = c.resolveHit(c.effectiveMove, startedAtFullHp && c.defender.currentHp < c.defender.maxHp, true);
     c.followUpHitDamage = followUpResult.damage;
     c.damage += c.followUpHitDamage;
@@ -1230,6 +1236,7 @@ export function resolveHitAndApplyDamage(input: HitResolutionInput) {
   const c = {} as HitCtx;
 
   c.state = input.state;
+  c.afterEachHit = input.afterEachHit;
   c.defenderKey = input.defenderKey;
   c.move = input.move;
   c.effectiveMove = input.effectiveMove;
