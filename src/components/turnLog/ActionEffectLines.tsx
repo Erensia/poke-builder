@@ -899,6 +899,13 @@ export function ActionEffectLines({
           {iGa(action.statusCureBerryItemName)} 발동했다!
         </div>
       )}
+      {!action.blockedReason && action.reinflictedAfterBerry && (
+        <div className="battle-turn-line is-muted">
+          {action.reinflictedAfterBerry === "confusion"
+            ? `${defenderName}${eunNeun(defenderName)} 혼란에 빠졌다!`
+            : STATUS_ONSET_TEXT[action.reinflictedAfterBerry as keyof typeof STATUS_ONSET_TEXT]?.(defenderName)}
+        </div>
+      )}
       {/* 자뭉열매/오랭열매 — 공격자/방어자 중 발동한 쪽만 표시 */}
       {!action.blockedReason && !!action.attackerBerryHealAmount && (
         <div className="battle-turn-line is-muted">
