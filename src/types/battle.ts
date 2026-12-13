@@ -156,6 +156,8 @@ export interface ActionLogEntry {
   attackerRemainingHp: number;
   inflictedStatus?: StatusConditionState["condition"];
   inflictedVolatile?: VolatileCondition;
+  /** 부자유친 첫 타의 상태이상·혼란을 열매(멘탈허브)가 치료한 뒤 둘째 타가 다시 건 것(8.3 D3-fix-118) */
+  reinflictedAfterBerry?: NonNullable<StatusConditionState["condition"]> | VolatileCondition;
   /**
    * 상태이상이 나았으면(물거품아리아 등 치료 기술, 불꽃타입 데미지 기술의 해동, 잠듦/얼음의
    * 자연 해제, thawsUserOnUse 기술 사용) 그 상태이상 종류. curedStatusTarget으로 누구의 상태인지 구분.

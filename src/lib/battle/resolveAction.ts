@@ -188,6 +188,7 @@ interface ActionCtx {
   curedStatus: StatusCondition | null | undefined;
   curedStatusTarget: "self" | "opponent" | undefined;
   inflictedVolatile: VolatileCondition | undefined;
+  reinflictedAfterBerry: ActionLogEntry["reinflictedAfterBerry"];
   tidyUpDone: boolean;
   spinCleared: SpinCleared | undefined;
   courtChangeDone: boolean;
@@ -343,6 +344,7 @@ function resolveMirroredPhase(c: ActionCtx) {
   c.curedStatus = mirrorResult.curedStatus;
   c.curedStatusTarget = mirrorResult.curedStatusTarget;
   c.inflictedVolatile = mirrorResult.inflictedVolatile;
+  c.reinflictedAfterBerry = mirrorResult.reinflictedAfterBerry;
   c.tidyUpDone = mirrorResult.tidyUpDone;
   c.spinCleared = mirrorResult.spinCleared;
   c.courtChangeDone = mirrorResult.courtChangeDone;
@@ -797,6 +799,7 @@ function collectResult(c: ActionCtx) {
     attackerRemainingHp: c.attacker.currentHp,
     inflictedStatus: c.inflictedStatus,
     inflictedVolatile: c.inflictedVolatile,
+    reinflictedAfterBerry: c.reinflictedAfterBerry,
     opponentStatDrops: c.opponentStatDrops.length > 0 ? c.opponentStatDrops : undefined,
     statusInflictFailed: c.statusInflictFailed || undefined,
     statusBlocked: c.statusBlocked,
