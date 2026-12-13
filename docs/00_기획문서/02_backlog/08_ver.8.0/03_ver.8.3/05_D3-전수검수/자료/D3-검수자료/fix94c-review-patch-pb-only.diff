@@ -1,0 +1,64 @@
+diff --git a/src/components/turnLog/ActionEffectLines.tsx b/src/components/turnLog/ActionEffectLines.tsx
+index 3ec61ef..b786860 100644
+--- a/src/components/turnLog/ActionEffectLines.tsx
++++ b/src/components/turnLog/ActionEffectLines.tsx
+@@ -815,10 +815,10 @@ export function ActionEffectLines({
+         </div>
+       )}
+       {/* F-1 미러코트 반격 / 실패 */}
+-      {!action.blockedReason && !action.hitSubstitute && !!action.counterDamage && (
++      {!action.blockedReason && (!action.hitSubstitute || action.bodyHitAfterSubstitute) && !!action.counterDamage && (
+         <div className="battle-turn-line is-muted">
+           {actorName}
+-          {eunNeun(actorName)} 받은 데미지를 그대로 되돌려줬다! ({defHp(action.counterDamage)} 데미지)
++          {eunNeun(actorName)} 받은 데미지를 그대로 되돌려줬다! ({defHp(action.bodyHitAfterSubstitute ? action.followUpHitDamage ?? 0 : action.counterDamage)} 데미지)
+         </div>
+       )}
+       {!action.blockedReason && action.counterFailed && (
+diff --git a/src/lib/battle/hitResolution.ts b/src/lib/battle/hitResolution.ts
+index a7abeab..8179781 100644
+--- a/src/lib/battle/hitResolution.ts
++++ b/src/lib/battle/hitResolution.ts
+@@ -1003,14 +1003,23 @@ function resolveMainHit(c: HitCtx) {
+ }
+ 
+ /** 반격 피해를 일반 데미지 기술과 같은 경로로 넣는다(8.3 D3-fix-94·E10-17) */
+-function applyCounterDamage(c: HitCtx, amount: number) {
+-  c.isDamaging = true;
++function applyCounterHit(c: HitCtx, amount: number) {
+   const preHp = c.defender.currentHp;
+   c.applyDamageToDefender(amount);
+   c.applyEndurance(preHp);
+-  c.counterDamage = c.actualDamageDealt;
+   triggerHitReactions(c, amount); // 탈이 막아도 맞은 타다(울퉁불퉁멧)
+   c.applyContactItemRecoil(amount);
++}
++function applyCounterDamage(c: HitCtx, amount: number) {
++  c.isDamaging = true;
++  applyCounterHit(c, amount);
++  // 부자유친(§3-8): 둘째 타도 같은 값(damageCallback — 감소 없음)
++  if (c.attackerAbility?.followUpHitPowerMultiplier && !isFainted(c.defender) && !isFainted(c.attacker)) {
++    const before = c.actualDamageDealt;
++    applyCounterHit(c, amount);
++    c.followUpHitDamage = c.actualDamageDealt - before;
++  }
++  c.counterDamage = c.actualDamageDealt;
+   c.damage = c.counterDamage;
+   c.damagePercent = c.counterDamage / c.defender.maxHp;
+ }
+@@ -1030,6 +1039,7 @@ function resolveCountersAndFollowUp(c: HitCtx) {
+   // 전부 무시. 받은 데미지가 없거나(0) 상대가 면역 타입(특수 카운터=악, 물리 카운터=고스트)이면 실패.
+   c.counterDamage = 0;
+   c.counterFailed = false;
++  c.followUpHitDamage = 0;
+   if (c.effectiveMove.counters) {
+     const taken = c.attacker.damageTakenThisTurn?.[c.effectiveMove.counters] ?? 0;
+     const immuneType = c.effectiveMove.counters === "special" ? "악" : "고스트";
+@@ -1055,7 +1065,6 @@ function resolveCountersAndFollowUp(c: HitCtx) {
+   // 부자유친: 단일타 기술이 실제로 데미지를 준 뒤(다단히트/고정데미지는 제외 — 본가에서도 이미
+   // 여러 번 때리는 기술과는 안 겹침), 같은 컨텍스트로 위력만 배율만큼 줄인 추가타를 한 번 더
+   // 날린다. 첫 타로 이미 상대가 쓰러졌으면 추가타는 나가지 않는다.
+-  c.followUpHitDamage = 0;
+   if (
+     c.isDamaging &&
+     !c.blockedByProtect &&

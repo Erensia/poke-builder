@@ -1,0 +1,210 @@
+diff --git a/src/components/turnLog/ActionEffectLines.tsx b/src/components/turnLog/ActionEffectLines.tsx
+index 09ad9ca..2bf4b1c 100644
+--- a/src/components/turnLog/ActionEffectLines.tsx
++++ b/src/components/turnLog/ActionEffectLines.tsx
+@@ -751,6 +751,11 @@ export function ActionEffectLines({
+           {eunNeun(action.powderBlockedMoveName)} 통하지 않는다!
+         </div>
+       )}
++      {!action.blockedReason && action.powderBlockedByAbilityName && (
++        <div className="battle-turn-line is-muted">
++          {defenderName}의 {action.powderBlockedByAbilityName}! 가루 기술은 통하지 않는다!
++        </div>
++      )}
+       {/* 탈(Disguise) — 데미지를 통째로 무효화하고 그 반동으로 벗겨지며 데미지를 입는다.
+           다단히트 나머지 타수는 이 필드 없이 정상적으로 데미지가 들어간다(첫 타만 무효화). */}
+       {!action.blockedReason && action.hitNegatedByAbilityName && (
+diff --git a/src/data/abilities.json b/src/data/abilities.json
+index 298ba4c..17561e8 100644
+--- a/src/data/abilities.json
++++ b/src/data/abilities.json
+@@ -970,7 +970,8 @@
+   {
+     "id": "방진",
+     "name": "방진",
+-    "description": "모래바람·싸라기눈 등 날씨 대미지를 받지 않고, 가루 계열 기술도 통하지 않는다."
++    "description": "모래바람·싸라기눈 등 날씨 대미지를 받지 않고, 가루 계열 기술도 통하지 않는다.",
++    "immuneToPowder": true
+   },
+   {
+     "id": "순수한힘",
+diff --git a/src/lib/battle/ai/opponentMoveModel.ts b/src/lib/battle/ai/opponentMoveModel.ts
+index bf4270a..851b9d0 100644
+--- a/src/lib/battle/ai/opponentMoveModel.ts
++++ b/src/lib/battle/ai/opponentMoveModel.ts
+@@ -110,6 +110,7 @@ function isWastedStatusMove(
+   // 신비의부적이 깔린 편에는 상태이상 부여·하품이 통하지 않는다(AI-A1)
+   if (targetSide.safeguardTurnsRemaining !== undefined && (move.inflictsStatus?.length || effectKindOf(move) === "yawn")) return true;
+   if (move.setsLeechSeed && targetTypes.includes("풀")) return true;
++  if (isOpponentTargetingMove(move) && (move.classification ?? []).includes("가루") && (targetTypes.includes("풀") || targetAbility?.immuneToPowder)) return true;
+   // 대타(AI-A2): 대상이 대타를 세웠으면 상대 대상 변화기는 막힌다(소리 기술·bypassesSubstitute 기술·틈새포착 제외 — 엔진과 같은 substituteBlocksMove, 8.3 D3-fix-45)
+   if (isOpponentTargetingMove(move) && substituteBlocksMove(move, userAbility, target)) return true;
+   return false;
+diff --git a/src/lib/battle/ai/statusMoveEffects.ts b/src/lib/battle/ai/statusMoveEffects.ts
+index e0ea8e8..e4615d3 100644
+--- a/src/lib/battle/ai/statusMoveEffects.ts
++++ b/src/lib/battle/ai/statusMoveEffects.ts
+@@ -446,7 +446,7 @@ export function effectMoveFails(state: BattleState, key: FighterKey, move: Move)
+   const classification = move.classification ?? [];
+   if (targetAbility?.blocksOpponentStatusMoveEffects) return true;
+   if (substituteBlocksMove(move, userAbility, target)) return true;
+-  if (classification.includes("가루") && target.types.includes("풀")) return true;
++  if (classification.includes("가루") && (target.types.includes("풀") || targetAbility?.immuneToPowder)) return true;
+   if (targetAbility?.blocksSound && classification.includes("소리")) return true;
+   if (move.inflictsStatus?.length && !statusToInflict(state, key, move)) return true;
+   if (kind === "leechSeed" || kind === "confuse" || kind === "attract" || kind === "yawn") {
+diff --git a/src/lib/battle/hitResolution.ts b/src/lib/battle/hitResolution.ts
+index 28d6549..ac72aeb 100644
+--- a/src/lib/battle/hitResolution.ts
++++ b/src/lib/battle/hitResolution.ts
+@@ -605,7 +605,7 @@ function defineAbilityHitEffect(c: HitCtx) {
+     }
+     // 포자(ver.1.9 A5): 독·마비·잠듦 중 무작위 하나 — 풀 타입(가루 면역)은 무효
+     const randomStatuses = trigger.inflictsRandomStatusOnAttacker;
+-    if (randomStatuses?.length && !c.attacker.types.includes("풀")) {
++    if (randomStatuses?.length && !c.attacker.types.includes("풀") && !c.attackerAbility?.immuneToPowder) {
+       const pick = randomStatuses[Math.min(randomStatuses.length - 1, Math.floor(c.random() * randomStatuses.length))];
+       if (!isImmuneToStatus(pick, c.attacker.types, statusImmunitiesOf(c.attacker, c.attackerAbility, activeWeather(c.state))) && !attackerStatusBlockedByFieldOrSafeguard(c, pick)) {
+         const before = c.attacker.status.condition;
+diff --git a/src/lib/battle/moveFailure.ts b/src/lib/battle/moveFailure.ts
+index 5d6e780..63d6df2 100644
+--- a/src/lib/battle/moveFailure.ts
++++ b/src/lib/battle/moveFailure.ts
+@@ -40,6 +40,7 @@ export function actionFailed(action: ActionLogEntry): boolean {
+     action.goodAsGoldBlockedByAbilityName ||
+     action.mentalMoveBlockedByAbilityName ||
+     action.powderBlockedMoveName ||
++    action.powderBlockedByAbilityName ||
+     action.ohkoBlockedByAbilityName ||
+     action.ohkoImmune ||
+     action.leechSeedBlockedByGrass ||
+diff --git a/src/lib/battle/preHitEffects.ts b/src/lib/battle/preHitEffects.ts
+index a10e9b9..657ab72 100644
+--- a/src/lib/battle/preHitEffects.ts
++++ b/src/lib/battle/preHitEffects.ts
+@@ -66,6 +66,7 @@ interface PreHitCtx {
+   blockedByGoodAsGold: boolean;
+   blockedBySubstitute: boolean;
+   blockedByPowderImmunity: boolean;
++  powderBlockedByAbilityName: string | undefined;
+   /** 짓궂은마음으로 우선도가 붙은 변화기를 쓴 행동인가 — 잠꼬대·흉내쟁이가 c.move를 덮어쓰기 전의 원래 기술로 정한다(Showdown 476행 이어받기, 8.3 D3-fix-64) */
+   pranksterBoosted?: boolean;
+   /** 짓궂은마음 면역: 이 행동이 악 타입 상대에게 통째로 무효다(명중·피해·부가효과·자기 효과 전부 없음) */
+@@ -733,6 +734,7 @@ function checkDefenderImmunities(c: PreHitCtx) {
+   // 가루/포자 기술(수면가루·저리가루·독가루·목화포자·분노가루)은 풀타입 포켓몬에게 통하지 않는다
+   // (본가 규칙 — 타입 면역과 같은 축). 방진 특성·방진고글 도구도 막지만 포챔스 로스터엔 없어 생략.
+   c.blockedByPowderImmunity = blockers.powder;
++  c.powderBlockedByAbilityName = blockers.powderAbilityName;
+ 
+   // 방어/판별/킹실드(protectEffect: "block"): 이번 턴 상대의 공격을 카테고리 무관으로 완전히
+   // 무효화한다 — 대타와 달리 데미지를 어디로도 흡수하지 않고 그냥 0으로 만든다(아래 canDealDamage).
+@@ -1398,7 +1400,7 @@ function applyProtectReactions(c: PreHitCtx) {
+ /** 결과를 모아 돌려준다 */
+ function collectResult(c: PreHitCtx) {
+   return {
+-    move: c.move, chargeStatRises: c.chargeStatRises, defenderKey: c.defenderKey, attacker: c.attacker, defender: c.defender, defenderHpAtActionStart: c.defenderHpAtActionStart, actorPokemonId: c.actorPokemonId, defenderPokemonId: c.defenderPokemonId, attackerAbility: c.attackerAbility, defenderAbility: c.defenderAbility, attackerBerriesBlocked: c.attackerBerriesBlocked, defenderBerriesBlocked: c.defenderBerriesBlocked, attackerItemIdBeforeAction: c.attackerItemIdBeforeAction, defenderItemIdBeforeAction: c.defenderItemIdBeforeAction, leppaRestoredPpItemName: c.leppaRestoredPpItemName, stanceChange: c.stanceChange, pressureExtraPpAbilityName: c.pressureExtraPpAbilityName, selfCuredStatus: c.selfCuredStatus, sleepTalkCalledMoveName: c.sleepTalkCalledMoveName, copycatCalledMoveName: c.copycatCalledMoveName, ohkoBlockedByAbilityName: c.ohkoBlockedByAbilityName, ohkoImmune: c.ohkoImmune, flungItemId: c.flungItemId, attackerItem: c.attackerItem, defenderItem: c.defenderItem, blockedByGoodAsGold: c.blockedByGoodAsGold, blockedBySubstitute: c.blockedBySubstitute, blockedByPowderImmunity: c.blockedByPowderImmunity, unseenFistPiercing: c.unseenFistPiercing, blockedByProtect: c.blockedByProtect, blockedByProtectMoveName: c.blockedByProtectMoveName, soundproofBlockedByAbilityName: c.soundproofBlockedByAbilityName, bulletproofBlockedByAbilityName: c.bulletproofBlockedByAbilityName, opponentEffectsBlocked: c.opponentEffectsBlocked, bouncedByMagicMirror: c.bouncedByMagicMirror, shellSideArmCategory: c.shellSideArmCategory, abilityOffenseMultiplier: c.abilityOffenseMultiplier, statOffenseMultiplier: c.statOffenseMultiplier, abilityDefenseMultiplier: c.abilityDefenseMultiplier, finalDefenseMultiplier: c.finalDefenseMultiplier, stabMultiplier: c.stabMultiplier, typeEffectiveness: c.typeEffectiveness, effectiveMove: c.effectiveMove, sheerForceAbilityName: c.sheerForceAbilityName, fickleBeamEmpowered: c.fickleBeamEmpowered, electromorphosisEmpoweredAbilityName: c.electromorphosisEmpoweredAbilityName, ownMoveTypeBoostMultiplier: c.ownMoveTypeBoostMultiplier, rivalryMultiplier: c.rivalryMultiplier, changedOwnTypeTo: c.changedOwnTypeTo, changedOwnTypeAbilityName: c.changedOwnTypeAbilityName, gemMultiplier: c.gemMultiplier, ateGemItemName: c.ateGemItemName, hitChance: c.hitChance, perHitChance: c.perHitChance, defenderHideType: c.defenderHideType, evadedByCharge: c.evadedByCharge, hit: c.hit, selfDamageOnUse: c.selfDamageOnUse, abilityAbsorbedMoveType: c.abilityAbsorbedMoveType, abilityAbsorbAbilityName: c.abilityAbsorbAbilityName, abilityAbsorbHealAmount: c.abilityAbsorbHealAmount, protectContactPenaltyMoveName: c.protectContactPenaltyMoveName, protectContactDamage: c.protectContactDamage, protectContactInflictedStatus: c.protectContactInflictedStatus,
++    move: c.move, chargeStatRises: c.chargeStatRises, defenderKey: c.defenderKey, attacker: c.attacker, defender: c.defender, defenderHpAtActionStart: c.defenderHpAtActionStart, actorPokemonId: c.actorPokemonId, defenderPokemonId: c.defenderPokemonId, attackerAbility: c.attackerAbility, defenderAbility: c.defenderAbility, attackerBerriesBlocked: c.attackerBerriesBlocked, defenderBerriesBlocked: c.defenderBerriesBlocked, attackerItemIdBeforeAction: c.attackerItemIdBeforeAction, defenderItemIdBeforeAction: c.defenderItemIdBeforeAction, leppaRestoredPpItemName: c.leppaRestoredPpItemName, stanceChange: c.stanceChange, pressureExtraPpAbilityName: c.pressureExtraPpAbilityName, selfCuredStatus: c.selfCuredStatus, sleepTalkCalledMoveName: c.sleepTalkCalledMoveName, copycatCalledMoveName: c.copycatCalledMoveName, ohkoBlockedByAbilityName: c.ohkoBlockedByAbilityName, ohkoImmune: c.ohkoImmune, flungItemId: c.flungItemId, attackerItem: c.attackerItem, defenderItem: c.defenderItem, blockedByGoodAsGold: c.blockedByGoodAsGold, blockedBySubstitute: c.blockedBySubstitute, blockedByPowderImmunity: c.blockedByPowderImmunity, powderBlockedByAbilityName: c.powderBlockedByAbilityName, unseenFistPiercing: c.unseenFistPiercing, blockedByProtect: c.blockedByProtect, blockedByProtectMoveName: c.blockedByProtectMoveName, soundproofBlockedByAbilityName: c.soundproofBlockedByAbilityName, bulletproofBlockedByAbilityName: c.bulletproofBlockedByAbilityName, opponentEffectsBlocked: c.opponentEffectsBlocked, bouncedByMagicMirror: c.bouncedByMagicMirror, shellSideArmCategory: c.shellSideArmCategory, abilityOffenseMultiplier: c.abilityOffenseMultiplier, statOffenseMultiplier: c.statOffenseMultiplier, abilityDefenseMultiplier: c.abilityDefenseMultiplier, finalDefenseMultiplier: c.finalDefenseMultiplier, stabMultiplier: c.stabMultiplier, typeEffectiveness: c.typeEffectiveness, effectiveMove: c.effectiveMove, sheerForceAbilityName: c.sheerForceAbilityName, fickleBeamEmpowered: c.fickleBeamEmpowered, electromorphosisEmpoweredAbilityName: c.electromorphosisEmpoweredAbilityName, ownMoveTypeBoostMultiplier: c.ownMoveTypeBoostMultiplier, rivalryMultiplier: c.rivalryMultiplier, changedOwnTypeTo: c.changedOwnTypeTo, changedOwnTypeAbilityName: c.changedOwnTypeAbilityName, gemMultiplier: c.gemMultiplier, ateGemItemName: c.ateGemItemName, hitChance: c.hitChance, perHitChance: c.perHitChance, defenderHideType: c.defenderHideType, evadedByCharge: c.evadedByCharge, hit: c.hit, selfDamageOnUse: c.selfDamageOnUse, abilityAbsorbedMoveType: c.abilityAbsorbedMoveType, abilityAbsorbAbilityName: c.abilityAbsorbAbilityName, abilityAbsorbHealAmount: c.abilityAbsorbHealAmount, protectContactPenaltyMoveName: c.protectContactPenaltyMoveName, protectContactDamage: c.protectContactDamage, protectContactInflictedStatus: c.protectContactInflictedStatus,
+   };
+ }
+ 
+diff --git a/src/lib/battle/resolveAction.ts b/src/lib/battle/resolveAction.ts
+index 46437a7..4455ead 100644
+--- a/src/lib/battle/resolveAction.ts
++++ b/src/lib/battle/resolveAction.ts
+@@ -63,6 +63,7 @@ interface ActionCtx {
+   blockedByGoodAsGold: boolean;
+   blockedBySubstitute: boolean;
+   blockedByPowderImmunity: boolean;
++  powderBlockedByAbilityName: string | undefined;
+   blockedByProtect: boolean;
+   blockedByProtectMoveName: string | undefined;
+   soundproofBlockedByAbilityName: string | undefined;
+@@ -713,8 +714,12 @@ function finalizeAction(c: ActionCtx) {
+   // 대타에 통째로 막힘: 상대를 겨냥한 기술인데 대타를 실제로 깎지도(hitSubstitute) 못했으면
+   // (= 변화기이거나 데미지 0), 본체엔 아무 일도 안 일어난 것이라 "실패" 문구를 낸다.
+   // 매직미러로 반사된 기술은 원래 사용자의 대타가 막은 경우(bounceBlockedBySubstitute)도 같은 문구를 쓴다(8.3 D3-fix-45).
+-  c.blockedBySubstituteMoveName = (c.blockedBySubstitute || !!c.bounceUserBlock?.substitute) && !c.hitSubstitute && isOpponentTargetingMove(c.effectiveMove) ? c.effectiveMove.name : undefined;
+-  c.powderBlockedMoveName = c.blockedByPowderImmunity || c.bounceUserBlock?.powder ? c.effectiveMove.name : undefined;
++  // 방어류(TryHit 우선도 3)가 먼저, 가루 면역·방진은 대타보다 먼저다(Showdown) — 겹치면 앞 단계 줄만 낸다
++  const powderBlocked = (c.blockedByPowderImmunity && !c.blockedByProtect) || !!c.bounceUserBlock?.powder;
++  c.blockedBySubstituteMoveName = (c.blockedBySubstitute || !!c.bounceUserBlock?.substitute) && !c.hitSubstitute && !powderBlocked && isOpponentTargetingMove(c.effectiveMove) ? c.effectiveMove.name : undefined;
++  const powderAbility = c.blockedByPowderImmunity ? c.powderBlockedByAbilityName : c.bounceUserBlock?.powderAbilityName;
++  c.powderBlockedByAbilityName = powderBlocked ? powderAbility : undefined;
++  c.powderBlockedMoveName = powderBlocked && !powderAbility ? c.effectiveMove.name : undefined;
+ 
+   // 볼주머니: 이번 행동 중 consumeItem이 나무열매 소비로 쌓아둔 추가 회복량을 로그로 옮기고 지운다.
+   c.cheekPouchHeal += (c.attacker.pendingCheekPouchHeal ?? 0) + (c.defender.pendingCheekPouchHeal ?? 0);
+@@ -770,6 +775,7 @@ function collectResult(c: ActionCtx) {
+     selfWokeBeforeMove: c.selfWokeBeforeMove,
+     blockedBySubstituteMoveName: c.blockedBySubstituteMoveName,
+     powderBlockedMoveName: c.powderBlockedMoveName,
++    powderBlockedByAbilityName: c.powderBlockedByAbilityName,
+     setField: c.fieldSetFailed ? undefined : c.effectiveMove.setsField,
+     terrainSeedMessages: c.terrainSeedMessages.length ? c.terrainSeedMessages : undefined,
+     fieldSetFailed: c.fieldSetFailed,
+@@ -1038,6 +1044,7 @@ export function resolveAction(
+   c.blockedByGoodAsGold = c.pre.blockedByGoodAsGold;
+   c.blockedBySubstitute = c.pre.blockedBySubstitute;
+   c.blockedByPowderImmunity = c.pre.blockedByPowderImmunity;
++  c.powderBlockedByAbilityName = c.pre.powderBlockedByAbilityName;
+   c.blockedByProtect = c.pre.blockedByProtect;
+   c.blockedByProtectMoveName = c.pre.blockedByProtectMoveName;
+   c.soundproofBlockedByAbilityName = c.pre.soundproofBlockedByAbilityName;
+diff --git a/src/lib/fieldEffects.ts b/src/lib/fieldEffects.ts
+index 9e30309..ef8411d 100644
+--- a/src/lib/fieldEffects.ts
++++ b/src/lib/fieldEffects.ts
+@@ -128,6 +128,8 @@ export interface OpponentEffectBlockers {
+   goldBodyAbilityName?: string;
+   substitute: boolean;
+   powder: boolean;
++  /** 풀 타입이 아니고 방진이 가루 기술을 막았으면 그 특성 이름 */
++  powderAbilityName?: string;
+   soundproofAbilityName?: string;
+   bulletproofAbilityName?: string;
+   /** 위 사유 중 하나라도 있는가 */
+@@ -148,7 +150,9 @@ export function opponentEffectBlockers(
+   const classification = move.classification ?? [];
+   const goldBodyAbilityName = move.category === "status" && targetAbility?.blocksOpponentStatusMoveEffects ? targetAbility.name : undefined;
+   const substitute = substituteBlocksMove(move, userAbility, target);
+-  const powder = classification.includes("가루") && target.types.includes("풀");
++  const powderMove = classification.includes("가루") && isOpponentTargetingMove(move); // 분노가루(자기 대상)는 TryHit을 거치지 않는다
++  const powderAbilityName = powderMove && !target.types.includes("풀") && targetAbility?.immuneToPowder ? targetAbility.name : undefined;
++  const powder = powderMove && (target.types.includes("풀") || !!powderAbilityName);
+   const soundproofAbilityName = targetAbility?.blocksSound && classification.includes("소리") ? targetAbility.name : undefined;
+   const bulletproofAbilityName =
+     targetAbility?.blocksBallBomb && (move.tags ?? []).some((t) => t === "구슬" || t === "폭탄") ? targetAbility.name : undefined;
+@@ -156,6 +160,7 @@ export function opponentEffectBlockers(
+     goldBodyAbilityName,
+     substitute,
+     powder,
++    powderAbilityName,
+     soundproofAbilityName,
+     bulletproofAbilityName,
+     any: !!goldBodyAbilityName || substitute || powder || !!soundproofAbilityName || !!bulletproofAbilityName,
+diff --git a/src/types/ability.ts b/src/types/ability.ts
+index 201d403..df762dc 100644
+--- a/src/types/ability.ts
++++ b/src/types/ability.ts
+@@ -639,6 +639,8 @@ export interface Ability {
+    * typeEffectiveness를 0으로 덮고, 배틀 엔진이 opponentEffectsBlocked에 합류시킨다.
+    */
+   blocksBallBomb?: boolean;
++  /** 방진: 가루 기술·포자 접촉 반응을 받지 않는다(Showdown overcoat) */
++  immuneToPowder?: boolean;
+   /**
+    * 질풍날개(Gale Wings, 7세대 형식): 자신의 HP가 가득 찬 상태에서 쓰는 비행타입 기술의 우선도가
+    * +1이 된다. 짓궂은마음(statusMovePriorityBoost)과 같은 "우선도 델타" 축이지만 조건이
+diff --git a/src/types/battle.ts b/src/types/battle.ts
+index 483d5e2..9d3ddfa 100644
+--- a/src/types/battle.ts
++++ b/src/types/battle.ts
+@@ -176,6 +176,8 @@ export interface ActionLogEntry {
+   blockedBySubstituteMoveName?: string;
+   /** 가루/포자 기술을 풀타입 상대에게 써서 통하지 않았으면 그 기술 이름 */
+   powderBlockedMoveName?: string;
++  /** 방진(풀 타입 아님)이 가루 기술을 막았으면 그 특성 이름 */
++  powderBlockedByAbilityName?: string;
+   /** 이 행동으로 defender가 쓰러졌으면 true */
+   fainted: boolean;
+   /** 혼란 자멸로 스스로 쓰러졌으면 true */

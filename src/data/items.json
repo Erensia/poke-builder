@@ -190,7 +190,8 @@
     "flingStatus": "paralysis",
     "name": "전기구슬",
     "description": "피카츄의 공격, 특수공격이 2배가 된다.",
-    "category": "held-item"
+    "category": "held-item",
+    "attackStatMultiplierForSpecies": { "speciesIds": ["피카츄"], "stats": ["atk", "spa"], "multiplier": 2 }
   },
   {
     "id": "기합의띠",
@@ -212,9 +213,9 @@
     "id": "먹다남은음식",
     "flingPower": 10,
     "name": "먹다남은음식",
-    "description": "턴 종료 시 최대 HP의 1/6만큼 회복한다.",
+    "description": "턴 종료 시 최대 HP의 1/16만큼 회복한다.",
     "category": "held-item",
-    "endOfTurnHealDenominator": 6
+    "endOfTurnHealDenominator": 16
   },
   {
     "id": "큰뿌리",
@@ -369,7 +370,7 @@
   },
   {
     "id": "기적의씨",
-    "flingPower": 10,
+    "flingPower": 30,
     "name": "기적의씨",
     "description": "풀타입 기술의 위력이 1.2배가 된다.",
     "category": "held-item",
@@ -680,7 +681,7 @@
     "id": "카리열매",
     "flingPower": 10,
     "name": "카리열매",
-    "description": "자신에게 효과가 굉장한 노말타입 기술의 위력을 반감시킨다.",
+    "description": "노말타입 기술의 데미지를 반감시킨다(효과가 굉장하지 않아도 발동).",
     "category": "held-item",
     "resistsSuperEffectiveType": "노말"
   },

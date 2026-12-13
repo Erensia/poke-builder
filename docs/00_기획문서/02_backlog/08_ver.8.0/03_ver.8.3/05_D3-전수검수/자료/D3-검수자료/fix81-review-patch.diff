@@ -1,0 +1,65 @@
+diff --git a/scripts/battle-ai-scenarios/63-ver83-d3fix32.mjs b/scripts/battle-ai-scenarios/63-ver83-d3fix32.mjs
+index c3d6014..088d049 100644
+--- a/scripts/battle-ai-scenarios/63-ver83-d3fix32.mjs
++++ b/scripts/battle-ai-scenarios/63-ver83-d3fix32.mjs
+@@ -102,7 +102,7 @@ export default async function ({ server, data, mon, battle, check }) {
+         const dealt = r.damage ?? 0;
+         if (dealt <= 0) continue;
+         n++;
+-        const want = sd(Math.floor(dealt * 0.5), true), got = r.drainHealAmount ?? 0;
++        const want = sd(Math.round(dealt * 0.5), true), got = r.drainHealAmount ?? 0;
+         if (Math.floor(dealt * 0.5 * 1.3) !== want) oldDiff++;
+         if (got !== want) { bad.push(`${defId}/${hp}: dealt ${dealt} → ${got}≠${want}`); if (bad.length > 4) break; }
+       }
+diff --git a/scripts/battle-ai-scenarios/79-ver83-d3fix48.mjs b/scripts/battle-ai-scenarios/79-ver83-d3fix48.mjs
+index c06037e..0e07904 100644
+--- a/scripts/battle-ai-scenarios/79-ver83-d3fix48.mjs
++++ b/scripts/battle-ai-scenarios/79-ver83-d3fix48.mjs
+@@ -199,7 +199,7 @@ export default async function ({ server, data, mon, battle, pts, check }) {
+   guard("D3-fix48 21: 부자유친 드레인펀치 vs 까칠한피부 — 타마다 피해 → 회복 → 반응이 교차하고, 총 회복은 타별 ⌊피해×0.5⌋의 합", () => {
+     const st = mkd({ aMon: "캥카", aMoves: ["드레인펀치", "칼춤"], aAbility: "부자유친", dAbility: "까칠한피부" });
+     st.a.currentHp = st.a.maxHp - 1; const hp0 = st.a.currentHp;
+-    const r = fire(st, "드레인펀치"); const d2 = r.followUpHitDamage, d1 = r.damage - d2, h1 = Math.floor(d1 * 0.5), h2 = Math.floor(d2 * 0.5), max = st.a.maxHp, R = R8(max);
++    const r = fire(st, "드레인펀치"); const d2 = r.followUpHitDamage, d1 = r.damage - d2, h1 = Math.round(d1 * 0.5), h2 = Math.round(d2 * 0.5), max = st.a.maxHp, R = R8(max);
+     const want = Math.min(max, Math.min(max, hp0 + h1) - R + h2) - R;
+     return d2 > 0 && r.drainHealAmount === h1 + h2 && st.a.currentHp === want ? true : JSON.stringify({ d1, d2, heal: r.drainHealAmount, want, hp: st.a.currentHp });
+   });
+diff --git a/src/lib/battle/ai/moveDamage.ts b/src/lib/battle/ai/moveDamage.ts
+index 21b5c74..386a9db 100644
+--- a/src/lib/battle/ai/moveDamage.ts
++++ b/src/lib/battle/ai/moveDamage.ts
+@@ -236,8 +236,8 @@ function selfHpRateOf(ctx: MoveHitContext, move: Move, estimate: MoveHitEstimate
+     loss += hit * hitsPerUse(move, attackerAbility) * perHit;
+   }
+   if (move.drainFraction !== undefined) {
+-    const drained = dealt * move.drainFraction * getDrainHealMultiplier(attackerItem);
+-    loss += defenderAbility?.reverseDrainHealsToDamage ? drained : -drained;
++    const drained = dealt * move.drainFraction;
++    loss += defenderAbility?.reverseDrainHealsToDamage ? drained : -drained * getDrainHealMultiplier(attackerItem);
+   }
+   if (attackerItem?.damageDealtHealDenominator) loss -= dealt / attackerItem.damageDealtHealDenominator;
+   return loss / maxHp;
+diff --git a/src/lib/battle/hitResolution.ts b/src/lib/battle/hitResolution.ts
+index e67b36d..419748f 100644
+--- a/src/lib/battle/hitResolution.ts
++++ b/src/lib/battle/hitResolution.ts
+@@ -845,14 +845,16 @@ function applyDrainHeal(c: HitCtx) {
+   const dealt = c.actualDamageDealt - c.drainAccountedDamage;
+   c.drainAccountedDamage = c.actualDamageDealt;
+   if (c.delayedHit || !c.isDamaging || dealt <= 0 || c.effectiveMove.drainFraction === undefined) return;
+-  const rawDrain = healWithBigRoot(Math.floor(dealt * c.effectiveMove.drainFraction), c.attackerItem);
++  const f = c.effectiveMove.drainFraction;
++  const base = c.hitSubstitute ? Math.ceil(dealt * f) : Math.round(dealt * f);
+   if (c.defenderAbility?.reverseDrainHealsToDamage) {
+-    const ooze = Math.min(c.attacker.currentHp, rawDrain);
++    if (c.attackerAbility?.negatesIndirectDamage) return;
++    const ooze = Math.min(c.attacker.currentHp, base);
+     c.attacker.currentHp -= ooze;
+     c.liquidOozeDamage += ooze;
+     c.liquidOozeAbilityName = c.defenderAbility.name;
+   } else {
+-    const heal = hasVolatile(c.attacker.volatile, "healBlock") ? 0 : rawDrain;
++    const heal = hasVolatile(c.attacker.volatile, "healBlock") ? 0 : healWithBigRoot(base, c.attackerItem);
+     c.drainHealAmount += heal;
+     c.attacker.currentHp = Math.min(c.attacker.maxHp, c.attacker.currentHp + heal);
+   }

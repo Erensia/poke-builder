@@ -136,16 +136,29 @@ function environmentResidual(state: BattleState, fighter: BattleFighterState, op
   const ability = abilityOf(fighter);
   const magicGuard = !!ability?.negatesIndirectDamage;
   const item = effectiveHeldItem(fighter, state);
-  if (item?.endOfTurnHealDenominator) result.permanent -= Math.floor(maxHp / item.endOfTurnHealDenominator);
+  // 회복봉인(8.3 A3): 남은 봉인 턴 동안은 턴 종료 회복이 없다 — 회복 항목마다 그 기간만큼 상쇄 항목(+)을 더한다(엔진은 해제 후 다시 회복)
+  const blockedTurns = hasVolatile(fighter.volatile, "healBlock") ? (fighter.volatile.active.healBlock?.turnsRemaining ?? 0) : 0;
+  const cancelHeal = (amount: number, sourceTurns: number) => {
+    if (blockedTurns > 0 && amount > 0) result.timed.push({ amount, turns: Math.min(blockedTurns, sourceTurns) });
+  };
+  if (item?.endOfTurnHealDenominator) {
+    const leftovers = Math.floor(maxHp / item.endOfTurnHealDenominator);
+    result.permanent -= leftovers;
+    cancelHeal(leftovers, Infinity);
+  }
   if (hasVolatile(fighter.volatile, "saltCure") && !magicGuard) {
     const heavy = fighter.types.some((t) => t === "강철" || t === "물");
     result.permanent += Math.floor(maxHp / (heavy ? 8 : 16));
   }
   const fieldHeal = state.field && isGrounded(state, fighter, ability) ? computeFieldEndOfTurnHeal(state.field, maxHp) : 0;
-  if (fieldHeal > 0) result.timed.push({ amount: -fieldHeal, turns: state.fieldTurnsRemaining ?? Infinity });
+  if (fieldHeal > 0) {
+    result.timed.push({ amount: -fieldHeal, turns: state.fieldTurnsRemaining ?? Infinity });
+    cancelHeal(fieldHeal, state.fieldTurnsRemaining ?? Infinity);
+  }
   const weather = activeWeather(state);
   if (weather) {
-    const turns = state.weatherTurnsRemaining ?? Infinity;
+    // 날씨는 턴 종료 효과보다 먼저 줄어 마지막 턴에는 피해·회복이 없다(8.3 A1) — 효과가 남은 턴보다 하나 적다
+    const turns = (state.weatherTurnsRemaining ?? Infinity) - 1;
     let amount = 0;
     if (
       weather === "모래바람" &&
@@ -156,21 +169,28 @@ function environmentResidual(state: BattleState, fighter: BattleFighterState, op
       amount += Math.floor(maxHp / 16);
     }
     const heal = ability?.weatherEndOfTurnHealDenominator;
-    if (heal?.weather === weather) amount -= Math.floor(maxHp / heal.denominator);
+    if (heal?.weather === weather) {
+      const healAmount = Math.floor(maxHp / heal.denominator);
+      amount -= healAmount;
+      cancelHeal(healAmount, turns);
+    }
     const damage = ability?.weatherEndOfTurnDamageDenominator;
     if (damage?.weather === weather && !magicGuard) amount += Math.floor(maxHp / damage.denominator);
-    if (amount !== 0) result.timed.push({ amount, turns });
+    if (amount !== 0 && turns > 0) result.timed.push({ amount, turns });
   }
   if (hasVolatile(fighter.volatile, "bound") && !magicGuard) {
     const binderItem = opponent ? effectiveHeldItem(opponent, state) : undefined;
     const amount = Math.floor(maxHp / (binderItem?.bindDamageDenominator ?? 8));
-    result.timed.push({ amount, turns: fighter.volatile.active.bound!.turnsRemaining ?? Infinity });
+    // 마지막 틱(turnsRemaining 1)은 피해 없이 해제되므로 피해 턴은 turnsRemaining − 1(8.3 D3-fix-21)
+    const turns = (fighter.volatile.active.bound!.turnsRemaining ?? Infinity) - 1;
+    if (turns > 0) result.timed.push({ amount, turns });
   }
   return result;
 }
 
 /** 자뭉열매·오랭열매: HP 절반 이하에서 한 번 회복(숙성 2배) — 버티는 HP에 더한다. 긴장감(상대)이면 못 먹는다 */
 function thresholdBerryHp(state: BattleState, fighter: BattleFighterState, opponent: BattleFighterState | undefined): number {
+  if (hasVolatile(fighter.volatile, "healBlock")) return 0; // 회복봉인 중엔 열매를 먹지 않는다(8.3 A3)
   if (fighter.itemConsumed || (opponent && abilityOf(opponent)?.preventsOpponentBerries)) return 0;
   const item = effectiveHeldItem(fighter, state);
   if (!item?.healsBelowHalfHpDenominator && !item?.healsBelowHalfHpFlat) return 0;
@@ -208,7 +228,8 @@ function volatileResidualFraction(fighter: BattleFighterState, hp: number, oppon
     const opponentAbility = abilityOf(opponent);
     if (!opponentAbility?.negatesIndirectDamage) {
       const drained = Math.floor(opponent.maxHp / LEECH_SEED_DENOMINATOR);
-      damage += opponentAbility?.reverseDrainHealsToDamage ? drained : -drained;
+      // 해감액 피해는 매직가드면 없다(회복도 없음 — finishTurn applyLeechSeedDamage와 같게, 8.3 D3-fix-98)
+      damage += opponentAbility?.reverseDrainHealsToDamage ? (ability?.negatesIndirectDamage ? 0 : drained) : -drained;
     }
   }
   return damage / hp;
@@ -267,11 +288,15 @@ function confusionTurns(fighter: BattleFighterState): number {
 }
 
 /**
- * 혼란 자멸 1회 데미지(최대 HP 대비) — preHitEffects와 같은 식(자기 실능끼리 위력 40 물리, 난수 중간값).
+ * 혼란 자멸 1회 데미지(최대 HP 대비) — preHitEffects와 같은 식(자기 실능·자기 랭크끼리 위력 40 물리, 난수 중간값).
  */
 function confusionSelfHitFraction(fighter: BattleFighterState): number {
   if (fighter.maxHp <= 0) return 0;
-  const hit = computeDamage(fighter.realStats, fighter.realStats, fighter.types, CONFUSION_SELF_HIT_MOVE, { randomRoll: 0.925 });
+  const hit = computeDamage(fighter.realStats, fighter.realStats, fighter.types, CONFUSION_SELF_HIT_MOVE, {
+    attackerStages: fighter.stages,
+    defenderStages: fighter.stages,
+    randomRoll: 0.925,
+  });
   return (hit?.damage ?? 0) / fighter.maxHp;
 }
 

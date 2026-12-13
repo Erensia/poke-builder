@@ -15,10 +15,28 @@ import type { StatusConditionState, VolatileCondition } from "./status";
  * 독압정 층수)는 §6에서 채운다 — S1 시점엔 스텔스록·압정뿌리기만 기존 불리언과 1:1 대응
  * (`spikesLayers`는 0 또는 1).
  */
+/** 고속스핀·킬러스핀이 지운 설치물 종류(8.3 B7) */
+export type SpinClearedHazard = "spikes" | "toxicSpikes" | "stealthRock" | "stickyWeb";
+/** 고속스핀·킬러스핀(`hazardClear: "spin"`)이 명중해서 실제로 지운 것 — 지운 것만 담는다. 키 순서 = Showdown 처리 순서(씨뿌리기 → 설치물 → 속박) */
+export interface SpinCleared {
+  leechSeed?: true;
+  /** 압정뿌리기 → 독압정 → 스텔스록 → 끈적끈적네트 순(Showdown 고정 목록) */
+  hazards?: SpinClearedHazard[];
+  bound?: true;
+}
+
+/** 설치물 종류(8.3 D3-fix-41 — 설치 순서 기록·발동 핸들러의 키) */
+export type HazardKind = "stealthRock" | "spikes" | "toxicSpikes" | "stickyWeb";
+
 export interface HazardState {
+  /**
+   * 이 편에 설치물을 처음 깐 순서(마지막에 깐 것이 맨 뒤, 8.3 D3-fix-41). 선택 필드 — 없거나 일부가 빠지면 기본 순서(스텔스록 → 압정 → 독압정 → 네트)로 채운다(`hazardEntryOrder`).
+   * 제자리 변경하지 않고 `layHazard`로만 새 배열로 바꾼다(cloneSide가 배열을 공유해도 안전). 지워진 항목이 남아 있어도 읽을 때 "현재 깔린 것만" 거른다.
+   */
+  order?: HazardKind[];
   /** 스텔스록(1장 고정). 등장 시 바위 상성 배율로 데미지(§6). */
   stealthRock: boolean;
-  /** 압정뿌리기 층수 0~3. 등장 시 1→1/16 · 2→1/8 · 3→1/4 데미지(§6). 비접지는 무시. */
+  /** 압정뿌리기 층수 0~3. 등장 시 1→1/8 · 2→1/6 · 3→1/4 데미지(§6, 8.3 D3-fix-39에서 Showdown 비율로 정정). 비접지는 무시. */
   spikesLayers: number;
   /** 독압정 층수 0~2. 1→독 · 2→맹독(§6). 독타입 등장 시 해제. 비접지는 무시. */
   toxicSpikesLayers: number;
@@ -27,6 +45,13 @@ export interface HazardState {
 }
 
 export type FighterKey = "a" | "b";
+
+/** 오기·승기 발동 1건 — 상대가 낸 하락 하나마다 하나. delta는 실제로 오른 랭크(이미 상한이면 0 → "더 이상 올라가지 않는다!") */
+export interface DropReactionRise {
+  side: FighterKey;
+  stat: BattleStatKey;
+  delta: number;
+}
 
 /** 이번 턴 행동이 왜 못 나갔는지. 있으면 hit/damage 등은 의미 없다 */
 export type ActionBlockReason =
@@ -37,6 +62,7 @@ export type ActionBlockReason =
   | "attract"
   | "psychicFieldPriority"
   | "queenlyMajesty"
+  | "pranksterImmune"
   | "usageCondition"
   | "moveRestricted";
 
@@ -46,10 +72,25 @@ export type ActionBlockReason =
  * 저주받은바디=기술 봉인 / 나쁜손버릇·미라·떠도는영혼·모래뿜기). 랭크류·반격뎀은 타마다,
  * 나머지는 실제 발동한 그 타에 한 번만 담긴다. 단타 기술은 이 구조를 안 쓰고 기존 집계 필드 사용.
  */
+/** 8.3 D3-fix-53 싱크로(공격측 보유자) — 방어측 효과로 걸린 상태이상을 그 효과의 주인(방어측)에게 되돌린 기록 */
+export interface SynchronizeReflectLog {
+  status: NonNullable<StatusConditionState["condition"]>;
+  /** 싱크로 특성 이름(공격측 보유자) */
+  abilityName: string;
+  /** 원래 상태이상을 건 출처 — 로그 줄을 그 출처 줄 바로 뒤에 놓는 데 쓴다 */
+  source: "hitTrigger" | "beakBlast" | "protect";
+  /** 복사된 상태이상을 즉시 치료한 회복 열매 이름 */
+  curedItemName?: string;
+}
+
 export interface HitAbilityEvent {
   /** 이 이벤트를 일으킨 방어측 특성 이름 */
   abilityName: string;
   statusOnAttacker?: StatusConditionState["condition"];
+  /** statusOnAttacker를 공격측 싱크로가 방어측에게 되돌렸으면 그 기록(8.3 D3-fix-53) */
+  sync?: SynchronizeReflectLog;
+  /** statusOnAttacker를 공격측 회복 열매가 그 타 안에서 즉시 치료했으면 그 열매 이름(8.3 D3-fix-58) */
+  curedItemName?: string;
   volatileOnAttacker?: VolatileCondition;
   /** 까칠한피부·철가시·유폭·내용물분출 등으로 공격자가 이 타에 입은 데미지 합 */
   damageToAttacker?: number;
@@ -79,7 +120,7 @@ export interface FlingEffectResult {
   /** 풀죽음(왕의징표석) */
   flinched?: boolean;
   /** 나무열매를 먹음 — 회복량·풀린 상태이상·풀린 혼란 */
-  berry?: { name: string; healed?: number; curedStatus?: NonNullable<StatusConditionState["condition"]>; curedConfusion?: boolean };
+  berry?: { name: string; healed?: number; restoredPp?: { moveName: string; amount: number }; curedStatus?: NonNullable<StatusConditionState["condition"]>; curedConfusion?: boolean };
   /** 하양허브(떨어진 능력 복구)·멘탈허브(헤롱헤롱·도발·트집·앙코르·사슬묶기 해제) */
   herb?: { name: string };
 }
@@ -115,6 +156,8 @@ export interface ActionLogEntry {
   attackerRemainingHp: number;
   inflictedStatus?: StatusConditionState["condition"];
   inflictedVolatile?: VolatileCondition;
+  /** 부자유친 첫 타의 상태이상·혼란을 열매(멘탈허브)가 치료한 뒤 둘째 타가 다시 건 것(8.3 D3-fix-118) */
+  reinflictedAfterBerry?: NonNullable<StatusConditionState["condition"]> | VolatileCondition;
   /**
    * 상태이상이 나았으면(물거품아리아 등 치료 기술, 불꽃타입 데미지 기술의 해동, 잠듦/얼음의
    * 자연 해제, thawsUserOnUse 기술 사용) 그 상태이상 종류. curedStatusTarget으로 누구의 상태인지 구분.
@@ -135,6 +178,8 @@ export interface ActionLogEntry {
   blockedBySubstituteMoveName?: string;
   /** 가루/포자 기술을 풀타입 상대에게 써서 통하지 않았으면 그 기술 이름 */
   powderBlockedMoveName?: string;
+  /** 방진이 가루 기술을 막았을 때 특성 이름(8.3 D3-fix-68) — 풀 타입이 막았으면 powderBlockedMoveName만 */
+  powderBlockedByAbilityName?: string;
   /** 이 행동으로 defender가 쓰러졌으면 true */
   fainted: boolean;
   /** 혼란 자멸로 스스로 쓰러졌으면 true */
@@ -163,6 +208,8 @@ export interface ActionLogEntry {
   bouncedMoveName?: string;
   /** 매직미러 반사를 일으킨 특성 이름(매직미러) — 로그 문구용 */
   bouncedByAbilityName?: string;
+  /** 매직미러로 되받은 쪽이 회복봉인·지옥찌르기·중력 때문에 그 기술을 못 썼으면 그 사유(8.3 D3-fix-99) */
+  bouncerRestrictionKind?: "healBlock" | "throatChop" | "gravity";
   /**
    * 인분처럼 방어측 특성이 이 기술의 추가효과를 무산시켰으면 그 특성 이름. 실제로 무산된 추가효과가
    * 하나라도 있을 때만 채워진다(추가효과가 없는 기술엔 안 뜬다).
@@ -228,6 +275,8 @@ export interface ActionLogEntry {
   enduredItemName?: string;
   /** 옹골참 덕분에 기절할 데미지를 버티고 HP 1로 남았으면 그 특성 이름 */
   enduredAbilityName?: string;
+  /** 오기·승기(8.3 D3-fix-57 E8-48) — 상대가 낸 하락 하나마다 오른 랭크(상한이면 delta 0). side = 특성 보유자 쪽 */
+  dropReactionRises?: DropReactionRise[];
   /** 하양허브 — 이번 행동의 주체(자신) 쪽에서 발동했으면 그 도구 이름 */
   restoredStatsSelfItemName?: string;
   /** 하양허브 — 상대 쪽에서 발동했으면 그 도구 이름 */
@@ -244,6 +293,8 @@ export interface ActionLogEntry {
     damagePercent: number;
     critical: boolean;
     abilityEvent?: HitAbilityEvent;
+    /** 이 타 뒤에 먹은 HP 회복 열매(8.3 D3-fix-114) — 화면이 타 사이에 찍는다. 행동 단위 Attacker/DefenderBerryHeal 필드와 겹치지 않는다 */
+    berries?: HitBerryHeal[];
   }[];
   /** 공중날기 등 차지 기술의 준비 턴(1턴째)이면 true — 데미지 없이 "숨었다"만 기록 */
   charging?: boolean;
@@ -260,6 +311,8 @@ export interface ActionLogEntry {
   berryReducedDamageItemName?: string;
   /** 과사열매: 이번 행동으로 PP가 0이 된 기술의 PP를 복구했으면 그 도구 이름 */
   leppaRestoredPpItemName?: string;
+  /** 배틀스위치(킬가르도)로 이 행동에서 폼이 바뀌었으면 바뀐 폼. 기술 사용·실패 줄보다 앞에 "폼체인지" 줄로 보인다(8.3 A6) */
+  stanceChange?: { to: "shield" | "blade" };
   /** 노말주얼 등 타입 젬: 이번 기술로 소모되며 위력을 올렸으면 그 도구 이름 */
   ateGemItemName?: string;
   /** 풍선: 데미지를 받아 터져서 소모됐으면 그 도구 이름 */
@@ -327,6 +380,8 @@ export interface ActionLogEntry {
   tailwindSetFailed?: boolean;
   /** 꿀꺽(트랙 M1)이 비축이 없어 실패했으면 true */
   stockpileHealFailed?: boolean;
+  /** 힘흡수가 상대 공격 −6이라 실패했으면 true(8.3 D3-fix-75) */
+  strengthSapFailed?: boolean;
   /** 리사이클(트랙 M1)로 되찾은 도구 이름 / 되찾을 도구가 없어 실패했으면 true */
   recycledItemName?: string;
   recycleFailed?: boolean;
@@ -353,12 +408,20 @@ export interface ActionLogEntry {
   transformedIntoName?: string;
   /** 변신을 썼지만 이미 변신 상태라 실패했으면 true */
   transformFailed?: boolean;
+  /** 지휘(8.3 D3-fix-117): 성공하면 상대가 바로 다시 쓸 기술 id — 다음 행동으로 끼워진다 */
+  instructedMoveId?: string;
+  /** 지휘가 실패했으면 true(직전 기술 없음·지휘 불가 기술·모으기·반동·PP 0·부리캐논/힘껏펀치를 고름) */
+  instructFailed?: boolean;
+  /** 지휘를 받아 끼워진 행동이면 true — 화면은 기술 줄 앞에 "○○의 지시로 △△는 기술을 사용했다!" */
+  instructed?: boolean;
   /** 우격다짐(또는 같은 축의 특성)이 이번 기술의 부가효과를 없애고 위력을 올렸으면 그 특성 이름 */
   sheerForceAbilityName?: string;
   /** 이 행동(상대를 공격)으로 상대의 대타가 이번 타격에 깨졌으면 true */
   substituteBroke?: boolean;
-  /** 이 행동의 데미지가 상대의 대타로 흡수됐으면(=본체 HP는 그대로) true */
+  /** 이 행동의 타 하나 이상이 상대의 대타로 흡수됐으면 true(연속기·부자유친은 깨진 뒤 본체 타가 이어질 수 있다 — bodyHitAfterSubstitute) */
   hitSubstitute?: boolean;
+  /** 대타가 깨진 뒤 본체에 닿은 타가 있었다(연속기·부자유친, 8.3 D3-fix-84) */
+  bodyHitAfterSubstitute?: boolean;
   /** 난동(ver.1.9): 이번 행동으로 난동을 끝까지 마쳤다 / 그 결과 혼란에 빠졌다 / 소란으로 깨운 포켓몬 종 id */
   rampageEnded?: boolean;
   rampageConfused?: boolean;
@@ -383,6 +446,10 @@ export interface ActionLogEntry {
    * (확률 부가효과 제외). 명중률/회피율도 담는다(2.3 B3).
    */
   opponentStatDrops?: { stat: BattleStatKey | AccuracyEvasionKey; delta: number }[];
+  /** 막말내뱉기 교체(fix-108): 대상 랭크가 바뀜(차단·반사 뒤, 승기·하양허브 앞) */
+  targetStatChanged?: boolean;
+  /** 막말내뱉기 교체(fix-108): 대상 특성이 미러아머 */
+  targetMirrorArmor?: boolean;
   /**
    * 골드러시·오버히트·용성군 등이 자기 자신의 랭크를 실제로 내린 것(§4-6). delta는 내려간
    * 칸 수(양수) — opponentStatDrops와 같은 포맷, 주어만 항상 actorName. 확정 하락만(확률
@@ -394,6 +461,13 @@ export interface ActionLogEntry {
    * (블래키가 이미 맹독인 번치코에게 맹독 재시전 등). "그러나 실패했다!" 문구용.
    */
   statusInflictFailed?: boolean;
+  /**
+   * 상태이상 전용 변화기가 면역에 막혀 아무것도 못 했을 때의 사유(8.3 D3-fix-46 E8-24). kind "ability" = 특성(abilityName) 문구, "other" = 타입·필드·신비의부적·쾌청 얼음·소란피기
+   * ("효과가 없는 것 같다…"). self = 자기 자신에게 거는 기술(잠자기). 데미지 기술의 부가 효과는 채우지 않는다.
+   */
+  statusBlocked?: { status: StatusConditionState["condition"] & string; kind: "ability" | "other"; abilityName?: string; self?: boolean };
+  /** 상성 면역을 존중하는 변화기(전기자석파)가 대상의 타입에 무효였다 — 직접 사용·매직미러 반사 공통("효과가 없는 것 같다", 8.3 D3-fix-95) */
+  statusMoveTypeImmune?: boolean;
   /** 미러아머(reflectsOpponentStatDrops)가 이번 기술의 상대 랭크다운을 시전자에게 되받아쳤으면 그 특성 이름 */
   reflectedStatDropAbilityName?: string;
   /** reflectedStatDropAbilityName이 되돌린 랭크다운(시전자에게 적용된 것) — stat·폭(양수) */
@@ -420,6 +494,8 @@ export interface ActionLogEntry {
   enduredProtectMoveName?: string;
   /** 킹실드/니들가드가 접촉기를 막아 공격측에게 반동(랭크변화 또는 데미지)을 걸었으면 그 기술 이름 */
   protectContactPenaltyMoveName?: string;
+  /** 페인트·고스트다이브가 해제한 상대의 방어 기술 이름(8.3 D3-fix-103) */
+  brokeProtectMoveName?: string;
   /** 니들가드가 접촉기를 막아 공격측이 입은 데미지(currentHp에 이미 반영됨) */
   protectContactDamage?: number;
   /** 부자유친 추가타로 낸 데미지(총 damage에 이미 합산돼 있음 — 몇 대인지 구분용) */
@@ -438,6 +514,13 @@ export interface ActionLogEntry {
   defenderBerryHealItemName?: string;
   /** 정전기/불꽃몸처럼 방어측 특성이 발동해 공격자에게 주 상태이상을 걸었으면 그 상태이상 */
   abilityInflictedStatusOnAttacker?: StatusConditionState["condition"];
+  /** 공격측 싱크로가 방어측 효과(접촉 반응·부리캐논·토치카)로 걸린 상태이상을 방어측에게 되돌렸으면 그 기록(8.3 D3-fix-53) */
+  synchronizedOnDefender?: SynchronizeReflectLog;
+  /** 접촉 반응·부리캐논·토치카로 공격측에 걸린 상태이상을 공격측 회복 열매가 즉시 치료했으면 그 열매 이름과 출처(8.3 D3-fix-58). 다단히트는 걸린 그 타에서 치료된다 */
+  reactionStatusCuredItemName?: string;
+  reactionStatusCuredSource?: SynchronizeReflectLog["source"];
+  /** 방어측 싱크로(또는 내던지기)로 공격측에 복사된 상태이상을 공격측 회복 열매가 즉시 치료했으면 그 열매 이름(8.3 D3-fix-53) */
+  synchronizedAttackerCuredItemName?: string;
   /** abilityInflictedStatusOnAttacker를 건 특성 이름 */
   abilityInflictedStatusAbilityName?: string;
   /** 헤롱헤롱바디처럼 방어측 특성이 발동해 공격자에게 행동방해(volatile)를 걸었으면 그 종류 */
@@ -518,6 +601,8 @@ export interface ActionLogEntry {
   soulBeatHpCost?: number;
   /** 소울비트 — 현재 HP가 소비량 이하라 실패했으면 true */
   soulBeatFailed?: boolean;
+  /** 배북·소울비트 — 오를 랭크가 없어(이미 한계) 비용 없이 실패했으면 true(8.3 D3-fix-89) */
+  costStatsMaxedFailed?: boolean;
   /** 떠도는영혼 — 접촉 피격으로 공격자와 특성을 맞바꿨으면 true */
   wanderingSpiritSwapped?: boolean;
   /** 모래뿜기 — 피격으로 날씨를 바꿨으면 그 날씨 */
@@ -550,12 +635,14 @@ export interface ActionLogEntry {
   changedOwnTypeTo?: PokemonType;
   /** changedOwnTypeTo를 발동시킨 특성 이름 */
   changedOwnTypeAbilityName?: string;
-  /** 전광쌍격(Move.losesTypeAfterUse): 사용 후 사라진 자신의 타입(명중·빗나감 무관) */
+  /** 전광쌍격(Move.losesTypeAfterUse): 맞힌 뒤 실제로 사라진 자신의 타입(빗나감·방어·무효·실패면 없음) */
   lostTypeAfterUse?: PokemonType;
   /** 대검돌격(Move.glaiveRush): 이 기술을 써서 "다음 행동 전까지 피격 필중·피해 2배" 상태가 됐으면 true */
   glaiveRushArmed?: boolean;
   /** 코트체인지(Move.swapsSideEffects): 양쪽 진영의 설치물·스크린을 맞바꿨으면 true */
   courtChangeDone?: boolean;
+  /** 코트체인지를 썼지만 바꿀 편 효과가 양쪽 다 없어 실패했으면 true */
+  courtChangeFailed?: boolean;
   /**
    * 안개제거(Move.defogsField): 양쪽 진영의 설치물·스크린·신비의부적과 필드를 실제로 하나 이상
    * 없앴으면 true(이미 아무것도 없었으면 조용히 생략, 2.3 B3).
@@ -595,6 +682,8 @@ export interface ActionLogEntry {
   fickleBeamEmpowered?: boolean;
   /** 정리정돈 — 명중해서 설치물·대타를 정리했으면 true ("정리정돈 끝!" 문구용) */
   tidyUpDone?: boolean;
+  /** 고속스핀·킬러스핀 — 명중해서 사용자 편 설치물·사용자의 씨뿌리기·속박을 지웠으면 그 목록(8.3 B7). 지운 것이 없으면 키가 없다(저장 로그·해시 불변) */
+  spinCleared?: SpinCleared;
   /** 소금절이 — 명중해서 상대를 소금절이 상태로 만들었으면 true */
   saltCureApplied?: boolean;
 }
@@ -604,6 +693,17 @@ export interface EndOfTurnLogEntry {
   actor: FighterKey;
   /** 미래예지가 이번 턴 종료에 들어갔으면 그 기술 이름(damage·remainingHp에 결과) */
   futureSightMoveName?: string;
+  /** 미래예지 적중 결과(8.3 A4): 빗나감(회피·무적 은신) / 급소 / 대타가 맞음("broke"면 대타가 깨짐) / 타입 면역 */
+  futureSightMiss?: true;
+  futureSightCritical?: true;
+  futureSightSubstitute?: "hit" | "broke";
+  futureSightImmune?: true;
+  /** 미래예지 적중으로 대상의 위기회피가 발동했다(8.3 A4-b) — 그 특성 이름. 교체 요구는 턴 종료 뒤 `forcedSwitch`로 전달된다 */
+  futureSightExitAbilityName?: string;
+  /** 미래예지 적중으로 대상의 레드카드가 발동해 카드가 소모됐다(8.3 A4-b) — 그 도구 이름. 사용자 교체는 턴 종료 뒤 `SwitchLogEntry.endOfTurn` */
+  futureSightRedCardItemName?: string;
+  /** 사용자가 필드에 있을 때 생명의구슬 같은 도구 때문에 입은 반동(damage·remainingHp는 사용자 쪽 값) — actor는 사용자 쪽 */
+  itemRecoilItemName?: string;
   damage: number;
   remainingHp: number;
   fainted: boolean;
@@ -641,6 +741,10 @@ export interface EndOfTurnLogEntry {
   liquidOozeDamage?: boolean;
   /** 희망사항이 발동해 회복한 양 */
   wishHeal?: number;
+  /** 희망사항이 이루어졌지만 회복이 0이었음(HP 가득·회복봉인) — "회복할 HP가 없었다" 줄용 */
+  wishNoHeal?: boolean;
+  /** 이번 턴 종료로 풀린 휘발성 상태(8.3 A3 — 회복봉인만. 지옥찌르기는 Showdown도 표시가 없어 기록하지 않는다) */
+  volatileEnded?: "healBlock";
   /** 자뭉열매/오랭열매가 턴 종료 시점에 발동해 회복한 양 */
   berryHeal?: number;
   /** berryHeal을 준 도구 이름 */
@@ -670,6 +774,10 @@ export interface EndOfTurnLogEntry {
   saltCureHeavy?: boolean;
   /** 물엿범벅(시럽봄): 턴 종료 시 스피드가 1랭크 떨어졌으면 true */
   syrupCoatDrop?: boolean;
+  /** 오기·승기: 턴 끝 지속 하락(물엿범벅·문어굳히기)에 반응해 오른 랭크(8.3 D3-fix-57 E8-48) */
+  dropReactionRises?: DropReactionRise[];
+  /** 하양허브: 턴 끝에 떨어진 랭크(명중·회피 포함)를 원래대로 되돌렸으면 그 도구 이름(8.3 D3-fix-57 R1) */
+  whiteHerbItemName?: string;
   /** 문어굳히기(octolock): 턴 종료 시 방어·특수방어가 1랭크씩 떨어졌으면 true */
   octolockDrop?: boolean;
   /** 멸망의노래 카운트 안내(F-4) — 이번 턴 종료 시점의 남은 카운트(3→2→1) */
@@ -680,10 +788,21 @@ export interface EndOfTurnLogEntry {
   cheekPouchHeal?: number;
   /** 수확: 턴 종료 시 되돌린 나무열매 이름 */
   harvestRestoredBerryName?: string;
+  /** 픽업: 턴 종료 시 주운 도구 이름 */
+  pickupItemName?: string;
+  /** 턴 끝 도구 재판정(8.3 D3-fix-96 S3): 지닌 도구가 이 턴 끝에 발동했으면 그 한 줄 */
+  heldItemEffectLine?: string;
   /** 되새김질(ver.1.9 A5): 턴 종료 시 한 번 더 먹은 나무열매 이름(회복량은 berryHeal, 치료는 abilityCuredStatus) */
   cudChewBerryName?: string;
   /** 꼬르륵스위치: 턴 종료 시 바뀐 모양 */
   hungerModeChangedTo?: "full" | "hangry";
+}
+
+/** 메가진화 한 건 — pokemonId는 선언 시점 종(교체 뒤에도 이름 고정), megaForm은 MegaEvolution.form id */
+export interface MegaEvolutionLogEntry {
+  side: FighterKey;
+  pokemonId: string;
+  megaForm: string;
 }
 
 export interface TurnResult {
@@ -732,12 +851,17 @@ export interface TurnResult {
   expiredMagnetRise?: FighterKey[];
   /** 턴 시작 시점에 발생한 안내 문구(의태 타입 변화 등). 없으면 빈 배열 */
   turnStartAnnouncements: string[];
+  /** 이번 턴 시작에 메가진화한 편(8.3 B1). 문구는 turnStartAnnouncements에 있고, 이 필드는 화면 연출이 상태 비교 없이 쓰는 구조화 정보다. 없으면 메가진화 없음 */
+  megaEvolutions?: MegaEvolutionLogEntry[];
   /**
    * 이번 턴 처리된 교체(Phase 8 §3). 한쪽 교체면 1개, 양쪽 교체면 2개, 교체 없으면 빈 배열.
    * 교체 우선도상 항상 기술보다 먼저 처리되므로 로그에서도 actions 앞에 놓는다.
    */
   switches: SwitchLogEntry[];
 }
+
+/** 교체로 등장한 포켓몬에게 발동한 설치물(8.3 B2) — 문구(entryMessages)와 별개로 화면 연출이 읽는 구조화 정보. 문구가 나오는 때와 1:1이고 순서도 문구 순서다 */
+export type EntryHazardTrigger = "stealthRock" | "spikes" | "toxicSpikes" | "stickyWeb" | "toxicSpikesAbsorbed";
 
 /** 이번 턴 한 편에서 일어난 교체(플레이어 선택) — 로그 문구용 */
 export interface SwitchLogEntry {
@@ -748,8 +872,10 @@ export interface SwitchLogEntry {
   outPokemonId: string;
   /** 새로 나온 포켓몬 종 id */
   inPokemonId: string;
-  /** 이 교체로 발생한 등장/퇴장 안내(재생력·자연회복·위협·날씨 등, Phase 8 §4). 없으면 빈 배열 */
+  /** 이 교체로 발생한 등장/퇴장 안내(재생력·자연회복·위협·날씨 등, Phase 8 §4). 없으면 빈 배열. 설치물 발동 문구는 `hazardTriggers`에도 구조화돼 있다 */
   entryMessages: string[];
+  /** 이 교체로 등장하며 발동한 설치물(8.3 B2). 발동이 없으면 키 자체가 없다(저장 로그·해시가 그대로) */
+  hazardTriggers?: EntryHazardTrigger[];
   /**
    * 유턴·볼트체인지·배턴터치로 "사용측 기술 뒤"에 일어난 자체 교체면 true(§7-2). 로그에서 이
    * 교체는 그 편의 기술 줄 다음에 놓는다(선처리 교체는 actions 앞).
@@ -777,6 +903,18 @@ export interface SwitchLogEntry {
    * 시전자 자신이라는 게 다르다. UI가 이 필드 유무로 두 케이스를 가른다.
    */
   redCardItemName?: string;
+  /**
+   * 미래예지 적중으로 대상의 레드카드가 발동해 턴 종료 효과가 끝난 뒤 사용자(`side`)가 끌려나온 교체면 true(8.3 A4-b).
+   * `forced`와 `redCardItemName`도 함께 서지만 `afterMove`는 세우지 않는다 — 행동 기준 렌더러(행동 줄 밑)·연출에 걸리지 않게.
+   */
+  endOfTurn?: true;
+  /**
+   * 위기회피·탈출버튼으로 맞은 방어측(`side`)이 물러난 교체면 true(8.3 A7). `afterMove`도 함께 true. 로그·연출은 이 교체를 `side`의 행동이 아니라
+   * 그 교체를 일으킨 **상대(공격자)의 행동 뒤**에 놓는다 — 홀더는 교체해서 행동하지 않았거나 먼저 행동했을 수 있다.
+   */
+  defenderExit?: true;
+  /** 물러나는 포켓몬이 살아 있다(위기회피 교체 요구로 만든 합성 카드, 8.3 A4-b) — 연출이 나가는 모션을 보인다. 기절한 채 물러나는 교체엔 없다 */
+  outgoingAlive?: true;
 }
 
 /** 한 편이 이번 턴에 하는 행동. 교체는 항상 기술보다 먼저 처리된다(Phase 8 §3). */
@@ -791,3 +929,6 @@ export type TurnAction =
       mega?: boolean;
     }
   | { kind: "switch"; toIndex: number };
+
+/** 연속기 도중 먹은 HP 회복 열매 한 건(8.3 D3-fix-114) */
+export interface HitBerryHeal { side: "attacker" | "defender"; itemName: string; amount: number }

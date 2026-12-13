@@ -23,6 +23,8 @@ export interface AbilityModifierCondition {
    * 특성이라 방어 스탯이 관여하는 물리 데미지에만 영향을 준다. 특수 데미지는 특방을 쓰므로 무관).
    */
   moveCategoryIn?: MoveCategory[];
+  /** 방어자가 이 기술로 읽는 방어 스탯이 이것일 때만(퍼코트·이상한비늘·풀모피 — Showdown은 분류가 아니라 읽는 축으로 ModifyDef를 돌린다: 사이코쇼크도 걸린다) */
+  defenseStatIs?: "def" | "spd";
   /** 이 날씨일 때만 (모래의힘: 모래바람) */
   weatherIs?: WeatherKind;
   /**
@@ -72,8 +74,10 @@ interface AbilityModifier {
    * 데미지 공식에서 곱해지는 단계(2.5 사용자 사례로 확정). 생략하면 offense=위력 단계, defense=방어 스탯 단계.
    *  - "attackStat"(offense): 공격 스탯에 곱해 내림 — 맹화·급류·심록·벌레의알림·선파워
    *  - "final"(defense): 최종 데미지에 곱함(내림 쪽 반올림) — 멀티스케일·복슬복슬·펑크록·파동의방호
+   *  - "attackStat"(defense): 내구력 배율은 그대로 두고 계산만 상대 공격 스탯 ×1/배율로 — 두꺼운지방·수포·내열·정화의소금(Showdown onSourceModifyAtk)
+   *  - "power"(defense): 계산만 상대 기술 위력 ×1/배율로 — 건조피부(Showdown onSourceBasePower)
    */
-  stage?: "attackStat" | "final";
+  stage?: "attackStat" | "final" | "power";
 }
 
 /**
@@ -84,12 +88,11 @@ interface AbilityModifier {
 export interface AbilityHitTrigger {
   /**
    * 발동 조건 — 각 특성의 설명 텍스트를 그대로 축으로 나눴다:
-   *  - "physicalContact": 물리 접촉기만 (정전기·불꽃몸 = "물리 접촉을 받으면")
    *  - "contact": 카테고리 무관 접촉기 전체 (까칠한피부 = "접촉기로 공격해 온")
    *  - "physical": 물리기 전체, 접촉 여부 무관 (깨어진갑옷 = "물리 공격을 받으면")
    *  - "damaging": 데미지를 준 모든 기술 (저주받은바디 = "공격을 받으면")
    */
-  on: "physicalContact" | "contact" | "physical" | "damaging";
+  on: "contact" | "physical" | "damaging";
   /** 기술 자신의 타입이 이 목록에 있을 때만(정의의마음: 악타입) — 생략하면 타입 무관 */
   moveTypeIn?: PokemonType[];
   /** 발동 확률(%). 생략하면 100% 확정(까칠한피부·깨어진갑옷) */
@@ -154,10 +157,10 @@ export interface AbilityHitTrigger {
    */
   setsFieldOnHit?: FieldKind;
   /**
-   * 포자(ver.1.9 A5): 발동하면 이 상태이상 중 하나를 무작위로 공격자에게 건다(독·마비·잠듦 — 본가 9·10·11%를 균등 근사).
-   * 풀 타입·방진(가루 면역) 공격자에겐 무효. on:"contact"·chance와 함께 쓴다.
+   * 포자(ver.1.9 A5, 8.3 D3-fix-113): [상태, 폭] 구간표 — 0~99를 한 번 굴려 앞에서부터 폭만큼 차지한다(Showdown effectspore 잠듦 11·마비 10·독 9).
+   * 풀 타입·방진(가루 면역) 공격자에겐 굴리지 않는다. chance는 쓰지 않는다.
    */
-  inflictsRandomStatusOnAttacker?: StatusCondition[];
+  inflictsRandomStatusOnAttacker?: [StatusCondition, number][];
   /** 독치장(ver.1.9 A5): 물리 기술을 맞으면 공격자 편에 독압정을 한 층 뿌린다(최대 2층). on:"physical"과 함께 쓴다. */
   setsToxicSpikesOnAttackerSide?: boolean;
 }
@@ -284,6 +287,8 @@ export interface Ability {
   grantsImmunityToTypes?: PokemonType[];
   /** 유연: 이 상태이상 목록에 면역이다(타입 기반 면역과 별개 축). 유연=["paralysis"] */
   immuneToStatuses?: StatusCondition[];
+  /** 리프가드: 날씨가 쾌청일 때 모든 주 상태이상·하품에 걸리지 않는다(이미 걸린 상태이상은 치료하지 않는다) — 8.3 D3-fix-46. 날씨를 넘기는 호출 지점에서만 켜진다 */
+  blocksStatusesInSun?: boolean;
   /**
    * 플라워베일(Flower Veil): 자신이 **풀타입일 때만** 상대의 기술/특성으로 인한 랭크 하락과 주
    * 상태이상을 전부 막는다(클리어바디 5스탯 + 유연 전체 상태이상을 합친 효과). 본가는 자기 편
@@ -327,6 +332,11 @@ export interface Ability {
    * 4세대 로스터의 바리톱스·눈설왕이 보유.
    */
   blocksSound?: boolean;
+  /**
+   * 방진(Overcoat): 가루 기술(수면가루·저리가루·독가루·목화포자·마법가루)과 포자(접촉 반응)에 면역(8.3 D3-fix-68).
+   * 풀 타입 가루 면역과 같은 판정이지만 TryHit 단계라 로그에 특성 이름이 나온다. 틀깨기가 무시한다(breakable).
+   */
+  immuneToPowder?: boolean;
   /**
    * 클리어바디(전체)·괴력집게(공격만)처럼 상대의 기술로 자신의 능력치가 떨어지는 걸 막는다.
    * 비워두면(undefined) 이 특성은 아무 스탯도 막지 않는다. 클리어바디는 5스탯 전부,
@@ -470,12 +480,6 @@ export interface Ability {
    * 적용하지 않고 그 다음 턴부터 매 턴 종료 시 적용한다.
    */
   boostsSpeedEachTurnEnd?: boolean;
-  /**
-   * 관통드릴: 접촉기를 쓸 때 상대의 방어/특방 랭크 "상승분"을 무시하고(마이너스는 그대로 페널티로
-   * 적용 — 날카로운눈의 회피율 처리와 같은 패턴), 최종 데미지가 상대 최대 HP의 이 비율보다
-   * 낮으면 그 비율만큼으로 끌어올린다(최소 데미지 보장).
-   */
-  contactIgnoresDefenseBoostAndGuaranteesMinDamageFraction?: number;
   /** 프레셔: 상대가 이 포켓몬을 대상으로 기술을 쓸 때마다 PP를 이 값만큼 추가로 더 소모시킨다. */
   extraPpCostWhenTargeted?: number;
   /**
@@ -543,10 +547,10 @@ export interface Ability {
    */
   raisesCritStageBy?: number;
   /**
-   * 스나이퍼: 자신의 공격이 급소에 맞았을 때의 데미지 배율을 기본값(1.5) 대신 이 값(스나이퍼=2.25)
-   * 으로 쓴다. computeDamage의 critDamageMultiplier로 넘어간다.
+   * 스나이퍼: 자신의 공격이 급소에 맞았을 때 최종 보정 체인(상성 뒤)에 곱하는 추가 배율(스나이퍼=1.5). 급소 자체의 ×1.5
+   * (난수 앞, 내림)와 별개 단계다(8.3 D3-fix-6, Showdown sniper.onModifyDamage). 옛 이름 critDamageMultiplier(2.25를 급소 단계에 한 번에 곱함)를 대체한다.
    */
-  critDamageMultiplier?: number;
+  critFinalMultiplier?: number;
   /**
    * 조가비갑옷·전투무장: 자신이 방어측일 때 상대의 공격이 급소에 맞지 않는다(alwaysCrit 기술도
    * 포함해 전부 막는다 — 본가 규칙). resolveHit의 급소 판정에서 이 특성이면 항상 비급소로 고정.
@@ -631,6 +635,8 @@ export interface Ability {
    * delta를 부호 반전한다.
    */
   invertsStatChanges?: boolean;
+  /** 단순(Simple): 이 포켓몬의 능력치 랭크 변화량이 2배가 된다(8.3 D3-fix-74). 심술꾸러기와 같은 경로(`stageChangeFactor`)로 곱한다. */
+  doublesStatChanges?: boolean;
   /**
    * 의태(Mimicry): 필드 상태에 따라 자신의 타입이 바뀐다 — 일렉트릭필드→전기, 사이코필드→에스퍼,
    * 그래스필드→풀, 미스트필드→페어리, 필드 없음→원래 타입. 배틀 엔진이 턴 시작 시점에
@@ -661,6 +667,8 @@ export interface Ability {
    * 도구를 지녔거나 소비한 나무열매 기록이 없으면 아무 일도 없다.
    */
   restoresBerryEndOfTurn?: { chance: number; sunChance: number };
+  /** 픽업(Pickup): 턴 종료 때 빈손이면 그 턴에 상대가 쓴(`usedItemThisTurn`) 도구를 줍는다(8.3 D3-fix-69) */
+  picksUpItem?: boolean;
   /**
    * 아로마베일(Aroma Veil): 자신을 겨냥한 "마음을 옭아매는" 변화기의 효과를 받지 않는다 —
    * 헤롱헤롱(attract)·도발(taunt)·기술봉인(disable)·앙코르(encore). (본가의 트집·회복봉인은 이
@@ -791,14 +799,18 @@ export interface Ability {
    */
   boostsHighestStatOnKo?: boolean;
   /**
-   * 보이지않는주먹(Unseen Fist, 골루그-메가): 자신이 쓰는 접촉기가 상대의 방어류(방어/판별/킹실드/
-   * 니들가드/토치카 — protectEffect:"block")를 뚫고 명중한다. 단, 그렇게 뚫고 들어간 타는 데미지가
-   * 1/4로 줄고, 상대 방어류의 접촉 성공 시 부가효과(킹실드 공격 -1·니들가드 1/8 데미지·토치카 독)는
-   * 그대로 발동한다(본가와 달리 데미지 페널티가 있는 포챔스판 — 사용자 확정).
+   * 보이지않는주먹(Unseen Fist, 골루그-메가)·관통드릴(Piercing Drill, 몰드류-메가) 공용: 자신이 쓰는 접촉기가 상대의
+   * "방어 효과"를 무시하고 명중한다. **"방어 효과"는 방어 능력치가 아니라 방어류 기술이다** — 방어·판별·킹실드·니들가드·토치카
+   * (protectEffect:"block")와 패스트가드(protectEffect:"blockPriority", 우선도 > 0 기술만 막는 것을 뚫음). 옛 구현이 이 말을 방어
+   * 랭크로 오해했었다(8.3 B9로 정정). 뚫고 들어간 타는 데미지가 ×0.25(4096 반올림·최소 1 — Showdown modify(x, 0.25))로 줄고,
+   * 일격기·고정 데미지는 줄지 않는다(그 경로를 안 거친다). 상대 방어류의 접촉 성공 시 부가효과(킹실드 시전자 공격 -1·니들가드
+   * 시전자 최대 HP 1/8 데미지·토치카 시전자 독)는 **그대로 발동한다** — Showdown은 반응이 없지만 공식 정보를 따른 사용자 결정(2026-11-13).
    */
   contactBypassesProtectAtQuarterDamage?: boolean;
   /** 그림자밟기(ver.1.9 A5): 맞은편 포켓몬은 교체할 수 없다(고스트·아름다운허물·같은 특성은 예외 — isTrappedFromSwitching) */
   trapsOpponent?: boolean;
+  /** 도주(Run Away, 8.3 D3-fix-38): 속박·검은눈빛·페어리록·그림자밟기 등 교체 불가를 모두 무시하고 교체할 수 있다(Showdown champions `runaway.onTrapPokemon`) */
+  ignoresSwitchTrapping?: boolean;
   /** 돌머리(ver.1.9 A5): 반동기(recoilFraction)의 반동 데미지를 받지 않는다(무릎차기류·생명의구슬은 그대로) */
   negatesRecoil?: boolean;
   /** 분노의경혈(ver.1.9 A5): 급소에 맞으면(쓰러지지 않고 대타가 아닐 때) 공격이 +6이 된다 */

@@ -1,0 +1,226 @@
+diff --git a/src/components/DefenseInferenceSections.tsx b/src/components/DefenseInferenceSections.tsx
+index 0de78e2..34f171d 100644
+--- a/src/components/DefenseInferenceSections.tsx
++++ b/src/components/DefenseInferenceSections.tsx
+@@ -6,7 +6,6 @@ import {
+   TOXIC_ID,
+   ITEM_END_TURN_IDS,
+ } from "../lib/defenseInference";
+-import { ATTACK_ITEM_CANDIDATES } from "../lib/attackInference";
+ import type { RowKind } from "../lib/inferenceDraft";
+ import { InfoTooltip } from "./InfoTooltip";
+ import { STAGE_OPTIONS, megaOf } from "./defenseInferenceHelpers";
+@@ -204,7 +203,7 @@ export function ObservationsSection({ s }: { s: ReturnType<typeof useDefenseInfe
+ 
+ /** DefenseInferencePanel의 일부 화면 — 세션(useDefenseInferenceState 결과)에서 필요한 값만 꺼내 쓴다 */
+ export function AssumptionsSection({ s }: { s: ReturnType<typeof useDefenseInferenceState> }) {
+-  const { hasDealtRows, activeAbilityId, setAbilityId, defenderPokemon, anyMega, abilityOptions, itemId, setItemId, defStage, setDefStage, spdStage, setSpdStage, tolerant, setTolerant, hasReceivedRows, activeAtkAbilityId, setAtkAbilityId, anyMegaReceived, atkAbilityOptions, atkItemId, setAtkItemId, atkStage, setAtkStage, spaStage, setSpaStage, oppBurned, setOppBurned, oppSpeed, setOppSpeed, oppAttack, setOppAttack, needsSpeed, needsAttack, fillSpeed, fillAttack } = s;
++  const { hasDealtRows, activeAbilityId, setAbilityId, defenderPokemon, anyMega, abilityOptions, itemId, setItemId, defStage, setDefStage, spdStage, setSpdStage, tolerant, setTolerant, hasReceivedRows, activeAtkAbilityId, setAtkAbilityId, anyMegaReceived, atkAbilityOptions, atkItemOptions, activeAtkItemId, setAtkItemId, atkStage, setAtkStage, spaStage, setSpaStage, oppBurned, setOppBurned, oppSpeed, setOppSpeed, oppAttack, setOppAttack, needsSpeed, needsAttack, fillSpeed, fillAttack } = s;
+   return (
+     <>
+       <section className="dinf-section">
+@@ -278,9 +277,9 @@ export function AssumptionsSection({ s }: { s: ReturnType<typeof useDefenseInfer
+               </label>
+               <label>
+                 상대 공격 보정 도구
+-                <select value={anyMegaReceived ? "" : atkItemId} onChange={(e) => setAtkItemId(e.target.value)} disabled={anyMegaReceived}>
++                <select value={anyMegaReceived ? "" : activeAtkItemId} onChange={(e) => setAtkItemId(e.target.value)} disabled={anyMegaReceived}>
+                   <option value="">{anyMegaReceived ? "메가스톤 (보정 도구 사용 불가)" : "모름 (보정 도구 없음으로 가정)"}</option>
+-                  {ATTACK_ITEM_CANDIDATES.map((item) => (
++                  {atkItemOptions.map((item) => (
+                     <option key={item.id} value={item.id}>
+                       {getItem(item.id)?.name ?? item.id}
+                     </option>
+diff --git a/src/components/useDefenseInferenceState.ts b/src/components/useDefenseInferenceState.ts
+index d5e5ac5..4771469 100644
+--- a/src/components/useDefenseInferenceState.ts
++++ b/src/components/useDefenseInferenceState.ts
+@@ -10,7 +10,7 @@ import {
+   type InferenceInput,
+   type InferenceObservation,
+ } from "../lib/defenseInference";
+-import { ATTACK_ABILITY_CANDIDATES, type AttackInferenceInput, type AttackObservation } from "../lib/attackInference";
++import { ATTACK_ABILITY_CANDIDATES, ATTACK_ITEM_CANDIDATES, type AttackInferenceInput, type AttackObservation } from "../lib/attackInference";
+ import {
+   NEUTRAL_SPEED_CONDITIONS,
+   SPEED_ABILITY_CANDIDATES,
+@@ -86,6 +86,9 @@ export function useDefenseInferenceState({
+   const activeAbilityId = abilityOptions.includes(abilityId) ? abilityId : "";
+   const atkAbilityOptions = defenderPokemon ? relevantAbilities(defenderPokemon, ATTACK_ABILITY_CANDIDATES) : [];
+   const activeAtkAbilityId = atkAbilityOptions.includes(atkAbilityId) ? atkAbilityId : "";
++  // 종 한정 도구(전기구슬)는 그 종일 때만 후보 — 종이 바뀌면 가정 해제
++  const atkItemOptions = ATTACK_ITEM_CANDIDATES.filter((i) => !i.attackStatMultiplierForSpecies || (!!defender.pokemonId && i.attackStatMultiplierForSpecies.speciesIds.includes(defender.pokemonId)));
++  const activeAtkItemId = atkItemOptions.some((i) => i.id === atkItemId) ? atkItemId : "";
+   // 내 포켓몬(받는 쪽)의 실제 최대 HP — 내가 받은 데미지 줄의 "맞기 전 HP" 기본값·검사 안내에 쓴다
+   const myMaxHp = attackerPokemon ? computeRealStats(getEffectiveForm(attackerPokemon, attacker).baseStats, attacker.points, attacker.nature).hp : null;
+ 
+@@ -193,8 +196,8 @@ export function useDefenseInferenceState({
+   // 상대 공격(특공) 역산(3.1 C2-b) — 내 포켓몬이 맞는 쪽, 상대가 때리는 쪽
+   const anyMegaReceived = completeReceived.some((c) => c.obs.megaForm);
+   const attackInput = useMemo<AttackInferenceInput | null>(
+-    () => buildAttackInput({ attacker, defender, completeReceived, anyMegaReceived, activeAtkAbilityId, atkItemId, atkStage, spaStage, oppBurned, weather, field, myScreen, viewMegaForms, opponentSpeed }),
+-    [attacker, defender, completeReceived, anyMegaReceived, activeAtkAbilityId, atkItemId, atkStage, spaStage, oppBurned, weather, field, myScreen, viewMegaForms, opponentSpeed],
++    () => buildAttackInput({ attacker, defender, completeReceived, anyMegaReceived, activeAtkAbilityId, atkItemId: activeAtkItemId, atkStage, spaStage, oppBurned, weather, field, myScreen, viewMegaForms, opponentSpeed }),
++    [attacker, defender, completeReceived, anyMegaReceived, activeAtkAbilityId, activeAtkItemId, atkStage, spaStage, oppBurned, weather, field, myScreen, viewMegaForms, opponentSpeed],
+   );
+   // 상대 스피드 역산(3.1 C2-c) — 선후공 줄은 항상 완성(누가 먼저만 고르면 됨). 조건은 줄마다 다르다.
+   const speedRows = useMemo(() => rows.filter((r) => r.kind === "speed"), [rows]);
+@@ -240,5 +243,5 @@ export function useDefenseInferenceState({
+   const messageCtx = { complete, completeReceived, speedRows, result, pending, attackResult, attackPending, speedResult, speedPending, myMaxHp };
+   const rowMessage = (row: ObservationRow) => rowMessageOf(row, messageCtx);
+ 
+-  return { weather, field, attackerCard, defenderPokemon, defenderForm, dragOverClass, dropProps, defenderActions, dragProps, defender, hasDealtRows, activeAbilityId, setAbilityId, anyMega, abilityOptions, itemId, setItemId, defStage, setDefStage, spdStage, setSpdStage, tolerant, setTolerant, hasReceivedRows, activeAtkAbilityId, setAtkAbilityId, anyMegaReceived, atkAbilityOptions, atkItemId, setAtkItemId, atkStage, setAtkStage, spaStage, setSpaStage, oppBurned, setOppBurned, rows, rowMessage, megas, attackerPokemon, changeKind, updateRow, setMovePickerRow, removeRow, setToxicTurn, updateCond, speedAbilityOptions, anyMegaSpeed, myQuickFeet, addRow, onReset, myMaxHp, pending, attackPending, speedPending, result, attackResult, speedResult, rowIdsByObservation, receivedRowNos, combined, speedRowNos, complete, myScreen, movePickerRow, attacker, oppSpeed, setOppSpeed, oppAttack, setOppAttack, needsSpeed, needsAttack, fillSpeed, fillAttack };
++  return { weather, field, attackerCard, defenderPokemon, defenderForm, dragOverClass, dropProps, defenderActions, dragProps, defender, hasDealtRows, activeAbilityId, setAbilityId, anyMega, abilityOptions, itemId, setItemId, defStage, setDefStage, spdStage, setSpdStage, tolerant, setTolerant, hasReceivedRows, activeAtkAbilityId, setAtkAbilityId, anyMegaReceived, atkAbilityOptions, atkItemOptions, activeAtkItemId, atkItemId, setAtkItemId, atkStage, setAtkStage, spaStage, setSpaStage, oppBurned, setOppBurned, rows, rowMessage, megas, attackerPokemon, changeKind, updateRow, setMovePickerRow, removeRow, setToxicTurn, updateCond, speedAbilityOptions, anyMegaSpeed, myQuickFeet, addRow, onReset, myMaxHp, pending, attackPending, speedPending, result, attackResult, speedResult, rowIdsByObservation, receivedRowNos, combined, speedRowNos, complete, myScreen, movePickerRow, attacker, oppSpeed, setOppSpeed, oppAttack, setOppAttack, needsSpeed, needsAttack, fillSpeed, fillAttack };
+ }
+diff --git a/src/data/items.json b/src/data/items.json
+index 0a182ca..bf02ca5 100644
+--- a/src/data/items.json
++++ b/src/data/items.json
+@@ -190,7 +190,8 @@
+     "flingStatus": "paralysis",
+     "name": "전기구슬",
+     "description": "피카츄의 공격, 특수공격이 2배가 된다.",
+-    "category": "held-item"
++    "category": "held-item",
++    "attackStatMultiplierForSpecies": { "speciesIds": ["피카츄"], "stats": ["atk", "spa"], "multiplier": 2 }
+   },
+   {
+     "id": "기합의띠",
+diff --git a/src/lib/attackInference.ts b/src/lib/attackInference.ts
+index 2e686b7..345ede9 100644
+--- a/src/lib/attackInference.ts
++++ b/src/lib/attackInference.ts
+@@ -59,7 +59,8 @@ export const ATTACK_ITEM_CANDIDATES: Item[] = ITEMS.filter(
+     i.moveCategoryMultiplier !== undefined ||
+     i.powerMultiplier !== undefined ||
+     i.superEffectiveMultiplier !== undefined ||
+-    i.consecutiveSameMoveMultiplier !== undefined,
++    i.consecutiveSameMoveMultiplier !== undefined ||
++    i.attackStatMultiplierForSpecies !== undefined,
+ );
+ 
+ export interface AttackObservation {
+diff --git a/src/lib/battle/finishTurn.ts b/src/lib/battle/finishTurn.ts
+index d569ab5..168e2ef 100644
+--- a/src/lib/battle/finishTurn.ts
++++ b/src/lib/battle/finishTurn.ts
+@@ -262,6 +262,8 @@ function applyFutureSight(ctx: EndOfTurnFighterContext): void {
+     defenderHpIsFull: fighter.currentHp === fighter.maxHp,
+     defenderHasStatusCondition: fighter.status.condition !== null,
+     field: state.field,
++    attackerItem,
++    attackerSpeciesId: src.slot.pokemonId,
+   });
+   // rollHit(preHitEffects)과 같은 판정: 무적 은신(공중날기 등) 중이면 빗나가고, 아니면 명중·회피 랭크로 굴린다
+   const hideType = fighter.chargingMoveId ? getMove(fighter.chargingMoveId)?.chargeHideType : undefined;
+diff --git a/src/lib/battle/preHitEffects.ts b/src/lib/battle/preHitEffects.ts
+index 235de9c..d0d931d 100644
+--- a/src/lib/battle/preHitEffects.ts
++++ b/src/lib/battle/preHitEffects.ts
+@@ -875,6 +875,8 @@ function resolveDynamicMoveType(c: PreHitCtx) {
+     defenderHpIsFull: c.defender.currentHp === c.defender.maxHp,
+     defenderHasStatusCondition: c.defender.status.condition !== null,
+     field: c.state.field,
++    attackerItem: c.attackerItem,
++    attackerSpeciesId: c.attacker.slot.pokemonId,
+   });
+   c.contextEffectiveMove = _d0.effectiveMove;
+   c.abilityOffenseMultiplier = _d0.abilityOffenseMultiplier;
+diff --git a/src/lib/itemEffects.ts b/src/lib/itemEffects.ts
+index 7d862a1..c2d7459 100644
+--- a/src/lib/itemEffects.ts
++++ b/src/lib/itemEffects.ts
+@@ -203,6 +203,13 @@ export function getItemSpeedMultiplier(item: Item | undefined): number {
+  * 초점렌즈: 급소율 랭크에 항상 더해지는 보너스. 대파(critStageBonusForSpecies)는 종족이 목록에
+  * 있을 때만 더해진다 — holderSpeciesId를 안 넘기면(매치업 페이지 등) 그 보너스는 적용 안 된다.
+  */
++/** 전기구슬: 종 한정 공격 스탯 배율. 분류가 물리면 공격, 특수면 특공(바디프레스·속임수도 분류 기준 — Showdown getDamage) */
++export function getItemAttackStatMultiplier(item: Item | undefined, holderSpeciesId: string | undefined, category: Move["category"]): number {
++  const b = item?.attackStatMultiplierForSpecies;
++  if (!b || !holderSpeciesId || !b.speciesIds.includes(holderSpeciesId)) return 1;
++  return b.stats.includes(category === "special" ? "spa" : "atk") ? b.multiplier : 1;
++}
++
+ export function getItemCritStageBonus(item: Item | undefined, holderSpeciesId?: string): number {
+   const speciesBonus =
+     holderSpeciesId && item?.critStageBonusForSpecies?.speciesIds.includes(holderSpeciesId)
+diff --git a/src/lib/matchupEvaluator.ts b/src/lib/matchupEvaluator.ts
+index 18e23ee..33ae183 100644
+--- a/src/lib/matchupEvaluator.ts
++++ b/src/lib/matchupEvaluator.ts
+@@ -506,6 +506,8 @@ function computeOffense(c: SlotMatchupCtx) {
+     defenderHasStatusCondition: c.defenderHasStatusCondition,
+     field: c.field,
+     defenderGrounded: c.defenderRuntime?.grounded,
++    attackerItem: c.attackerItem,
++    attackerSpeciesId: c.attackerSlot.pokemonId ?? undefined,
+   });
+   c.effectiveMove = _d0.effectiveMove;
+   c.abilityOffenseMultiplier = _d0.abilityOffenseMultiplier;
+@@ -1035,7 +1037,7 @@ export function computeSoloOffensePower(
+     fieldAdjustedMove,
+     [],
+     undefined,
+-    { weather: effectiveWeather, field, attackerHpFraction: abilityHpFraction ?? attackerHpFraction },
++    { weather: effectiveWeather, field, attackerHpFraction: abilityHpFraction ?? attackerHpFraction, attackerItem, attackerSpeciesId: attackerSlot.pokemonId ?? undefined },
+   );
+   // 테크니션은 솔라빔 반감보다 먼저 판정(evaluateSlotMatchup과 같게, 8.3 D3-fix-65)
+   const abilityOffenseMultiplier =
+diff --git a/src/lib/moveContext.ts b/src/lib/moveContext.ts
+index 66e14f3..3facb63 100644
+--- a/src/lib/moveContext.ts
++++ b/src/lib/moveContext.ts
+@@ -7,6 +7,7 @@ import type { FieldKind } from "../types/field";
+ import { resolveAbilityOffense, resolveAbilityDefense, resolveStabMultiplier } from "./abilityModifiers";
+ import { getEffectiveness } from "./typeEffectiveness";
+ import { needsLivingTarget } from "./fieldEffects";
++import { getItemAttackStatMultiplier } from "./itemEffects";
+ 
+ /**
+  * 기술 하나가 공격측→방어측으로 나갈 때 항상 필요한 배율/실효 기술을 한 번에 계산한다.
+@@ -59,6 +60,9 @@ interface MoveContextOptions {
+    * 공중(비행·부유·풍선·전자부유)이면 면역, 땅(중력·떨어뜨리기·검은철구)이면 비행 타입이어도 맞는다. 안 넘기면 기존 판정.
+    */
+   defenderGrounded?: boolean;
++  /** 전기구슬(종 한정 공격 스탯 배율)용 공격측 실효 도구·종 */
++  attackerItem?: Item;
++  attackerSpeciesId?: string;
+ }
+ 
+ export function resolveMoveContext(
+@@ -68,7 +72,7 @@ export function resolveMoveContext(
+   defenderAbility: Ability | undefined,
+   options: MoveContextOptions = {},
+ ): MoveContext {
+-  const { weather, defenderItem, attackerHpFraction, defenderHpIsFull = true, defenderHasStatusCondition = false, field, defenderGrounded } = options;
++  const { weather, defenderItem, attackerHpFraction, defenderHpIsFull = true, defenderHasStatusCondition = false, field, defenderGrounded, attackerItem, attackerSpeciesId } = options;
+   const abilityOffense = resolveAbilityOffense(attackerAbility, move, weather, attackerHpFraction);
+   const effectiveMove = abilityOffense.overrideMoveType ? { ...move, type: abilityOffense.overrideMoveType } : move;
+ 
+@@ -160,10 +164,11 @@ export function resolveMoveContext(
+     abilityDefenseMultiplier *= superEffectiveShare;
+   }
+ 
++  const itemStat = getItemAttackStatMultiplier(attackerItem, attackerSpeciesId, effectiveMove.category);
+   return {
+     effectiveMove,
+-    abilityOffenseMultiplier: abilityOffense.multiplier * auraMultiplier,
+-    statOffenseMultiplier: abilityOffense.statMultiplier,
++    abilityOffenseMultiplier: abilityOffense.multiplier * auraMultiplier * itemStat,
++    statOffenseMultiplier: abilityOffense.statMultiplier * itemStat,
+     abilityDefenseMultiplier,
+     finalDefenseMultiplier,
+     stabMultiplier,
+diff --git a/src/types/item.ts b/src/types/item.ts
+index cf6421c..a862670 100644
+--- a/src/types/item.ts
++++ b/src/types/item.ts
+@@ -156,6 +156,8 @@ export interface Item {
+    * (critStageBonus의 종족 한정 버전 — 파오리류 전용, +2).
+    */
+   critStageBonusForSpecies?: { speciesIds: string[]; bonus: number };
++  /** 전기구슬: 이 종족이 지니면 공격 스탯 단계(물리 → 공격, 특수 → 특공)에 배율을 곱한다(Showdown onModifyAtk/SpA) */
++  attackStatMultiplierForSpecies?: { speciesIds: string[]; stats: ("atk" | "spa")[]; multiplier: number };
+   /**
+    * 그라운드코트: 이 도구를 지닌 쪽이 필드를 깔면(기술·특성 무관) 지속시간이 이 값만큼 늘어난다
+    * (weatherDurationBonus·screenDurationBonus와 같은 축의 필드 버전. 기본 5턴 + 3 = 8턴).

@@ -182,7 +182,7 @@ function useMatchupPageState() {
         attackerStatLoweredThisTurn: assumeOptions.attackerStatLoweredThisTurn,
         critical: assumeOptions.critical,
         attackerTypeToMoveType: assumeOptions.attackerTypeToMoveType,
-        extraOffenseMultiplier: assumeOptions.extraOffenseMultiplier,
+        extraAttackStatMultiplier: assumeOptions.extraAttackStatMultiplier,
         finalOffenseMultiplier: assumeOptions.finalOffenseMultiplier,
       },
     );

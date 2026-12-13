@@ -1,0 +1,97 @@
+diff --git a/src/data/moves.json b/src/data/moves.json
+index 5c78299..7e05bbb 100644
+--- a/src/data/moves.json
++++ b/src/data/moves.json
+@@ -4844,6 +4844,7 @@
+       }
+     ],
+     "selfFaints": true,
++    "selfFaintsOnlyIfHit": true,
+     "makesContact": false,
+     "notReflectable": true
+   },
+diff --git a/src/lib/battle/hitResolution.ts b/src/lib/battle/hitResolution.ts
+index cf2a69b..7e0f17a 100644
+--- a/src/lib/battle/hitResolution.ts
++++ b/src/lib/battle/hitResolution.ts
+@@ -41,6 +41,7 @@ interface HitResolutionInput {
+   typeEffectiveness: number;
+   blockedByProtect: boolean;
+   blockedBySubstitute: boolean;
++  opponentEffectsBlocked?: boolean;
+   unseenFistPiercing: boolean;
+   hitChance: number | null;
+   /** 연속기 2타째 이후의 적중 확률(8.3 D3-fix-8) */
+@@ -86,6 +87,7 @@ interface HitCtx {
+   typeEffectiveness: number;
+   blockedByProtect: boolean;
+   blockedBySubstitute: boolean;
++  opponentEffectsBlocked?: boolean;
+   unseenFistPiercing: boolean;
+   hitChance: number | null;
+   perHitChance: number | null;
+@@ -1170,7 +1172,7 @@ function applyThiefAndSelfDestruct(c: HitCtx) {
+   // 자폭류(대폭발 등): 명중했으면 반드시 데미지를 먼저 입힌 "다음" 사용자가 기절한다.
+   // 순서가 중요하다 — 이 데미지로 상대가 이미 쓰러졌다면, 실제 게임처럼 "상대를 먼저 쓰러뜨린 뒤
+   // 반동으로 자신도 쓰러진 것"으로 취급되어야 승자 판정(runTurn)이 이 행동의 주체를 승자로 잡는다.
+-  if (c.effectiveMove.selfFaints) {
++  if (c.effectiveMove.selfFaints && !(c.effectiveMove.selfFaintsOnlyIfHit && c.opponentEffectsBlocked)) {
+     c.attacker.currentHp = 0;
+   }
+   // 목숨걸기(트랙 M5): 데미지를 줬을 때만 기절(빗나감·면역·방어로 막힘이면 그대로)
+@@ -1208,6 +1210,7 @@ export function resolveHitAndApplyDamage(input: HitResolutionInput) {
+   c.typeEffectiveness = input.typeEffectiveness;
+   c.blockedByProtect = input.blockedByProtect;
+   c.blockedBySubstitute = input.blockedBySubstitute;
++  c.opponentEffectsBlocked = input.opponentEffectsBlocked;
+   c.unseenFistPiercing = input.unseenFistPiercing;
+   c.hitChance = input.hitChance;
+   c.perHitChance = input.perHitChance;
+diff --git a/src/lib/battle/preHitEffects.ts b/src/lib/battle/preHitEffects.ts
+index b8538df..c14a391 100644
+--- a/src/lib/battle/preHitEffects.ts
++++ b/src/lib/battle/preHitEffects.ts
+@@ -301,7 +301,7 @@ function noTargetApplies(c: PreHitCtx, final: boolean): boolean {
+ 
+ function noTargetGate(c: PreHitCtx, final: boolean, extra?: Partial<ActionLogEntry>) {
+   if (!noTargetApplies(c, final)) return undefined;
+-  if (c.move.selfFaints && !c.attackerAbility?.preventsSelfFaintMoves) c.attacker.currentHp = 0;
++  if (c.move.selfFaints && !c.move.selfFaintsOnlyIfHit && !c.attackerAbility?.preventsSelfFaintMoves) c.attacker.currentHp = 0;
+   return { value: c.blocked("usageCondition", 0, extra) };
+ }
+ 
+@@ -1305,7 +1305,7 @@ function rollHit(c: PreHitCtx) {
+   if (!c.hit) {
+     // 자폭류(대폭발 등)는 빗나가도 사용자가 반드시 기절한다 (본가 규칙). 데미지가 아예 없는
+     // 경로라 승자 판정에 영향을 줄 순서 문제도 없다 — 그냥 여기서 바로 처리해도 된다.
+-    if (c.effectiveMove.selfFaints) {
++    if (c.effectiveMove.selfFaints && !c.effectiveMove.selfFaintsOnlyIfHit) {
+       c.attacker.currentHp = 0;
+     }
+     // 무릎차기: 빗나가면 사용자가 최대 HP 절반을 잃는다(E-2). "의욕이 넘쳐 땅에 부딪혔다!"
+diff --git a/src/lib/battle/resolveAction.ts b/src/lib/battle/resolveAction.ts
+index 71a0a77..9f1d801 100644
+--- a/src/lib/battle/resolveAction.ts
++++ b/src/lib/battle/resolveAction.ts
+@@ -1094,7 +1094,7 @@ export function resolveAction(
+   }
+ 
+   const _d0 = resolveHitAndApplyDamage({
+-    state: c.state, defenderKey: c.defenderKey, move: c.move, selectedMove: move, effectiveMove: c.effectiveMove, random: c.random, attacker: c.attacker, defender: c.defender, attackerAbility: c.attackerAbility, defenderAbility: c.defenderAbility, attackerItem: c.attackerItem, defenderItem: c.defenderItem, typeEffectiveness: c.typeEffectiveness, blockedByProtect: c.blockedByProtect, blockedBySubstitute: c.blockedBySubstitute, unseenFistPiercing, hitChance, perHitChance, evadedByCharge, defenderHideType, gemMultiplier, ownMoveTypeBoostMultiplier, rivalryMultiplier, sheerForceAbilityName: c.sheerForceAbilityName, defenderBerriesBlocked: c.defenderBerriesBlocked, attackerBerriesBlocked: c.attackerBerriesBlocked, defenderMove: c.defenderMove, movesSecond: c.movesSecond, abilityOffenseMultiplier, statOffenseMultiplier, abilityDefenseMultiplier, finalDefenseMultiplier, stabMultiplier
++    state: c.state, defenderKey: c.defenderKey, move: c.move, selectedMove: move, effectiveMove: c.effectiveMove, random: c.random, attacker: c.attacker, defender: c.defender, attackerAbility: c.attackerAbility, defenderAbility: c.defenderAbility, attackerItem: c.attackerItem, defenderItem: c.defenderItem, typeEffectiveness: c.typeEffectiveness, blockedByProtect: c.blockedByProtect, blockedBySubstitute: c.blockedBySubstitute, opponentEffectsBlocked: c.opponentEffectsBlocked, unseenFistPiercing, hitChance, perHitChance, evadedByCharge, defenderHideType, gemMultiplier, ownMoveTypeBoostMultiplier, rivalryMultiplier, sheerForceAbilityName: c.sheerForceAbilityName, defenderBerriesBlocked: c.defenderBerriesBlocked, attackerBerriesBlocked: c.attackerBerriesBlocked, defenderMove: c.defenderMove, movesSecond: c.movesSecond, abilityOffenseMultiplier, statOffenseMultiplier, abilityDefenseMultiplier, finalDefenseMultiplier, stabMultiplier
+   });
+   c.abilityDamageAbilityName = _d0.abilityDamageAbilityName;
+   c.lostTypeAfterUse = _d0.lostTypeAfterUse;
+diff --git a/src/types/move.ts b/src/types/move.ts
+index a6edcb5..639e1ba 100644
+--- a/src/types/move.ts
++++ b/src/types/move.ts
+@@ -128,6 +128,8 @@ export interface Move {
+   maxHits?: number;
+   /** 자폭·대폭발처럼 명중/기절 여부와 무관하게 사용자가 반드시 기절하는 기술만 채운다 */
+   selfFaints?: boolean;
++  /** 추억의선물: Showdown `selfdestruct: "ifHit"` — 상대에게 닿았을 때만 기절. `selfFaints`와 함께 쓴다 */
++  selfFaintsOnlyIfHit?: boolean;
+   /**
+    * 유턴·볼트체인지·톤보가에리처럼, 명중해서 효과를 준 뒤(대상 기절 여부 무관) 사용측이 교대
+    * 포켓몬과 교체하는 기술만 채운다. runTurn이 이 플래그가 붙은 행동의 성공을 확인하면

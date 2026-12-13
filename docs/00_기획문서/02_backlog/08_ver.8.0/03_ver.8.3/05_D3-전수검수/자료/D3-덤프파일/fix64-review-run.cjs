@@ -1,0 +1,65 @@
+// fix-64 검수 Showdown 추가 장면. 사용: node fix64-review-run.cjs <showdown-build 출력 폴더>
+const PS = process.argv[2];
+const { Battle, Teams } = require(PS + '/dist/sim');
+const set = (sp, ab, moves, item) => `${sp}${item ? ' @ ' + item : ''}\nAbility: ${ab}\nLevel: 50\n${moves.map((m) => '- ' + m).join('\n')}`;
+function run(id, a, d, turns, opt = {}) {
+  const b = new Battle({ formatid: 'gen9championsbssregmc', seed: [1, 2, 3, 4] });
+  b.setPlayer('p1', { name: 'p1', team: Teams.import([set(...a), set('Snorlax', 'Thick Fat', ['Splash'])].join('\n\n')) });
+  b.setPlayer('p2', { name: 'p2', team: Teams.import([set(...d), set('Snorlax', 'Thick Fat', ['Splash'])].join('\n\n')) });
+  if (b.requestState === 'teampreview') b.makeChoices('default', 'default');
+  let rolls = 0;
+  b.randomizer = (x) => x;
+  const rc = b.randomChance.bind(b);
+  b.randomChance = (n, m) => { rolls++; return opt.miss ? false : !(n === 1 && (m === 24 || m === 8 || m === 2)); };
+  const rr = b.random.bind(b); b.random = (...x) => { rolls++; return opt.miss && x[0] === 100 ? 99 : rr(...x); };
+  if (opt.prep) opt.prep(b);
+  const n0 = b.log.length;
+  for (const [c1, c2] of turns) b.makeChoices(c1, c2);
+  const A = b.p1.active[0], D = b.p2.active[0];
+  const lines = b.log.slice(n0).filter((l) => /^\|(move|-immune|-damage|-status|-start|cant|-fail|-activate|-miss|-heal|-sethp|-boost|-unboost|-singlemove|-end)/.test(l)).join(' / ');
+  console.log(id.padEnd(34), 'side1', Object.keys(b.p1.sideConditions)+'', 'side2', Object.keys(b.p2.sideConditions)+'', `A ${A.name} ${A.hp}/${A.maxhp} ${A.status || '-'} | D ${D.name} ${D.hp}/${D.maxhp} ${D.status || '-'} vol[${Object.keys(D.volatiles)}] |`, lines);
+}
+const W = (mv, ab = 'Prankster', item) => ['Whimsicott', ab, mv, item];
+const LP = (mv = ['Splash'], ab = 'Limber', item) => ['Liepard', ab, mv, item];
+console.log('## 1. 저주(고스트 사용자) — 메가다크펫(짓궂은마음)');
+run('Banette-Mega Curse → Liepard(악)', ['Banette', 'Insomnia', ['Curse'], 'Banettite'], LP(), [['move 1 mega', 'move 1']]);
+run('Banette-Mega Curse → Snorlax(비악)', ['Banette', 'Insomnia', ['Curse'], 'Banettite'], ['Snorlax', 'Thick Fat', ['Splash']], [['move 1 mega', 'move 1']]);
+console.log('## 2. 순서미루기(깜까미 짓궂은마음)');
+run('Sableye Quash → Liepard(악)', ['Sableye', 'Prankster', ['Quash']], LP(), [['move 1', 'move 1']]);
+run('Sableye Quash → Snorlax', ['Sableye', 'Prankster', ['Quash']], ['Snorlax', 'Thick Fat', ['Splash']], [['move 1', 'move 1']]);
+console.log('## 3. 명중 판정보다 앞(명중 굴림 강제 실패)');
+run('Leech Seed(90) 악, 명중 강제실패', W(['Leech Seed']), LP(), [['move 1', 'move 1']], { miss: true });
+run('Leech Seed(90) 비악, 명중 강제실패', W(['Leech Seed']), ['Snorlax', 'Thick Fat', ['Splash']], [['move 1', 'move 1']], { miss: true });
+run('Will-O-Wisp(85) 악, 강제실패', W(['Will-O-Wisp']), LP(), [['move 1', 'move 1']], { miss: true });
+console.log('## 4. 매직미러를 가진 악 타입(메가앱솔·메가깜까미)');
+run('엘풍 Wisp → 메가앱솔', W(['Will-O-Wisp']), ['Absol', 'Pressure', ['Splash'], 'Absolite'], [['move 1', 'move 1 mega']], { prep: (b) => { } });
+run('오롱털 Wisp → 메가앱솔', ['Grimmsnarl', 'Prankster', ['Will-O-Wisp']], ['Absol', 'Pressure', ['Splash'], 'Absolite'], [['move 1', 'move 1 mega']]);
+run('엘풍 Wisp → 메가깜까미', W(['Will-O-Wisp']), ['Sableye', 'Keen Eye', ['Splash'], 'Sablenite'], [['move 1', 'move 1 mega']]);
+console.log('## 5. 대타·방어·타입면역·특성면역과 겹침');
+run('Wisp → 대타 레파르다스', W(['Will-O-Wisp', 'Splash']), LP(['Substitute', 'Splash']), [['move 2', 'move 1'], ['move 1', 'move 2']]);
+run('Wisp → 방어 레파르다스', W(['Will-O-Wisp']), LP(['Protect']), [['move 1', 'move 1']]);
+run('Thunder Wave → 악비아르(땅·악)', W(['Thunder Wave']), ['Krookodile', 'Intimidate', ['Splash']], [['move 1', 'move 1']]);
+run('Thunder Wave → 모르페코(전기·악)', W(['Thunder Wave']), ['Morpeko', 'Hunger Switch', ['Splash']], [['move 1', 'move 1']]);
+run('Taunt → 블래키(악, 싱크로) ', W(['Taunt']), ['Umbreon', 'Synchronize', ['Splash']], [['move 1', 'move 1']]);
+console.log('## 6. 잠꼬대 → 공격기(데미지 0인가)');
+const sleep = (b) => { b.p1.active[0].setStatus('slp'); b.p1.active[0].statusState.time = 3; };
+run('잠꼬대→문포스 → 레파르다스', W(['Sleep Talk', 'Moonblast']), LP(), [['move 1', 'move 1']], { prep: sleep });
+run('잠꼬대→문포스 → 잠만보', W(['Sleep Talk', 'Moonblast']), ['Snorlax', 'Thick Fat', ['Splash']], [['move 1', 'move 1']], { prep: sleep });
+console.log('## 7. 조로아크(일루전, 비악으로 위장)');
+const zor = (b) => { };
+run('Wisp → 조로아크(일루전)', W(['Will-O-Wisp']), ['Zoroark', 'Illusion', ['Splash']], [['move 1', 'move 1']]);
+console.log('## 8. 메가진화로 악이 되는 턴(메가갸라도스)');
+run('Wisp → 갸라도스 같은 턴 메가', W(['Will-O-Wisp']), ['Gyarados', 'Intimidate', ['Splash'], 'Gyaradosite'], [['move 1', 'move 1 mega']]);
+console.log('## 9. 안개제거(악 상대에 무효면 설치기도 남는가)');
+run('Defog → 레파르다스(상대측 압정)', W(['Defog']), LP(), [['move 1', 'move 1']], { prep: (b) => { b.p2.addSideCondition('spikes', b.p1.active[0]); b.p1.addSideCondition('stealthrock', b.p2.active[0]); } });
+console.log('## 10. 감사에서 새어 나간 4종(흔들흔들댄스·추억의선물·울부짖기·록온)');
+for (const m of ['Teeter Dance', 'Memento', 'Roar', 'Lock-On']) {
+  run(m + ' → 레파르다스', W([m]), LP(), [['move 1', 'move 1']]);
+  run(m + ' → 잠만보', W([m]), ['Snorlax', 'Thick Fat', ['Splash']], [['move 1', 'move 1']]);
+}
+console.log('## 11. 메가진화 턴의 짓궂은마음(메가다크펫 도발 → 레파르다스, 레파르다스가 더 빠름)');
+run('Banette 메가 턴 Taunt → Liepard', ['Banette', 'Insomnia', ['Taunt'], 'Banettite'], LP(['Splash']), [['move 1 mega', 'move 1']]);
+run('Banette 메가 턴 Taunt → Snorlax', ['Banette', 'Insomnia', ['Taunt'], 'Banettite'], ['Snorlax', 'Thick Fat', ['Splash']], [['move 1 mega', 'move 1']]);
+console.log('## 12. 다음 턴 분함의발구르기(무효 = 실패로 치는가)');
+run('T1 Taunt 무효 → T2 Stomping Tantrum', W(['Taunt', 'Stomping Tantrum']), LP(['Splash']), [['move 1', 'move 1'], ['move 2', 'move 1']]);
+run('T1 Splash → T2 Stomping Tantrum(대조)', W(['Splash', 'Stomping Tantrum']), LP(['Splash']), [['move 1', 'move 1'], ['move 2', 'move 1']]);

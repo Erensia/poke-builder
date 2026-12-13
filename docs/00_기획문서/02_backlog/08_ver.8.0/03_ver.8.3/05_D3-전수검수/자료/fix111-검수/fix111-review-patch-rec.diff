@@ -1,0 +1,26 @@
+diff --git a/src/lib/battle/hitResolution.ts b/src/lib/battle/hitResolution.ts
+index 23eef152..e2b78b0b 100644
+--- a/src/lib/battle/hitResolution.ts
++++ b/src/lib/battle/hitResolution.ts
+@@ -290,7 +290,7 @@ function defineResolveHit(c: HitCtx) {
+     // 대운: 급소율 카운터가 상시 +raisesCritStageBy(1). 조가비갑옷/전투무장: 방어측이면 급소 자체가 안 뜬다(alwaysCrit 포함).
+     const critStageForHit =
+       c.attacker.critStage +
+-      getItemCritStageBonus(c.attackerItem, c.attacker.slot.pokemonId) +
++      getItemCritStageBonus(c.attackerItem ?? c.flungItem, c.attacker.slot.pokemonId) +
+       (c.attackerAbility?.raisesCritStageBy ?? 0);
+     // 무도한행동: 방어측이 독/맹독이면 항상 급소(조가비갑옷/전투무장 등 방어측 급소 방지는 존중).
+     const mercilessCrit =
+diff --git a/src/lib/battle/preHitEffects.ts b/src/lib/battle/preHitEffects.ts
+index 8a45beb1..b74ece7a 100644
+--- a/src/lib/battle/preHitEffects.ts
++++ b/src/lib/battle/preHitEffects.ts
+@@ -1312,7 +1312,7 @@ function rollHit(c: PreHitCtx) {
+     hustleCategory: c.move.category,
+     attackerAbility: c.attackerAbility,
+     defenderAbility: c.defenderAbility,
+-    attackerItem: c.attackerItem,
++    attackerItem: c.attackerItem ?? (c.flungItemId ? getItem(c.flungItemId) : undefined), // 던진 도구도 명중 배율은 받는다(8.3 D3-fix-111)
+     defenderItem: c.defenderItem,
+     attackerMovesSecond: c.movesSecond,
+   };

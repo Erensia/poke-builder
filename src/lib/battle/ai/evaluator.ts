@@ -8,7 +8,7 @@ import { hasVolatile, inflictVolatile } from "@/lib/volatileConditions";
 import { applyMoveAccuracyEvasionChanges } from "@/lib/accuracyCrit";
 import { resolveEffectiveDefenderAbility } from "@/lib/abilityModifiers";
 import { inflictRestSleep } from "@/lib/statusConditions";
-import { computeWeatherHealFraction } from "@/lib/weatherEffects";
+import { moveHealAmount, swallowHealAmount, weatherHealAmount } from "@/lib/weatherEffects";
 import {
   abilityOf,
   activeWeather,
@@ -41,13 +41,14 @@ import {
   effectDuration,
   effectKindOf,
   effectMoveFails,
+  restFails,
   hazardCarry,
   hazardsAfter,
   sleepTalkCandidates,
   isBatonPass,
   type EffectMoveKind,
 } from "./statusMoveEffects";
-import { isOneShotMove, isUsageBlocked } from "./usageConditions";
+import { isOneShotMove, isSelectionBlocked, isUsageBlocked } from "./usageConditions";
 import {
   hasPriorityThreat,
   opponentActionMix,
@@ -290,8 +291,17 @@ export function selectableMoves(
   const rampage = fighter.volatile.active.rampage?.moveId ? getMove(fighter.volatile.active.rampage.moveId) : undefined;
   if (rampage) return [rampage];
   const moves = usableMoves(fighter).filter((m) => !isUsageBlocked(state, fighter, m, opponent));
+  return offeredMoves(fighter, opponent, moves, legalMoveIds);
+}
+
+function offeredMoves(fighter: BattleFighterState, opponent: BattleFighterState, moves: Move[], legalMoveIds?: string[]): Move[] {
   if (legalMoveIds) return moves.filter((m) => legalMoveIds.includes(m.id));
   return allowedByVolatiles(fighter, moves, opponent);
+}
+
+/** 고를 수는 있는 기술(실패할 것 포함) — selectableMoves가 비고 교체도 없을 때 발버둥 대신 낸다(8.3 D3-fix-106 S-a) */
+export function choosableMoves(state: BattleState, fighter: BattleFighterState, opponent: BattleFighterState, legalMoveIds?: string[]): Move[] {
+  return offeredMoves(fighter, opponent, usableMoves(fighter).filter((m) => !isSelectionBlocked(state, fighter, m)), legalMoveIds);
 }
 
 interface AttackPick {
@@ -514,7 +524,7 @@ function evaluateProtectMove(ctx: ProtectContext): ProtectEvaluation {
   const group = protectGroupOf(move)!;
   const oppKey = opponentKey(key);
   const base = currentRace(ctx.moveState, key, ctx.raceMoves);
-  const successChance = protectSuccessChance(state[key].protectStreak);
+  const successChance = protectSuccessChance(state[key], group);
   const mix = opponentActionMix(ctx.threat.moveWeights);
   if (mix.length === 0 || (group === "priorityGuard" && !hasPriorityThreat(mix))) {
     return { group, successChance, outcomes: [], base, pointless: true };
@@ -725,7 +735,7 @@ function sleepTalkKillTurns(
   if (candidates.length === 0) return undefined;
   let bestTypeEffectiveness = 0;
   const rates = candidates.map((m) => {
-    if (m.category === "status") return 0;
+    if (m.category === "status" || isUsageBlocked(state, me, m, state[oppKey])) return 0; // 사용 조건 실패는 턴 낭비(8.3 D3-fix-109)
     const estimate = estimateMoveHits({ state, attacker: me, defender: state[oppKey], defenderSide: sideOf(state, oppKey), attackerMovesSecond }, m);
     if (!estimate || !Number.isFinite(estimate.rawHits) || estimate.rawHits <= 0) return 0;
     bestTypeEffectiveness = Math.max(bestTypeEffectiveness, estimate.typeEffectiveness);
@@ -792,7 +802,7 @@ function evaluateAcupressure(ctx: EffectContext, base: RaceInputs): EffectEvalua
   if (stats.length === 0) return undefined;
   const branches = stats.map((stat) => {
     const clone = cloneBattleState(state);
-    applyAcupressure(clone[key], stat, move.raisesRandomStat!);
+    applyAcupressure(clone[key], stat, contraryDelta(clone[key], move.raisesRandomStat!));
     return { weight: 1 / stats.length, hit: currentRace(clone, key, myMoves), party: { model: createPartyModel(clone, key), turns: Infinity } };
   });
   return { hit: branches[0].hit, base, hitChance: 1, carry: 0, kind: "acupressure", branches };
@@ -1132,7 +1142,7 @@ function evaluateStatusSupport(c: MoveOptionCtx) {
           protect: evaluateProtectMove({ state: c.env.state, moveState: c.env.moveState, key: c.env.key, move: c.move, mega: c.option.mega, raceMoves: c.env.raceMoves, threat: c.threat }),
           extended: true,
         };
-      } else if (kind === "heal" && c.move.restSleep) {
+      } else if (kind === "heal" && c.move.restSleep && !restFails(c.env.state, c.env.key)) {
         // 잠자기: HP·상태이상 완전 회복 + 2턴 잠듦 — 잠든 상태로 대면을 다시 평가한다(잠든 턴은 turnsToKo가 더함).
         const rested = cloneBattleState(c.env.moveState);
         rested[c.env.key].currentHp = c.env.me.maxHp;
@@ -1154,16 +1164,15 @@ function evaluateStatusSupport(c: MoveOptionCtx) {
         };
       } else if (kind === "heal") {
         const healWeather = abilityOf(c.env.me)?.treatsOwnWeatherAsSun ? "쾌청" : activeWeather(c.env.moveState);
-        const fraction = c.move.healsWeatherDependent ? computeWeatherHealFraction(healWeather) : (c.move.healsFraction ?? 0);
-        let healedHp = Math.min(c.env.me.maxHp, c.env.me.currentHp + Math.floor(c.env.me.maxHp * fraction));
+        const healAmount = c.move.healsWeatherDependent ? weatherHealAmount(c.env.me.maxHp, healWeather) : moveHealAmount(c.env.me.maxHp, c.move.healsFraction ?? 0);
+        let healedHp = Math.min(c.env.me.maxHp, c.env.me.currentHp + healAmount);
         // 희망사항(AI-A1): 회복은 다음 턴 종료 — 그 사이 한 번 더 맞은 뒤 최대 HP 절반을 받는다. 이미 예약돼 있으면
         // 실패(엔진 mirroredEffects), 받기 전에 쓰러지면(이번 턴 + 다음 턴에 쓰러짐) 회복 없음 → 순이득 ≤ 0.
         let wishFails = false;
         // 꿀꺽(트랙 M1): 비축 1/2/3 → 1/4·1/2·전부. 비축이 없으면 실패(비축 랭크를 되돌리는 손해는 아직 안 셈)
         if (c.move.healsByStockpile) {
           const spent = c.env.me.stockpileCount ?? 0;
-          const stockFraction = spent >= 3 ? 1 : spent === 2 ? 0.5 : spent === 1 ? 0.25 : 0;
-          healedHp = Math.min(c.env.me.maxHp, c.env.me.currentHp + Math.floor(c.env.me.maxHp * stockFraction));
+          healedHp = Math.min(c.env.me.maxHp, c.env.me.currentHp + (spent > 0 ? swallowHealAmount(c.env.me.maxHp, spent) : 0));
           wishFails = spent === 0;
         }
         if (isWish(c.move)) {
@@ -1246,7 +1255,7 @@ function evaluateStatusSupport(c: MoveOptionCtx) {
         };
         c.option.support = { kind: "other", before: 0, after: 0, bestKillTurns, extended: true };
       } else if (kind === "setup") {
-        const boosted = applyMoveStatChanges(c.env.me.stages, c.move, "self", { userTypes: c.env.me.types });
+        const boosted = applyMoveStatChanges(c.env.me.stages, contraryMoveFor(c.move, c.env.me), "self", { userTypes: c.env.me.types });
         const after = bestAttack({
           state: c.env.moveState,
           attacker: c.env.me,
@@ -1281,6 +1290,23 @@ function evaluateStatusSupport(c: MoveOptionCtx) {
 /** 옵션을 돌려준다 */
 function collectResult(c: MoveOptionCtx) {
     return c.option;
+}
+
+/**
+ * 맞으면 상대에게 회복봉인·소리 봉인을 거는 공격기(사이코노이즈·지옥찌르기, 8.3 A3)의 가치 — 맞은 뒤 그 휘발성이 걸린 복제 state를 만든다.
+ * 그 state에서 처치 턴(상대의 회복 의존이 사라짐)과 상대 위협(소리 기술이 빠짐)을 다시 세면 새 평가 함수 없이 기존 isUsageBlocked·환경 모델이
+ * 효과를 읽는다(랭크업기 evaluateSetupMove와 같은 구조). 이미 걸려 있으면 undefined(가치 0).
+ * ponytail: 지속 2턴을 그대로 쓰는 단순 재평가 — 상대가 해제 후 회복을 되찾는 지연 효과는 반영하지 않음. 측정에서 과대평가가 보이면 지속 턴만큼만 섞는다.
+ */
+function restrictedAfterHit(c: MoveOptionCtx): { state: BattleState; me: BattleFighterState; opponent: BattleFighterState } | undefined {
+  const kinds = (c.move.inflictsVolatile ?? []).filter(
+    (v) => v.target === "opponent" && (v.volatile === "healBlock" || v.volatile === "throatChop") && v.chance === undefined && !hasVolatile(c.env.opponent.volatile, v.volatile),
+  );
+  if (kinds.length === 0) return undefined;
+  const clone = cloneBattleState(c.env.moveState);
+  const opponent = clone[c.env.oppKey];
+  for (const v of kinds) opponent.volatile = inflictVolatile(opponent.volatile, v.volatile);
+  return { state: clone, me: clone[c.env.key], opponent };
 }
 
 function buildMoveOptionFor(env: MoveOptionEnv, move: Move, speedMove: Move): AiOption {
@@ -1320,6 +1346,13 @@ function buildMoveOptionFor(env: MoveOptionEnv, move: Move, speedMove: Move): Ai
       riskFlag: c.threat.riskFlag,
       accuracy: c.estimate?.accuracy ?? 0,
     };
+  const restricted = restrictedAfterHit(c);
+  if (restricted) {
+    const mySide = c.env.key === "a" ? restricted.state.sideA : restricted.state.sideB;
+    const threat = evaluateOpponentThreat({ state: restricted.state, opponent: restricted.opponent, target: restricted.me, targetSide: mySide, opponentMovesSecond: !c.iMoveSecond, targetTypes: myTypes });
+    c.option.hitsToKill = selfAdjusted(turnsFor(restricted.state, c.estimate ?? undefined, restricted.me, restricted.opponent), threat.selfHpRate, restricted.opponent);
+    c.option.hitsToBeKilled = selfAdjusted(threat.hitsToBeKilled, c.estimate?.selfHpRate, restricted.me);
+  }
   applyOneShotAndRampage(c);
   {
     const r = evaluateSacrificeAttack(c);
@@ -1368,7 +1401,7 @@ function evaluateOptionsOn(state: BattleState, key: FighterKey, options: Evaluat
     const p = option.firstProbability;
     const branch = (copied: Move | undefined, weight: number) => ({
       weight,
-      option: copied && isCopyableMove(copied) ? buildMoveOption(copied, move) : undefined,
+      option: copied && isCopyableMove(copied) && !isUsageBlocked(moveState, me, copied, opponent) ? buildMoveOption(copied, move) : undefined,
     });
     const last = moveState.lastMoveUsedId ? getMove(moveState.lastMoveUsedId) : undefined;
     const threat = evaluateOpponentThreat({ state: moveState, opponent, target: me, targetSide: myMoveSide, opponentMovesSecond: p >= 0.5 });

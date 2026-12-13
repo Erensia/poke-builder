@@ -15,6 +15,7 @@ const FAILED_BLOCK_REASONS: ReadonlySet<ActionBlockReason> = new Set<ActionBlock
   "confusion",
   "psychicFieldPriority",
   "queenlyMajesty",
+  "pranksterImmune",
   "usageCondition",
   "moveRestricted",
 ]);
@@ -22,12 +23,15 @@ const FAILED_BLOCK_REASONS: ReadonlySet<ActionBlockReason> = new Set<ActionBlock
 export function actionFailed(action: ActionLogEntry): boolean {
   if (action.blockedReason) return FAILED_BLOCK_REASONS.has(action.blockedReason);
   // 방어류에 막힌 건 실패가 아니다(빗나감 판정보다 먼저)
+  if (action.counterFailed) return true; // 받은 피해가 없는 반격은 방어 앞에서 실패한다(Showdown onTry)
   if (action.blockedByProtectMoveName) return false;
   const move = action.move;
   // 기술별 "그러나 실패했다" 표시(…Failed) — 효과 실패 전부
   for (const [key, value] of Object.entries(action)) {
     if (value === true && key.endsWith("Failed")) return true;
   }
+  // 매직미러에 반사된 기술은 원래 사용자에게 실패다(Showdown TryHit → false)
+  if (action.bouncedMoveName) return true;
   // 빗나감(명중 실패·차지 무적)
   if (!action.hit) return true;
   // 타입·특성 무효
@@ -39,12 +43,15 @@ export function actionFailed(action: ActionLogEntry): boolean {
     action.goodAsGoldBlockedByAbilityName ||
     action.mentalMoveBlockedByAbilityName ||
     action.powderBlockedMoveName ||
+    action.powderBlockedByAbilityName ||
     action.ohkoBlockedByAbilityName ||
     action.ohkoImmune ||
     action.leechSeedBlockedByGrass ||
     action.curseSetFailed ||
     action.futureSightFailed ||
-    action.blockedBySubstituteMoveName
+    action.blockedBySubstituteMoveName ||
+    action.statusMoveTypeImmune ||
+    action.statusBlocked
   ) {
     return true;
   }

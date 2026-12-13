@@ -1,0 +1,127 @@
+diff --git a/scripts/battle-ai-scenarios/110-ver83-d3fix79.mjs b/scripts/battle-ai-scenarios/110-ver83-d3fix79.mjs
+index 8cde1e8c..613c2d06 100644
+--- a/scripts/battle-ai-scenarios/110-ver83-d3fix79.mjs
++++ b/scripts/battle-ai-scenarios/110-ver83-d3fix79.mjs
+@@ -22,8 +22,8 @@ export default async function ({ server, data, mon, battle, pts, check }) {
+   const power = (att, def, opt = {}) => { const p = ev.evaluateSlotMatchup(att, data.getMove(KO), def, opt)?.damageParts; return p && p.hitPowers[0] * p.baseMultiplier; };
+   const g = slot("한카리아스", "까칠한피부", null);
+   guard("D3-fix79 1: 평가기 — 도구 보유 97.5 / 도구 없음·미지정 65 (×1.5)", () => eq([power(g, slot("잠만보", "먹보", WATER)), power(g, slot("잠만보", "먹보", null))], [97.5, 65]));
+-  guard("D3-fix79 2: 평가기 — 소모된 도구 65 / 메가스톤 65 / 점착 보유는 97.5 / 테크니션도 97.5(미적용)", () =>
+-    eq([power(g, slot("잠만보", "먹보", "자뭉열매"), { defenderItemConsumed: true }), power(g, slot("잠만보", "먹보", "한카리아스나이트")), power(g, slot("잠만보", "점착", WATER)), power(slot("핫삼", "테크니션", null), slot("잠만보", "먹보", WATER))], [65, 65, 97.5, 97.5]));
++  guard("D3-fix79 2: 평가기 — 소모된 도구 65 / 제 종 메가스톤 65(fix-110: 남의 종 스톤은 ×1.5) / 점착 보유는 97.5 / 테크니션도 97.5(미적용)", () =>
++    eq([power(g, slot("잠만보", "먹보", "자뭉열매"), { defenderItemConsumed: true }), power(g, slot("한카리아스", "까칠한피부", "한카리아스나이트")), power(g, slot("잠만보", "점착", WATER)), power(slot("핫삼", "테크니션", null), slot("잠만보", "먹보", WATER))], [65, 65, 97.5, 97.5]));
+   guard("D3-fix79 3: 평가기 — 탁쳐서떨구기가 아닌 기술은 불변(지진 위력 100)", () => {
+     const r = ev.evaluateSlotMatchup(g, data.getMove("지진"), slot("잠만보", "먹보", WATER), {}); return eq(r?.damageParts?.hitPowers?.[0], 100);
+   });
+diff --git a/src/lib/battle/ai/statusMoveEffects.ts b/src/lib/battle/ai/statusMoveEffects.ts
+index 4aa95a83..98259b4a 100644
+--- a/src/lib/battle/ai/statusMoveEffects.ts
++++ b/src/lib/battle/ai/statusMoveEffects.ts
+@@ -456,7 +456,8 @@ export function effectMoveFails(state: BattleState, key: FighterKey, move: Move)
+   }
+   // 트릭·바꿔치기: 둘 다 무도구·어느 쪽이든 메가스톤·상대 점착이면 실패. 아픔나누기는 공통 차단(대타 등)만.
+   if (kind === "itemSwap") {
+-    return (!me.currentItemId && !target.currentItemId) || isOwnMegaStone(me.slot.pokemonId, me.currentItemId) || isOwnMegaStone(target.slot.pokemonId, target.currentItemId) || !!targetAbility?.preventsItemLoss;
++    const ownByEither = (id: string | null) => isOwnMegaStone(me.slot.pokemonId, id) || isOwnMegaStone(target.slot.pokemonId, id);
++    return (!me.currentItemId && !target.currentItemId) || ownByEither(me.currentItemId) || ownByEither(target.currentItemId) || !!targetAbility?.preventsItemLoss;
+   }
+   // 원한(트랙 M2): 상대 직전 기술의 PP를 0으로 만들 때만 의미가 있다(그 외엔 PP 소모전이 아닌 한 무의미 — 사용자 결정)
+   if (kind === "spite") {
+diff --git a/src/lib/battle/hitResolution.ts b/src/lib/battle/hitResolution.ts
+index cb36c0f3..26ee6dc8 100644
+--- a/src/lib/battle/hitResolution.ts
++++ b/src/lib/battle/hitResolution.ts
+@@ -1175,7 +1175,7 @@ function applyThiefAndSelfDestruct(c: HitCtx) {
+   // 쓰면 탈(Disguise)처럼 데미지가 전부 무효화된 히트도 "명중"으로 잘못 취급된다. 자신이
+   // 이미 도구를 지녔으면 발동하지 않고(본가 규칙), 상대도 무도구면 훔칠 게 없어 조용히 아무
+   // 일도 안 일어난다. Showdown `magician`은 `move.hitTargets`(맞힌 대상)를 본다 — 대타가 대신 맞아도, 탈이 막아도 훔친다(8.3 D3-fix-100).
+-  // 내던지기는 제외, 매지션 쪽이 쓰러졌으면 `setItem` 실패로 못 훔친다. 메가스톤·점착은 isItemRemovable(도둑질과 같은 판정).
++  // 내던지기는 제외, 매지션 쪽이 쓰러졌으면 `setItem` 실패로 못 훔친다. 메가스톤·점착은 isItemRemovable(지닌 쪽만 — Showdown magician은 도둑질과 달리 받는 쪽 종을 보지 않는다, 8.3 D3-fix-110).
+ 
+   if (
+     c.isDamaging &&
+diff --git a/src/lib/battle/mirroredEffects.ts b/src/lib/battle/mirroredEffects.ts
+index d81ff033..3d1b3e0b 100644
+--- a/src/lib/battle/mirroredEffects.ts
++++ b/src/lib/battle/mirroredEffects.ts
+@@ -1336,7 +1336,9 @@ function statSwapEffects(c: MirroredCtx) {
+   if (!c.opponentEffectsBlocked && c.effectiveMove.swapsItemsWithTarget) {
+     const mine = c.attacker.currentItemId;
+     const theirs = c.defender.currentItemId;
+-    if ((!mine && !theirs) || isOwnMegaStone(c.attacker.slot.pokemonId, mine) || isOwnMegaStone(c.defender.slot.pokemonId, theirs) || c.defenderAbility?.preventsItemLoss) {
++    // 메가스톤은 지닌 쪽·받는 쪽 어느 한쪽의 종 스톤이어도 실패(Showdown trick: takeItem + singleEvent TakeItem(받는 쪽))
++    const ownByEither = (id: string | null) => isOwnMegaStone(c.attacker.slot.pokemonId, id) || isOwnMegaStone(c.defender.slot.pokemonId, id);
++    if ((!mine && !theirs) || ownByEither(mine) || ownByEither(theirs) || c.defenderAbility?.preventsItemLoss) {
+       c.itemSwapFailed = true;
+     } else {
+       c.attacker.currentItemId = theirs;
+@@ -1472,7 +1474,8 @@ function miscMoveEffects(c: MirroredCtx) {
+       c.itemEffect = { kind: "knockOff", itemName: item.name };
+       c.defender.currentItemId = null;
+       c.defender.choiceLockedMoveId = undefined;
+-    } else if (c.effectiveMove.stealsTargetItem && !c.attacker.currentItemId) {
++    } else if (c.effectiveMove.stealsTargetItem && !c.attacker.currentItemId && !isOwnMegaStone(c.attacker.slot.pokemonId, item.id)) {
++      // 훔치는 쪽의 종 스톤은 못 받는다(Showdown thief·covet singleEvent TakeItem(source)). 매지션은 이 판정이 없다(hitResolution).
+       c.itemEffect = { kind: "steal", itemName: item.name };
+       c.attacker.currentItemId = item.id;
+       c.attacker.itemConsumed = false;
+diff --git a/src/lib/battle/preHitEffects.ts b/src/lib/battle/preHitEffects.ts
+index 13e393e8..5bd7fca2 100644
+--- a/src/lib/battle/preHitEffects.ts
++++ b/src/lib/battle/preHitEffects.ts
+@@ -1132,7 +1132,7 @@ function applyConditionalPower(c: PreHitCtx) {
+   }
+ 
+   // 탁쳐서떨구기: 떨어뜨릴 수 있는 도구를 지닌 상대에게는 위력 배율(1.5). 8.3 fix-72: 점착은 제거만 막고 배율은 유지(Showdown onBasePower는
+-  // 도구 자체의 onTakeItem만 본다) — 그래서 방어자 특성을 넘기지 않는다. 메가스톤 제외는 isItemRemovable 안에 그대로 있다.
++  // 도구 자체의 onTakeItem만 본다) — 그래서 방어자 특성을 넘기지 않는다. 제 종 메가스톤 제외는 getKnockOffPowerMultiplier가 isOwnMegaStone으로 본다(8.3 D3-fix-110).
+   if (c.effectiveMove.power !== null) {
+     const ko = getKnockOffPowerMultiplier(c.effectiveMove, c.defender.currentItemId ? getItem(c.defender.currentItemId) : undefined, false, c.defender.slot.pokemonId);
+     if (ko !== 1) c.effectiveMove = { ...c.effectiveMove, powerChainMultiplier: ko };
+diff --git a/src/lib/dexOrder.ts b/src/lib/dexOrder.ts
+index d7e8cde7..a4f4b641 100644
+--- a/src/lib/dexOrder.ts
++++ b/src/lib/dexOrder.ts
+@@ -266,6 +266,11 @@ const DEX_ORDER: Record<string, number> = {
+   "과미드라": 1019,
+ };
+ 
++/** 전국도감 번호 — 리전폼·로토무 폼은 원종과 같다(Showdown baseSpecies.baseSpecies와 같은 묶음). 매핑에 없으면 undefined. */
++export function dexNumberOf(id: string): number | undefined {
++  return DEX_ORDER[id];
++}
++
+ /** 도감 정렬 비교 함수 — 매핑에 없는 종은 맨 뒤로 보낸다(이론상 로스터 추가 시 매핑을 안 갱신한 경우만). */
+ export function compareDexOrder(idA: string, idB: string): number {
+   const a = DEX_ORDER[idA] ?? Infinity;
+diff --git a/src/lib/itemEffects.ts b/src/lib/itemEffects.ts
+index 7eeff0e4..b4e3efd2 100644
+--- a/src/lib/itemEffects.ts
++++ b/src/lib/itemEffects.ts
+@@ -1,5 +1,6 @@
+ import { modify4096 } from "./damageFormula";
+-import { getItem, getPokemon } from "./data";
++import { POKEMON, getItem } from "./data";
++import { dexNumberOf } from "./dexOrder";
+ import type { Item } from "../types/item";
+ import type { Move } from "../types/move";
+ import type { StatusCondition } from "../types/status";
+@@ -13,10 +14,16 @@ export function getKnockOffPowerMultiplier(move: Move, item: Item | undefined, c
+   return move.targetItemPowerMultiplier;
+ }
+ 
+-/** 8.3 D3-fix-110(S17): 그 종이 쓸 수 있는 메가스톤만 뺏기지 않는다(Showdown 메가스톤 onTakeItem). */
++/**
++ * 8.3 D3-fix-110(S17): 그 종의 메가스톤만 뺏기지 않는다(Showdown 메가스톤 onTakeItem: `megaStone[baseSpecies.baseSpecies]`).
++ * 종은 도감 번호로 묶는다 — 알로라라이츄의 라이츄나이트X·가라르야도란의 야도란나이트도 보호. 변신은 원래 종(slot.pokemonId)으로 본다.
++ */
+ export function isOwnMegaStone(pokemonId: string, itemId: string | null | undefined): boolean {
+   if (!itemId || getItem(itemId)?.category !== "mega-stone") return false;
+-  return !!getPokemon(pokemonId)?.megaEvolutions?.some((m) => m.megaStone === itemId);
++  const owner = POKEMON.find((p) => p.megaEvolutions?.some((m) => m.megaStone === itemId));
++  if (!owner) return false;
++  const dex = dexNumberOf(pokemonId);
++  return owner.id === pokemonId || (dex !== undefined && dex === dexNumberOf(owner.id));
+ }
+ 
+ /** 메트로놈: 연속 같은 기술 스트릭에 따른 위력 배율. streak=1(첫 사용)이면 아직 보너스 없음(1배) */

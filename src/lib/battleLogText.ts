@@ -6,7 +6,9 @@
 
 import type { EndOfTurnLogEntry, FighterKey, TurnResult } from "../types/battle";
 import type { StatusCondition } from "../types/status";
-import { eunNeun } from "./josa";
+import { eunNeun, iGa } from "./josa";
+import { STAT_LABELS } from "./statLabels";
+import type { BattleStatKey } from "../types/battleStats";
 import { opponentKey } from "./battle/state";
 
 /**
@@ -37,6 +39,11 @@ export const WEATHER_MOVE_LINES: Record<string, { set: string; fail: string }> =
   썰렁개그: { set: "눈이 내리기 시작했다!", fail: "그러나 실패하고 말았다!" },
 };
 
+/** 고속스핀·킬러스핀이 지운 설치물 이름(8.3 B7) — 줄은 "{시전자} 편 필드의 {이름}이(가) 사라졌다!". 포챔스 한국어판 실제 문구와 다르면 여기와 SPIN_CLEARED_LINES만 고친다 */
+export const SPIN_CLEARED_HAZARD_NAMES = { spikes: "압정", toxicSpikes: "독압정", stealthRock: "뾰족한 바위", stickyWeb: "끈적끈적네트" } as const;
+/** 고속스핀·킬러스핀이 지운 씨뿌리기·속박 안내 꼬리말 — "{시전자}은(는) {꼬리말}" */
+export const SPIN_CLEARED_LINES = { leechSeed: "씨뿌리기에서 벗어났다!", bound: "속박에서 벗어났다!" } as const;
+
 /** 차징 기술 1턴째(준비 턴) 전용 문구 — 공통 "준비 중!" 대신 기술별로 쓴다(§1 D-1). key는 move.id */
 export const CHARGE_TURN_MESSAGE: Record<string, string> = {
   구멍파기: " 땅을 파기 시작했다!",
@@ -52,6 +59,12 @@ export function stageRiseAdverb(delta: number): string {
   if (delta >= 3) return "아주 크게 ";
   if (delta === 2) return "크게 ";
   return "";
+}
+
+/** 오기·승기 발동 문구(특성 이름 없는 일반 상승 문구, 8.3 D3-fix-57). delta 0 = 이미 상한 */
+export function dropReactionText(name: string, stat: BattleStatKey, delta: number): string {
+  const label = STAT_LABELS[stat];
+  return delta > 0 ? `${name}의 ${label}${iGa(label)} ${stageRiseAdverb(delta)}올라갔다!` : `${name}의 ${label}${eunNeun(label)} 더 이상 올라가지 않는다!`;
 }
 
 /**
@@ -117,7 +130,7 @@ export function hpAsPercent(e: EndOfTurnLogEntry, maxHp: number | undefined): En
 export function activeIndexTrace(log: TurnResult[], side: FighterKey, partyIds: readonly string[]): { actions: number[]; end: number }[] {
   let idx = 0;
   return log.map((turn) => {
-    for (const sw of turn.switches) if (sw.side === side && !sw.afterMove) idx = sw.toIndex;
+    for (const sw of turn.switches) if (sw.side === side && !sw.afterMove && !sw.endOfTurn) idx = sw.toIndex;
     const chain = [idx, ...turn.switches.filter((sw) => sw.side === side && sw.afterMove).map((sw) => sw.toIndex)];
     let p = 0;
     const actions = turn.actions.map((a) => {
@@ -126,8 +139,10 @@ export function activeIndexTrace(log: TurnResult[], side: FighterKey, partyIds: 
       if (hit >= 0) p = hit;
       return chain[p];
     });
-    idx = chain[chain.length - 1];
-    return { actions, end: idx };
+    const end = chain[chain.length - 1];
+    // 턴 종료 교체(8.3 A4-b)는 턴 종료 줄이 끝난 뒤라 end는 물러나는 포켓몬 기준이고, 다음 턴은 끌려 들어온 포켓몬에서 시작한다
+    idx = turn.switches.filter((sw) => sw.side === side && sw.endOfTurn).reduce((_, sw) => sw.toIndex, end);
+    return { actions, end };
   });
 }
 

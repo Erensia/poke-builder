@@ -1,0 +1,108 @@
+diff --git a/src/lib/battle/finishTurn.ts b/src/lib/battle/finishTurn.ts
+index b8112e87..b6721a41 100644
+--- a/src/lib/battle/finishTurn.ts
++++ b/src/lib/battle/finishTurn.ts
+@@ -70,8 +70,9 @@ function applyPerishSongCountdown(ctx: EndOfTurnFighterContext): void {
+ /** 그래스필드: 매 턴 종료 시 최대 HP 1/16 회복 */
+ function applyFieldEndOfTurnHeal(ctx: EndOfTurnFighterContext): void {
+   const { state, key, fighter, endOfTurn } = ctx;
+-  // 트랙 M4: 그래스필드 회복은 땅에 있는 포켓몬만
+-  const fieldHeal = isGrounded(state, fighter) && !hasVolatile(fighter.volatile, "healBlock") ? computeFieldEndOfTurnHeal(state.field, fighter.maxHp) : 0;
++  // 트랙 M4: 그래스필드 회복은 땅에 있는 포켓몬만. 구멍파기·다이빙 등으로 숨은 턴은 제외(Showdown `!isSemiInvulnerable()`, 8.3 D3-fix-100)
++  const hidden = !!(fighter.chargingMoveId && getMove(fighter.chargingMoveId)?.chargeHideType);
++  const fieldHeal = isGrounded(state, fighter) && !hidden && !hasVolatile(fighter.volatile, "healBlock") ? computeFieldEndOfTurnHeal(state.field, fighter.maxHp) : 0;
+   if (fieldHeal > 0) {
+     fighter.currentHp = Math.min(fighter.maxHp, fighter.currentHp + fieldHeal);
+     endOfTurn.push({ actor: key, damage: 0, remainingHp: fighter.currentHp, fainted: false, fieldHeal });
+diff --git a/src/lib/battle/hitResolution.ts b/src/lib/battle/hitResolution.ts
+index 4855f8c2..20699b7a 100644
+--- a/src/lib/battle/hitResolution.ts
++++ b/src/lib/battle/hitResolution.ts
+@@ -1180,13 +1180,13 @@ function applyThiefAndSelfDestruct(c: HitCtx) {
+   // (currentItemId 없음)면 그 자리에서 상대가 지닌 도구를 빼앗는다. damage(이론상 수치)를
+   // 쓰면 탈(Disguise)처럼 데미지가 전부 무효화된 히트도 "명중"으로 잘못 취급된다. 자신이
+   // 이미 도구를 지녔으면 발동하지 않고(본가 규칙), 상대도 무도구면 훔칠 게 없어 조용히 아무
+-  // 일도 안 일어난다. 대타가 대신 맞았을 때는 상대의 "실제 소지품"과 무관한 인형에 닿은
+-  // 것이므로 훔치지 않는다.
++  // 일도 안 일어난다. Showdown `magician`은 `move.hitTargets`(맞힌 대상)를 본다 — 대타가 대신 맞아도, 탈이 막아도 훔친다(8.3 D3-fix-100).
++  // 내던지기는 제외, 매지션 쪽이 쓰러졌으면 `setItem` 실패로 못 훔친다. 메가스톤·점착은 isItemRemovable(도둑질과 같은 판정).
+ 
+   if (
+     c.isDamaging &&
+     (c.actualDamageDealt > 0 || c.enduredProtectMoveName !== undefined) &&
+-    !c.hitSubstitute &&
++    !c.effectiveMove.flingsHeldItem &&
+     c.attackerAbility?.stealsItemOnDamagingHit &&
+     !c.attacker.currentItemId &&
+     c.defender.currentItemId &&
+diff --git a/src/lib/battle/preHitEffects.ts b/src/lib/battle/preHitEffects.ts
+index 354d527f..f373211f 100644
+--- a/src/lib/battle/preHitEffects.ts
++++ b/src/lib/battle/preHitEffects.ts
+@@ -1081,7 +1081,7 @@ function applyConditionalPower(c: PreHitCtx) {
+   // 도구 자체의 onTakeItem만 본다) — 그래서 방어자 특성을 넘기지 않는다. 메가스톤 제외는 isItemRemovable 안에 그대로 있다.
+   if (c.effectiveMove.power !== null) {
+     const ko = getKnockOffPowerMultiplier(c.effectiveMove, c.defender.currentItemId ? getItem(c.defender.currentItemId) : undefined, false);
+-    if (ko !== 1) c.effectiveMove = { ...c.effectiveMove, power: Math.floor(c.effectiveMove.power * ko) };
++    if (ko !== 1) c.effectiveMove = { ...c.effectiveMove, powerChainMultiplier: ko };
+   }
+   // 돌림노래(8.3 A2, Showdown round): 같은 턴에 앞서 쓰인 돌림노래가 있으면 2배(60→120, 누적 없음). 연속 턴 사용은 세지 않는다.
+   // 마커는 포켓몬이 아니라 배틀 상태 — 앞선 포켓몬이 레드카드로 교체돼도 뒤에 대기 중인 행동은 2배다. 호출 기술(잠꼬대·흉내쟁이)로 나온 쪽은
+diff --git a/src/lib/battlePower.ts b/src/lib/battlePower.ts
+index 579c66ca..aa083d71 100644
+--- a/src/lib/battlePower.ts
++++ b/src/lib/battlePower.ts
+@@ -98,7 +98,8 @@ export function reversalPowerFromHp(currentHp: number, maxHp: number): number {
+ 
+ /** 분화·해수스파우팅(ver.1.9): 위력 = max(1, ⌊최대 위력 × HP 비율⌋) */
+ export function userHpScaledPowerValue(maxPower: number, hpFraction: number): number {
+-  return Math.max(1, Math.floor(maxPower * Math.max(0, Math.min(1, hpFraction))));
++  // 1e-9: 150 × (97/150) = 96.999…처럼 정수 경계가 내려가지 않게(Showdown은 곱 먼저 `150 × hp / maxhp`, 8.3 D3-fix-100). 참값의 소수부는 1/최대 HP 이상이다
++  return Math.max(1, Math.floor(maxPower * Math.max(0, Math.min(1, hpFraction)) + 1e-9));
+ }
+ 
+ /**
+@@ -469,7 +470,8 @@ export function computeDamage(
+       attackTerm: attackStat,
+       defenseKey: "def",
+       defenseRankMultiplier: defenseMultiplier,
+-      baseMultiplier: chain4096("power", abilityMultiplier, itemMultiplier, fieldMultiplier),
++      // 기술 자체 배율(탁쳐서떨구기)은 Showdown 우선도 0이라 체인 끝(8.3 D3-fix-100)
++      baseMultiplier: chain4096("power", abilityMultiplier, itemMultiplier, fieldMultiplier, move.powerChainMultiplier ?? 1),
+       bulkMultiplier,
+       weatherMultiplier,
+       critMultiplier: isCritical ? CRITICAL_DAMAGE_MULTIPLIER : 1,
+diff --git a/src/lib/matchupEvaluator.ts b/src/lib/matchupEvaluator.ts
+index d893d980..70086db6 100644
+--- a/src/lib/matchupEvaluator.ts
++++ b/src/lib/matchupEvaluator.ts
+@@ -452,7 +452,7 @@ function resolveVariablePowerMove(c: SlotMatchupCtx) {
+   if (variablePowerMove.power !== null) {
+     const held = c.defenderRuntime?.heldItemId;
+     const ko = getKnockOffPowerMultiplier(c.move, held !== undefined ? (held ? getItem(held) : undefined) : c.defenderItem, !!c.defenderItemConsumed);
+-    if (ko !== 1) variablePowerMove = { ...variablePowerMove, power: Math.floor(variablePowerMove.power * ko) };
++    if (ko !== 1) variablePowerMove = { ...variablePowerMove, powerChainMultiplier: ko };
+   }
+   // 분화·해수스파우팅(ver.1.9): 위력 = 최대 위력 × 공격측 HP 비율(생략하면 풀피)
+   if (variablePowerMove.userHpScaledPower) {
+@@ -718,6 +718,7 @@ function buildDamageParts(c: SlotMatchupCtx) {
+             itemBaseMultiplier,
+             c.manualFieldMultiplier ?? c.autoFieldDamageMultiplier,
+             1 / defenseShares.powerShare,
++            c.effectiveMoveFinal.powerChainMultiplier ?? 1,
+           ),
+           bulkMultiplier: c.manualBulkMultiplier ?? (c.abilityDefense / c.finalDefenseMultiplier / defenseShares.attackStatShare / defenseShares.powerShare) * c.weatherDefenseMultiplier,
+           weatherMultiplier: c.manualWeatherMultiplier ?? c.autoWeatherDamageMultiplier,
+diff --git a/src/types/move.ts b/src/types/move.ts
+index ca2710eb..51b8934a 100644
+--- a/src/types/move.ts
++++ b/src/types/move.ts
+@@ -749,6 +749,8 @@ export interface Move {
+   knocksOffTargetItem?: boolean;
+   /** 탁쳐서떨구기: 떨어뜨릴 수 있는 도구를 지닌 상대에게는 위력이 이 배율만큼 올라간다(1.5) */
+   targetItemPowerMultiplier?: number;
++  /** 계산 중에만 쓴다(8.3 D3-fix-100): 위력 4096 체인 끝에 곱할 기술 자체 배율(Showdown move onBasePower, 우선도 0). 지금은 탁쳐서떨구기 ×1.5 */
++  powerChainMultiplier?: number;
+   /** 도둑질·탐내기: 데미지를 줬고(대타 제외) 자신이 도구가 없으면 상대 도구를 빼앗는다. 메가스톤·점착이면 못 빼앗는다 */
+   stealsTargetItem?: boolean;
+   /** 벌레먹기·쪼아대기: 데미지를 줬고(대타 제외) 상대가 나무열매를 지니고 있으면 그 열매를 먹어 효과를 받는다(상대는 열매를 잃는다). 점착이면 못 먹는다 */

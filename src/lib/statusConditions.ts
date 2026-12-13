@@ -71,7 +71,7 @@ export function advanceStatusTurn(state: StatusConditionState): StatusConditionS
 
 /**
  * 턴 종료 시 상태이상으로 받는 고정 데미지. 화상 1/16, 독 1/8, 맹독은 걸린 턴수(n)에 비례해
- * n/16씩 누적 증가하되 최대 15/16에서 클램프된다 — 전부 최대 HP 기준, 소수점은 버림.
+ * floor(최대HP/16) × n(n은 걸린 턴수, 최대 15에서 클램프)씩 누적 증가한다 — 화상·독은 소수점 버림.
  * 잠듦/얼음/마비는 매턴 데미지가 없다.
  */
 export function computeStatusEndOfTurnDamage(state: StatusConditionState, maxHp: number): number {
@@ -81,7 +81,8 @@ export function computeStatusEndOfTurnDamage(state: StatusConditionState, maxHp:
     case "poison":
       return Math.floor(maxHp / 8);
     case "badly-poisoned":
-      return Math.floor((maxHp * Math.min(BADLY_POISONED_MAX_TURNS, state.turnsElapsed)) / 16);
+      // Showdown `tox`: clampIntRange(baseMaxhp / 16, 1) * stage — 나눗셈을 먼저 내림(하한 1)하고 단계를 곱한다(8.3 fix-14)
+      return Math.max(1, Math.floor(maxHp / 16)) * Math.min(BADLY_POISONED_MAX_TURNS, state.turnsElapsed);
     default:
       return 0;
   }
@@ -89,27 +90,14 @@ export function computeStatusEndOfTurnDamage(state: StatusConditionState, maxHp:
 
 /**
  * 근성 특성이거나 객기 기술이면 화상의 물리 공격력 감소 효과를 무시한다 (사용자 확인).
- * 근성의 상태이상 시 물리 공격 1.5배는 ver.1.9부터 반영(사용자 결정 — 본가 규칙): computeStatusAttackMultiplier의
+ * 근성의 상태이상 시 물리 공격 1.5배는 ver.1.9부터 반영(사용자 결정 — 본가 규칙): statusedAttackBoost의
  * statusedPhysicalBoost(특성 데이터 physicalAttackMultiplierWhenStatused).
  */
 export function ignoresBurnAttackPenalty(attackerAbilityId: string | undefined, moveId: string): boolean {
   return attackerAbilityId === "근성" || moveId === "객기";
 }
 
-/**
- * 화상은 물리 공격력을 0.5배로 낮춘다 — 근성/객기면 예외(ignoresBurnAttackPenalty).
- * statusedPhysicalBoost(근성 1.5): 주 상태이상이면 물리 공격에 곱한다(ver.1.9).
- */
-export function computeStatusAttackMultiplier(
-  condition: StatusCondition | null,
-  moveCategory: MoveCategory | null,
-  ignorePenalty = false,
-  statusedPhysicalBoost = 1,
-): number {
-  return statusedAttackBoost(condition, moveCategory, statusedPhysicalBoost) * burnDamageMultiplier(condition, moveCategory, ignorePenalty);
-}
-
-/** 근성류: 주 상태이상이면 물리 공격 ×boost. 정수 데미지 공식에서는 위력 단계에 곱한다 */
+/** 근성류: 주 상태이상이면 물리 공격 ×boost. 정수 데미지 공식에서는 공격 스탯 단계에 곱한다(8.3 D3-fix-97) */
 export function statusedAttackBoost(
   condition: StatusCondition | null,
   moveCategory: MoveCategory | null,
@@ -127,6 +115,15 @@ export function burnDamageMultiplier(
   return !ignorePenalty && condition === "burn" && moveCategory === "physical" ? 0.5 : 1;
 }
 
+/**
+ * 스피드 정수 파이프라인용 상태이상 분리(8.3 D3-fix-11): 속보(quickFeet)는 상태이상일 때 4096 체인에 들어가는 배율이고(마비 반감 무시),
+ * 마비는 체인이 아니라 **체인 뒤 `floor(× 50/100)`**(Showdown `par` — 체인에 0.5로 넣으면 홀수에서 값이 달라진다)다.
+ */
+export function speedStatusParts(condition: StatusCondition | null, quickFeet?: number): { multiplier: number; halved: boolean } {
+  if (quickFeet && condition) return { multiplier: quickFeet, halved: false };
+  return { multiplier: 1, halved: condition === "paralysis" };
+}
+
 /** 마비는 스피드를 0.5배로 낮춘다. 속보(quickFeet 배율)면 상태이상일 때 그 배율이고 마비 반감은 무시한다 */
 export function computeStatusSpeedMultiplier(condition: StatusCondition | null, quickFeet?: number): number {
   if (quickFeet && condition) return quickFeet;
@@ -142,7 +139,7 @@ interface StatusActionCheckResult {
 
 /**
  * 이번 턴 행동이 주 상태이상 때문에 막히는지 판정한다.
- *  - 마비: 매번 12.5% 확률로 막힘 (turnsElapsed 사용 안 함)
+ *  - 마비는 여기서 판정하지 않는다 — Showdown은 혼란·헤롱헤롱 뒤 맨 마지막(BeforeMove 우선도 1)이라 checkActionBlockers가 따로 굴린다(8.3 D3-fix-17)
  *  - 잠듦: 1턴째 0%→2턴째 33%→3턴째 100% 스케줄로 해제 판정. 안 풀리면 turnsElapsed를 늘려서 반환
  *  - 얼음: 매턴 25%, 3턴째부터 100%로 동일한 방식
  *  - 그 외(화상/독/맹독/없음): 절대 막지 않음
@@ -157,10 +154,6 @@ export function checkStatusActionBlock(
   random: () => number = Math.random,
   hasEarlyBird = false,
 ): StatusActionCheckResult {
-  if (state.condition === "paralysis") {
-    return { blocked: random() < PARALYSIS_ACTION_FAIL_CHANCE, nextState: state };
-  }
-
   if (state.condition === "sleep" || state.condition === "freeze") {
     if (random() < statusReleaseChance(state, hasEarlyBird)) return { blocked: false, nextState: cureStatus() };
     return { blocked: true, nextState: { ...state, turnsElapsed: state.turnsElapsed + 1 } };

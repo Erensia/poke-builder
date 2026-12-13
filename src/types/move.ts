@@ -44,6 +44,8 @@ interface StatChangeEffect {
 }
 
 export interface Move {
+  /** 우격다짐 대상 여부 — 효과 필드 모양 추론을 덮어쓴다(Showdown secondaries). "powerOnly" = 위력만 오르고 효과·반동은 그대로(hasSheerForceBoost) */
+  sheerForce?: boolean | "powerOnly";
   id: string;
   name: string;
   /** 아직 수치를 확인하지 못한 TODO 기술은 null */
@@ -107,6 +109,13 @@ export interface Move {
   /** 접촉기 여부. 확인 안 된 기술은 생략 (단정하지 않음) */
   makesContact?: boolean;
   /**
+   * 프레셔 면제 — 자기·자기편 진영·아군 대상이라 상대의 프레셔가 PP를 더 깎지 않는 기술(Showdown `target` self/allySide/adjacentAlly/allies/adjacentAllyOrSelf/allyTeam,
+   * 상대 진영 설치기 중 `mustpressure`가 없는 끈적끈적네트). `mustpressure` 4종(압정뿌리기·스텔스록·독압정·봉인)과 저주(사용자 타입 규칙)에는 붙이지 않는다. (8.3 D3-fix-50)
+   */
+  pressureExempt?: true;
+  /** 충전(Charge): 사용 시 충전 상태(BattleFighterState.electroChargedForElectric)를 켠다 — 다음 전기 기술 ×2(8.3 D3-fix-96 S1) */
+  setsCharge?: true;
+  /**
    * 트리플악셀처럼 맞을 때마다 위력이 달라지는 다단히트 기술의 타수별 위력.
    * [1타 위력, 2타 위력, 3타 위력, ...]. power는 이 배열의 첫 값과 같다.
    */
@@ -123,6 +132,8 @@ export interface Move {
   maxHits?: number;
   /** 자폭·대폭발처럼 명중/기절 여부와 무관하게 사용자가 반드시 기절하는 기술만 채운다 */
   selfFaints?: boolean;
+  /** 추억의선물: Showdown `selfdestruct: "ifHit"` — 상대에게 닿았을 때만 기절. `selfFaints`와 함께 쓴다 */
+  selfFaintsOnlyIfHit?: boolean;
   /**
    * 유턴·볼트체인지·톤보가에리처럼, 명중해서 효과를 준 뒤(대상 기절 여부 무관) 사용측이 교대
    * 포켓몬과 교체하는 기술만 채운다. runTurn이 이 플래그가 붙은 행동의 성공을 확인하면
@@ -151,6 +162,11 @@ export interface Move {
    */
   selfSwitchAfterUse?: boolean;
   /**
+   * 막말내뱉기 전용(8.3 D3-fix-1). 상대 랭크가 하나라도 실제로 떨어졌거나 미러아머로 사용자에게 반사됐을 때만 사용 후 교체한다
+   * (Showdown `partingshot`: 둘 다 −6·클리어바디로 안 떨어지면 교체 취소, 미러아머는 반사돼도 교체). 썰렁개그(selfSwitchAfterUse)는 효과와 무관하게 교체한다.
+   */
+  selfSwitchIfStatLowered?: boolean;
+  /**
    * 썰렁개그: 기술을 실제로 쓸 때 "○○의 썰렁개그" 줄 **앞에** "○○은(는) …" 형태로 붙는 대사(문구 뒷부분만 —
    * 예: "썰렁한 개그를 선보였다!"). 턴 시작 시 안내하는 turnStartUserAnnouncement(부리캐논)와 달리 행동 시점에
    * 나오고, 행동불능으로 못 썼으면 나오지 않는다.
@@ -177,7 +193,7 @@ export interface Move {
   /**
    * 상대 진영에 설치물을 까는 기술(Phase 8 §6). 교체로 나온 상대에게 등장 시 효과가 발동한다.
    *  - "stealthRock": 1장 고정, 바위 상성 배율로 등장 데미지(매직가드가 막음). 접지 무관.
-   *  - "spikes": 최대 3층, 층수별 등장 데미지(1→1/16·2→1/8·3→1/4, 매직가드가 막음). 접지 대상만.
+   *  - "spikes": 최대 3층, 층수별 등장 데미지(1→1/8·2→1/6·3→1/4, 매직가드가 막음 — 8.3 D3-fix-39에서 Showdown 비율로 정정). 접지 대상만.
    *  - "toxicSpikes": 최대 2층, 1→독·2→맹독. 접지 대상만. 독타입이 나오면 흡수돼 제거된다.
    *  - "stickyWeb": 1장 고정, 등장 시 스피드 -1랭크. 접지 대상만.
    */
@@ -219,12 +235,16 @@ export interface Move {
     | "opponent-damaging-move-only"
     // 폴터가이스트: 상대가 도구를 지니고 있지 않으면 실패
     | "target-has-item"
+    // 트림(8.3 D3-fix-80): 이 배틀에서 나무열매를 먹은 적이 없으면 실패
+    | "ate-berry"
     // 기선제압: 상대가 이번 턴 고른 기술이 선제기(우선도 > 0 데미지 기술)가 아니면 실패
     | "opponent-priority-move-only"
     | "weather-required"
     | "all-other-moves-used"
     // 배수의진(ver.1.9): 이미 배수의진 상태(noRetreat)면 실패
     | "not-no-retreat";
+  /** 싱글 배틀에서는 항상 실패한다(8.3 D3-fix-112 S13 — Showdown `activePerHalf > 1` onTry·동료 대상 기술의 대상 없음). 잠꼬대 후보에는 남는다. */
+  failsInSingles?: boolean;
   /** usageCondition: "weather-required"일 때만 의미 있음 — 이 날씨가 아니면 사용 자체가 실패한다(오로라베일=눈) */
   requiresWeather?: WeatherKind;
   /**
@@ -267,11 +287,13 @@ export interface Move {
   /** 폭풍처럼 특정 날씨(쾌청)면 기술의 명중률 수치 자체가 바뀌는 기술만 채운다(폭풍 쾌청=50). 명중·회피 랭크와 보정은 그대로 받는다. */
   accuracyInWeather?: { weather: WeatherKind; accuracy: number };
   /**
-   * 솔라빔처럼 "chargeSkipWeather가 아닌 날씨에는 위력이 절반"인 기술만 채운다(§1-10). 솔라블레이드는
-   * 같은 차지-스킵 기술이지만 effect 텍스트에 이 조항이 없어 false(생략) — chargeSkipWeather와
-   * 별도 필드로 분리해 opt-in해야 한다.
+   * 솔라빔·솔라블레이드처럼 "비·모래바람·눈에서는 위력이 절반"인 기술만 채운다(Showdown `weakWeathers`).
+   * 날씨 없음·쾌청은 정상 위력이고 메가솔라 보유자는 어느 날씨든 정상이다 — 판정은 weatherEffects `solarPowerHalved`
+   * (8.3 D3-fix-22: 옛 이름 halvesPowerOutsideChargeSkipWeather는 "쾌청이 아니면 절반"이라 날씨 없음에서도 절반이었다).
    */
-  halvesPowerOutsideChargeSkipWeather?: boolean;
+  halvesPowerInRainSandSnow?: boolean;
+  /** 지진·땅고르기: 그래스필드에서 땅에 있는(반무적이 아닌) 대상에게 위력 ×0.5(Showdown grassyterrain `weakenedMoves`, 8.3 D3-fix-23). 판정은 fieldEffects getFieldDamageMultiplier */
+  weakenedByGrassyTerrain?: boolean;
   /**
    * 메테오빔·일렉트로빔처럼 "1턴째(준비 선언 시점)에 자신의 능력치가 오르는" 차지 기술만 채운다.
    * chargeSkipWeather로 준비 턴 자체가 생략되는 경우(예: 일렉트로빔+비)에도 "이 기술을 쓴 턴"은
@@ -408,17 +430,19 @@ export interface Move {
    */
   setsEncore?: boolean;
   /**
-   * 방어/판별/버티기/킹실드(=방어류) 공통 태그. 이 필드가 있는 기술은 전부 같은 계열로 묶여
+   * 방어/판별/버티기/킹실드/패스트가드(=방어류) 공통 태그. 길동무를 뺀 기술은 같은 계열로 묶여
    * 연속 성공 횟수(BattleFighterState.protectStreak)를 공유한다 — 성공할 때마다 다음 시도의
-   * 성공 확률이 (1/3)^streak로 줄어들고, 계열이 아닌 다른 기술을 쓰거나 실패하면 0으로 리셋된다.
+   * 성공 확률이 (1/3)^streak(상한 6)로 줄어들고, 계열이 아닌 다른 기술을 쓰거나 행동하지 못하거나
+   * 실패하면 0으로 리셋된다. 패스트가드는 연속 사용 굴림이 없고 성공 시 횟수만 올린다. 방어류는 모두
+   * 이번 턴 마지막에 행동하면 실패한다(8.3 A5).
    *  - "block"(방어/판별/킹실드): 성공하면 이번 턴 상대의 공격(카테고리 무관 — 상태이상 기술도
    *    포함)을 완전히 무효화한다.
    *  - "endure"(버티기): 막지는 않고, 데미지는 그대로 받되 이번 턴만큼은 HP가 1 밑으로 내려가지
    *    않는다(기합의띠·옹골참과 조건은 다르지만 결과는 같은 축).
    *  - "destinyBond"(길동무): 막지 않는다 — 성공하면 자신을 "길동무 예약" 상태로 만들 뿐이고,
    *    activeProtect(매 턴 시작 시 초기화)가 아니라 BattleFighterState.destinyBondArmed(자신의
-   *    다음 행동 전까지 유지)로 별도 추적한다. 본가에서 Gen 7부터 방어류와 같은 연속 성공 확률
-   *    공식((1/3)^streak)을 공유해서 이 프로젝트도 protectStreak를 그대로 재사용한다.
+   *    다음 행동 전까지 유지)로 별도 추적한다. 방어류 연속 성공 카운터(protectStreak)는 읽지도 올리지도
+   *    않는 독립 규칙이고, 직전 성공 예약이 남아 있으면 이번 시전은 100% 실패한다(8.3 A5).
    *  - "blockPriority"(패스트가드): "block"과 같지만 상대 기술의 priority가 0보다 클 때만 막는다
    *    (본가 규칙 — 우선도 있는 기술만 막고 일반 기술은 그대로 맞는다).
    */
@@ -464,6 +488,19 @@ export interface Move {
    * 버티기/킹실드에 막히지 않고 명중·데미지 계산까지 그대로 진행한다.
    */
   bypassesProtect?: boolean;
+  /** 페인트·고스트다이브(8.3 D3-fix-103): 맞히면 상대의 방어류·패스트가드를 해제하고 연속 방어 카운터를 지운다. 버티기는 남는다. */
+  breaksProtect?: boolean;
+  /**
+   * 킹실드(방어류 중 상대 변화기는 막지 않는 것) 표시 — 8.3 D3-fix-47 R1. 방어를 세울 때 `activeProtect.passesStatusMoves`에 실려
+   * 상대의 변화기(category "status")는 통과시킨다. 데미지 기술과 접촉 페널티는 그대로다. Showdown `checkMoveBypassesProtect(blockStatus=false)`.
+   */
+  protectPassesStatusMoves?: boolean;
+  /**
+   * 대타를 무시하는 소리가 아닌 기술에 표시한다(Showdown `bypasssub` — 8.3 D3-fix-45 R1). 도발·트집·사슬묶기·앙코르·헤롱헤롱·원한·안개제거·
+   * 흑안개·스왑/복사 계열·저주·날려버리기 등. 소리 기술(classification "소리")은 전부 대타를 무시하므로 따로 표시하지 않는다.
+   * `substituteBlocksMove`(fieldEffects)가 소리·이 필드·틈새포착을 한 곳에서 판정한다.
+   */
+  bypassesSubstitute?: boolean;
   /**
    * 매직미러(Ability.reflectsOpponentStatusMoves)로 되돌릴 수 없는 변화기에 표시한다. 본가 기준
    * 반사 예외 — 고스트 타입의 저주, 추억의선물, 화면 전체 판정인 멸망의노래·흔들흔들댄스 등.
@@ -471,6 +508,10 @@ export interface Move {
    * 반사 대상에서 자연히 빠진다.)
    */
   notReflectable?: boolean;
+  /** 지휘(8.3 D3-fix-117): 상대가 직전에 쓴 기술을 이 행동 바로 뒤에 한 번 더 쓰게 한다(Showdown instruct). 실제 끼워 넣기는 runTurn */
+  instructsTarget?: boolean;
+  /** 지휘로 다시 쓸 수 없는 기술(Showdown failinstruct 플래그, 8.3 D3-fix-117). 모으기(chargeTurn)·반동(recharge)은 이 플래그 없이 따로 판정한다 */
+  failsInstruct?: boolean;
   /**
    * 떨어뜨리기(Smack Down)처럼, 차지 기술 준비 턴(공중날기 등)으로 무적인 상대에게 명중하면
    * 그 즉시 상대의 차징을 캔슬시키는 기술. bypassesHiding에 해당 무적 종류를 넣어 명중까지
@@ -484,7 +525,7 @@ export interface Move {
    */
   crashFraction?: number;
   /**
-   * 철제광선처럼 명중·빗나감과 무관하게 "사용하는 순간" 사용자가 최대 HP의 이 비율만큼(내림)
+   * 철제광선처럼 명중·빗나감과 무관하게 "사용하는 순간" 사용자가 최대 HP의 이 비율만큼(반올림, 8.3 D3-fix-83)
    * 데미지를 입는 기술(철제광선=0.5).
    */
   selfDamageFractionOnUse?: number;
@@ -637,11 +678,16 @@ export interface Move {
    */
   typeByUserSpecies?: Partial<Record<string, PokemonType>>;
   /**
-   * 레이징불·깨트리기: 명중하면(데미지 유무 무관) 상대 쪽에 걸린 스크린(리플렉터/빛의장막/
+   * 레이징불·깨트리기·사이코팽: 맞으면(상성 무효·방어·빗나감이면 안 깸, 대타 적중은 깸) 상대 쪽에 걸린 스크린(리플렉터/빛의장막/
    * 오로라베일)을 전부 제거한다. 데미지 계산은 스크린이 살아있는 상태로 하고(본가 규칙 — 그 턴엔
    * 아직 경감됨), 계산 이후에 제거한다.
    */
   breaksScreensOnHit?: boolean;
+  /**
+   * 전기자석파처럼 변화기인데도 상성 무효를 존중하는 기술(Showdown `ignoreImmunity: false`) — 전기자석파 vs 땅은 효과가 막힌다.
+   * 변화기는 보통 타입 면역을 무시하므로(독가루 vs 강철 등) 이 필드가 있는 기술만 상성 배율 0일 때 효과를 못 낸다. 8.3 B8.
+   */
+  respectsTypeImmunity?: boolean;
   /**
    * 힘흡수(Strength Sap): 명중 시 상대의 공격 실능(랭크 반영)만큼 자신의 HP를 회복한다. 회복 후
    * statChanges로 상대 공격 -1이 별도로 적용된다(데이터에 함께 기재). 상대가 이미 최대 HP면
@@ -681,6 +727,8 @@ export interface Move {
   raisesRandomStat?: number;
   /** 흉내쟁이(트랙 M2): 배틀에서 직전에 나온 기술(누가 썼든)을 대신 쓴다. 없거나 excludedFromCopycat이면 실패. */
   callsLastMoveInBattle?: boolean;
+  /** Showdown `failencore`: 대상의 직전 기술이 이 기술이면 앙코르가 실패한다(잠꼬대·흉내쟁이·앙코르·변신, 8.3 D3-fix-101) */
+  failsEncore?: boolean;
   /**
    * 성묘(트랙 L): 위력 = power + 이 값 × 쓰러진 같은 편 수(자신 제외, 사용 시점). 최대 300.
    */
@@ -713,14 +761,16 @@ export interface Move {
   knocksOffTargetItem?: boolean;
   /** 탁쳐서떨구기: 떨어뜨릴 수 있는 도구를 지닌 상대에게는 위력이 이 배율만큼 올라간다(1.5) */
   targetItemPowerMultiplier?: number;
+  /** 계산 중에만 쓴다(8.3 D3-fix-100): 위력 4096 체인 끝에 곱할 기술 자체 배율(Showdown move onBasePower, 우선도 0). 탁쳐서떨구기 ×1.5, 솔라빔·솔라블레이드 ×0.5 */
+  powerChainMultiplier?: number;
   /** 도둑질·탐내기: 데미지를 줬고(대타 제외) 자신이 도구가 없으면 상대 도구를 빼앗는다. 메가스톤·점착이면 못 빼앗는다 */
   stealsTargetItem?: boolean;
   /** 벌레먹기·쪼아대기: 데미지를 줬고(대타 제외) 상대가 나무열매를 지니고 있으면 그 열매를 먹어 효과를 받는다(상대는 열매를 잃는다). 점착이면 못 먹는다 */
   eatsTargetBerry?: boolean;
   /** 클리어스모그: 데미지를 줬으면(대타 제외) 상대의 능력 랭크·명중/회피 랭크를 원래대로 돌린다(자신은 그대로) */
   resetsTargetStages?: boolean;
-  /** 돌림노래: 직전 턴에도 이 기술을 썼으면 위력이 2배씩 올라간다(상한 200). 상대와의 연쇄는 세지 않고 자신의 연속 사용만 센다 */
-  doublesPowerPerConsecutiveUse?: boolean;
+  /** 돌림노래(8.3 A2): 같은 턴에 앞서 쓰인 돌림노래가 있으면(상대 포함) 위력이 2배(누적 없음). 연속 턴 사용은 세지 않는다. 호출 기술(잠꼬대 등)로 나온 쪽은 2배 아님 */
+  doublesPowerAfterEchoThisTurn?: boolean;
   /** 자기장조작(트랙 M6): 자신이 플러스·마이너스면 방어·특방 +1, 아니면 실패 */
   boostsDefensesIfPlusMinus?: boolean;
   /**
@@ -746,7 +796,7 @@ export interface Move {
   setsRoom?: "wonderRoom" | "magicRoom";
   /** 중력(트랙 M4): 5턴 동안 모두 접지·명중 ×5/3·공중 기술 사용 불가. 이미 걸려 있으면 실패 */
   setsGravity?: boolean;
-  /** 전자부유(트랙 M4): 5턴 동안 자신이 떠올라 땅 기술을 무시. 중력·검은철구·떨어뜨리기·이미 떠 있으면 실패 */
+  /** 전자부유(트랙 M4): 5턴 동안 자신이 떠올라 땅 기술을 무시. 중력·떨어뜨리기·뿌리박기·이미 떠 있으면 실패. 검은철구를 지녀도 성공하지만 철구가 있는 동안은 땅에 붙어 있다(Showdown isGrounded, 8.3 D3-fix-117) */
   setsMagnetRise?: boolean;
   /** 떨어뜨리기(트랙 M4): 맞은 상대를 물러날 때까지 땅에 떨어뜨린다 */
   groundsTarget?: boolean;
@@ -769,7 +819,8 @@ export interface Move {
    * (특공 vs 상대 특방)로 낸 데미지를 둘 다 계산해, 큰 쪽 판정으로 공격한다 — 물리면 접촉기,
    * 특수면 비접촉기. 두 값이 같으면 무작위(랭크업 부가효과 포함). 도구·특성·상태이상 등 배율은
    * 물리/특수 여부를 먼저 확정한 뒤 적용한다. move.category는 "physical"로 두되 엔진이 이 플래그를
-   * 보고 매 사용마다 다시 판정한다.
+   * 보고 매 사용마다 다시 판정한다. 판정 규칙은 battlePower.shellSideArmCategory 한 곳(엔진·매치업 평가기 공용).
+   * 동점은 엔진이 반반 난수, 매치업 평가기(결정적 화면)는 물리로 표시한다.
    */
   dynamicCategoryByHigherDamage?: boolean;
   /**
@@ -792,8 +843,8 @@ export interface Move {
    */
   additionalType?: PokemonType;
   /**
-   * 플라잉프레스·짓밟기류: 상대가 이번 배틀에서 작아지기(usedMoveIds에 "작아지기")를 쓴 적이 있으면
-   * 반드시 명중하고 위력이 2배가 된다.
+   * 누르기·드래곤다이브·썬더다이브·플라잉프레스·히트스탬프·헤비봄버: 상대가 작아지기를 쓴 뒤(`minimized`, 교체하면 사라짐)면
+   * 반드시 명중하고 최종 피해가 2배가 된다(위력이 아니라 최종 보정 체인, 8.3 D3-fix-87).
    */
   bonusVsMinimize?: boolean;
   /**
@@ -901,10 +952,9 @@ export interface Move {
    */
   randomDoublePower?: number;
   /**
-   * 전광쌍격(Double Shock): 실제로 이 기술을 쓰면(명중·빗나감 무관) 사용자의 타입 목록에서
-   * 이 타입(전기)이 사라진다. 사용자가 이미 그 타입이 아니면 아무 일도 없다. 사라진 타입은
-   * 배틀 끝까지 돌아오지 않는다(변환자재 타입 변경과 같은 취급 — 교체해도 유지). 두 타입 중
-   * 하나면 남은 한 타입만, 단일 타입이면 무타입이 된다(타입 상성이 전부 등배가 됨).
+   * 전광쌍격(Double Shock): 이 기술이 **맞힌 뒤**(피해 직후·피격 반응 앞 — 대타·탈에 막혀 피해 0이어도, 방어·빗나감·무효·흡수면 제외) 사용자의 타입 목록에서
+   * 이 타입(전기)이 사라진다. 사용자가 그 타입이 아니면 기술 자체가 실패한다(Showdown `onTryMove`, PP는 깎인다). 사라진 타입은 교체로 물러났다
+   * 돌아오면 종족 타입으로 복원된다(switching.ts). 두 타입 중 하나면 남은 한 타입만, 단일 타입이면 무타입이 된다(상성 등배). 단타 전용(8.3 D3-fix-63).
    */
   losesTypeAfterUse?: PokemonType;
   /**

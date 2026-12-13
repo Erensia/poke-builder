@@ -1,14 +1,14 @@
 import { type Move } from "@/types/move";
 import { type FieldKind } from "@/types/field";
-import { type ActionLogEntry, type FighterKey, type ItemEffectLog } from "@/types/battle";
+import { type ActionLogEntry, type DropReactionRise, type FighterKey, type ItemEffectLog, type SpinCleared } from "@/types/battle";
 import { BATTLE_STAT_KEYS } from "@/types/battleStats";
 import { getAbility, getItem, getMove } from "@/lib/data";
-import { effectiveHeldItem } from "./turnOrderInputs";
 import { applyFlingEffect } from "./fling";
 import { applyStageDelta } from "@/lib/statStages";
-import { isOpponentTargetingMove } from "@/lib/fieldEffects";
+import { isOpponentTargetingMove, type OpponentEffectBlockers } from "@/lib/fieldEffects";
 import { getHpThresholdBerryHeal } from "@/lib/itemEffects";
-import { GRAVITY_DURATION, MAGIC_ROOM_DURATION, MAGNET_RISE_DURATION, SCREEN_DURATION, TAILWIND_DURATION, TRICK_ROOM_DURATION, WONDER_ROOM_DURATION, WEATHER_DURATION, activeWeather, applyForecastForm, consumeItem, contraryDelta, hasLivingReserve, isFainted, isForcedSwitchBlocked, sideOf, type BattleState } from "./state";
+import { GRAVITY_DURATION, MAGIC_ROOM_DURATION, MAGNET_RISE_DURATION, SCREEN_DURATION, TAILWIND_DURATION, TRICK_ROOM_DURATION, WONDER_ROOM_DURATION, WEATHER_DURATION, refreshMimicryTypes, activeWeather, applyForecastForm, consumeItem, contraryDelta, hasLivingReserve, isFainted, isForcedSwitchBlocked, sideOf, type BattleState } from "./state";
+import { hasVolatile } from "@/lib/volatileConditions";
 import { isTrappedFromSwitching } from "./switching";
 import { resolvePreHitEffects } from "./preHitEffects";
 import { resolveHitAndApplyDamage } from "./hitResolution";
@@ -16,7 +16,8 @@ import { resolveMirroredMoveEffects } from "./mirroredEffects";
 import { type Ability } from "@/types/ability";
 import { type AccuracyEvasionKey, type BattleStatKey } from "@/types/battleStats";
 import { type BattleFighterState } from "@/lib/battle/state";
-import { type FlingEffectResult, type HitAbilityEvent } from "@/types/battle";
+import { type FlingEffectResult, type HitAbilityEvent, type HitBerryHeal, type SynchronizeReflectLog } from "@/types/battle";
+import { cureStatusWithBerry, reflectSynchronize } from "./synchronize";
 import { type Item } from "@/types/item";
 import { type StatusCondition, type VolatileCondition } from "@/types/status";
 import { type WeatherKind } from "@/types/weather";
@@ -24,11 +25,14 @@ import { type eatBerryNow } from "@/lib/battle/fling";
 
 /** resolveAction의 단계 사이에서 공유되는 값 — 한 단계 안에서만 쓰는 변수는 각 단계 함수의 지역 변수다 */
 interface ActionCtx {
+  destinyBondWasArmed: boolean;
   state: BattleState;
   actorKey: FighterKey;
   move: Move;
   random: () => number;
   movesSecond: boolean;
+  /** 지휘로 끼운 행동이면 값이 있다(8.3 D3-fix-117). actionsRemain: 이 행동 뒤에 이번 턴 order 차례가 남아 있는가(Showdown queue.willAct) */
+  instructed?: { actionsRemain: boolean };
   defenderMove: Move;
   pre: Extract<ReturnType<typeof resolvePreHitEffects>, { chargeStatRises: unknown }>;
   defenderKey: FighterKey;
@@ -43,7 +47,11 @@ interface ActionCtx {
   defenderBerriesBlocked: boolean;
   attackerItemIdBeforeAction: string | null;
   defenderItemIdBeforeAction: string | null;
+  /** 곡예(8.3 D3-fix-9): 행동 시작 때 이미 켜져 있었는가 — consumeItem이 행동 도중 먼저 켜므로 "이번 행동에서 새로 켜졌는가"(로그)는 이 값으로 가른다 */
+  attackerUnburdenBeforeAction: boolean;
+  defenderUnburdenBeforeAction: boolean;
   leppaRestoredPpItemName: string | undefined;
+  stanceChange: { to: "shield" | "blade" } | undefined;
   pressureExtraPpAbilityName: string | undefined;
   selfCuredStatus: StatusCondition | null | undefined;
   sleepTalkCalledMoveName: string | undefined;
@@ -60,6 +68,7 @@ interface ActionCtx {
   blockedByProtectMoveName: string | undefined;
   soundproofBlockedByAbilityName: string | undefined;
   bulletproofBlockedByAbilityName: string | undefined;
+  powderBlockedByAbilityName: string | undefined;
   opponentEffectsBlocked: boolean;
   bouncedByMagicMirror: boolean;
   shellSideArmCategory: "physical" | "special" | undefined;
@@ -78,6 +87,7 @@ interface ActionCtx {
   abilityAbsorbAbilityName: string | undefined;
   abilityAbsorbHealAmount: number;
   protectContactPenaltyMoveName: string | undefined;
+  brokeProtectMoveName: string | undefined;
   protectContactDamage: number;
   protectContactInflictedStatus: StatusCondition | null | undefined;
   abilityDamageAbilityName: string | undefined;
@@ -90,6 +100,7 @@ interface ActionCtx {
   abilityInflictedVolatileOnAttacker: VolatileCondition | undefined;
   abilityLoweredAttackerStats: { stat: BattleStatKey; delta: number; }[];
   abilityLoweredAttackerStatsAbilityName: string | undefined;
+  abilityLoweredAttackerDropCount: number;
   abilityLoweredDefenderStats: { stat: BattleStatKey; delta: number; }[];
   abilityRaisedDefenderStats: { stat: BattleStatKey; delta: number; }[];
   abilityRaisedDefenderStatsAbilityName: string | undefined;
@@ -115,6 +126,8 @@ interface ActionCtx {
   hitCount: number | undefined;
   hitNegatedByAbilityName: string | undefined;
   hitSubstitute: boolean;
+  bodyHitAfterSubstitute: boolean;
+  bodyHitCount: number;
   illusionBrokenSpeciesId: string | undefined;
   isCritical: boolean;
   isDamaging: boolean;
@@ -123,7 +136,7 @@ interface ActionCtx {
   liquidOozeAbilityName: string | undefined;
   liquidOozeDamage: number;
   mummifiedAttackerAbilityName: string | undefined;
-  perHitLog: { damage: number; damagePercent: number; critical: boolean; abilityEvent?: HitAbilityEvent; }[] | undefined;
+  perHitLog: { damage: number; damagePercent: number; critical: boolean; abilityEvent?: HitAbilityEvent; berries?: HitBerryHeal[] }[] | undefined;
   pickpocketAbilityName: string | undefined;
   pickpocketStolenItemName: string | undefined;
   recoilDamage: number;
@@ -141,18 +154,24 @@ interface ActionCtx {
   wanderingSpiritSwapped: boolean;
   mentalMoveBlockedByAbilityName: string | undefined;
   bouncedMoveName: string | undefined;
+  /** 매직미러 반사 구간에서 원래 사용자가 막은 사유(8.3 D3-fix-45) */
+  bounceUserBlock: OpponentEffectBlockers | undefined;
   bouncedByAbilityName: string | undefined;
   secondaryBlockedByAbilityName: string | undefined;
   berryEatFailed: boolean;
   stuffCheeksBerryHeal: number;
   stuffCheeksBerryName: string | undefined;
   costHpFailed: boolean;
+  costStatsMaxed: boolean;
   soulBeatHpCost: number;
   selfStatRises: { stat: BattleStatKey | AccuracyEvasionKey; delta: number; }[];
   selfStatsAtMax: BattleStatKey[];
   selfStatDrops: { stat: BattleStatKey | AccuracyEvasionKey; delta: number; }[];
   reflectedStatDropAbilityName: string | undefined;
   reflectedStatDrops: { stat: BattleStatKey; delta: number; }[];
+  targetStatChanged: boolean;
+  targetMirrorArmor: boolean;
+  dropReactionRises: DropReactionRise[];
   restoredStatsSelfItemName: string | undefined;
   restoredStatsOpponentItemName: string | undefined;
   opportunistCopiedStats: { stat: BattleStatKey; delta: number; }[] | undefined;
@@ -164,12 +183,16 @@ interface ActionCtx {
   targetMoveTypeOverride: "노말" | "불꽃" | "물" | "풀" | "전기" | "얼음" | "격투" | "독" | "땅" | "비행" | "에스퍼" | "벌레" | "바위" | "고스트" | "드래곤" | "악" | "강철" | "페어리" | undefined;
   inflictedStatus: StatusCondition | null | undefined;
   statusInflictFailed: boolean;
+  statusBlocked: ActionLogEntry["statusBlocked"];
   beakBlastBurnedAttacker: boolean;
   curedStatus: StatusCondition | null | undefined;
   curedStatusTarget: "self" | "opponent" | undefined;
   inflictedVolatile: VolatileCondition | undefined;
+  reinflictedAfterBerry: ActionLogEntry["reinflictedAfterBerry"];
   tidyUpDone: boolean;
+  spinCleared: SpinCleared | undefined;
   courtChangeDone: boolean;
+  courtChangeFailed: boolean;
   defogFieldCleared: boolean;
   revivedPartyName: string | undefined;
   reviveFailed: boolean;
@@ -185,6 +208,8 @@ interface ActionCtx {
   swappedSpeedMoveName: string | undefined;
   transformedIntoName: string | undefined;
   transformFailed: boolean;
+  instructFailed: boolean;
+  instructedMoveId: string | undefined;
   regenSetFailed: boolean;
   leechSeedSetFailed: boolean;
   leechSeedBlockedByGrass: boolean;
@@ -214,6 +239,7 @@ interface ActionCtx {
   itemSwapFailed: boolean;
   painSplitHp: number | undefined;
   stockpileHealFailed: boolean;
+  strengthSapFailed: boolean;
   recycledItemName: string | undefined;
   recycleFailed: boolean;
   copiedStagesFromName: string | undefined;
@@ -237,6 +263,13 @@ interface ActionCtx {
   teaTimeFailed: boolean;
   flungItem: Item | undefined;
   flingEffect: FlingEffectResult | undefined;
+  /** 공격측 싱크로가 방어측에게 되돌린 기록 */
+  syncOnDefender: SynchronizeReflectLog | undefined;
+  /** 8.3 D3-fix-58: 반응·부리캐논·토치카 상태이상을 공격측 회복 열매가 치료한 열매 이름·출처 */
+  reactionStatusCuredItemName: string | undefined;
+  reactionStatusCuredSource: SynchronizeReflectLog["source"] | undefined;
+  /** 방어측 싱크로·내던지기로 공격측에 복사된 상태이상을 공격측 회복 열매가 치료한 열매 이름 */
+  syncAttackerCuredItemName: string | undefined;
   perishSongStarted: boolean;
   perishSongFailed: boolean;
   destroyedField: FieldKind | undefined;
@@ -272,22 +305,29 @@ interface ActionCtx {
 /** 반사·열매·랭크·상태이상 등 이어지는 효과(mirroredEffects)를 풀고 던진 도구 효과 처리 */
 function resolveMirroredPhase(c: ActionCtx) {
 
+  // 부자유친·연속기가 대타를 깨고 본체 타가 이어졌으면(마지막 타가 본체) 상대 방향 효과·도구 효과는 그 타에 붙는다 — 대타 차단을 풀어 넘긴다(Showdown 타마다 spreadMoveHit, 8.3 D3-fix-115).
+  // 단일 대상이라 본체 타가 있었다면 대타 외 차단(방어·황금몸·가루·방음·방탄·면역)은 성립할 수 없다.
   const mirrorResult = resolveMirroredMoveEffects({
-    bouncedByMagicMirror: c.bouncedByMagicMirror, move: c.move, effectiveMove: c.effectiveMove, opponentEffectsBlocked: c.opponentEffectsBlocked, random: c.random, state: c.state, hit: c.hit, movesSecond: c.movesSecond, defenderKey: c.defenderKey, damage: c.damage, hitSubstitute: c.hitSubstitute, defenderMove: c.defenderMove, actorKey: c.actorKey, defenderBerriesBlocked: c.defenderBerriesBlocked, attackerBerriesBlocked: c.attackerBerriesBlocked, blockedByProtect: c.blockedByProtect, sheerForceAbilityName: c.sheerForceAbilityName, isDamaging: c.isDamaging, selfCuredStatus: c.selfCuredStatus, terrainSeedMessages: c.terrainSeedMessages, defenderAbility: c.defenderAbility, attacker: c.attacker, defender: c.defender, attackerAbility: c.attackerAbility, attackerItem: c.attackerItem, defenderItem: c.defenderItem, abilityInflictedStatusOnAttacker: c.abilityInflictedStatusOnAttacker, abilityInflictedStatusAbilityName: c.abilityInflictedStatusAbilityName, statusCureBerryItemName: c.statusCureBerryItemName, mentalMoveBlockedByAbilityName: c.mentalMoveBlockedByAbilityName,
+    abilityLoweredAttackerDropCount: c.abilityLoweredAttackerDropCount, bouncedByMagicMirror: c.bouncedByMagicMirror, destinyBondWasArmed: c.destinyBondWasArmed, instructed: c.instructed, move: c.move, effectiveMove: c.effectiveMove, opponentEffectsBlocked: c.opponentEffectsBlocked && !c.bodyHitAfterSubstitute, random: c.random, state: c.state, hit: c.hit, movesSecond: c.movesSecond, defenderKey: c.defenderKey, damage: c.damage, hitSubstitute: c.hitSubstitute && !c.bodyHitAfterSubstitute, bodyHitAfterSubstitute: c.bodyHitAfterSubstitute, bodyHitCount: c.bodyHitCount, defenderMove: c.defenderMove, actorKey: c.actorKey, defenderBerriesBlocked: c.defenderBerriesBlocked, attackerBerriesBlocked: c.attackerBerriesBlocked, blockedByProtect: c.blockedByProtect, sheerForceAbilityName: c.sheerForceAbilityName, isDamaging: c.isDamaging, selfCuredStatus: c.selfCuredStatus, terrainSeedMessages: c.terrainSeedMessages, defenderAbility: c.defenderAbility, attacker: c.attacker, defender: c.defender, attackerAbility: c.attackerAbility, attackerItem: c.attackerItem, defenderItem: c.defenderItem, abilityInflictedStatusOnAttacker: c.abilityInflictedStatusOnAttacker, abilityInflictedStatusAbilityName: c.abilityInflictedStatusAbilityName, statusCureBerryItemName: c.statusCureBerryItemName, mentalMoveBlockedByAbilityName: c.mentalMoveBlockedByAbilityName,
   });
   c.bouncedMoveName = mirrorResult.bouncedMoveName;
+  c.bounceUserBlock = mirrorResult.bounceUserBlock;
   c.bouncedByAbilityName = mirrorResult.bouncedByAbilityName;
   c.secondaryBlockedByAbilityName = mirrorResult.secondaryBlockedByAbilityName;
   c.berryEatFailed = mirrorResult.berryEatFailed;
   c.stuffCheeksBerryHeal = mirrorResult.stuffCheeksBerryHeal;
   c.stuffCheeksBerryName = mirrorResult.stuffCheeksBerryName;
   c.costHpFailed = mirrorResult.costHpFailed;
+  c.costStatsMaxed = mirrorResult.costStatsMaxed;
   c.soulBeatHpCost = mirrorResult.soulBeatHpCost;
   c.selfStatRises = mirrorResult.selfStatRises;
   c.selfStatsAtMax = mirrorResult.selfStatsAtMax;
   c.selfStatDrops = mirrorResult.selfStatDrops;
   c.reflectedStatDropAbilityName = mirrorResult.reflectedStatDropAbilityName;
   c.reflectedStatDrops = mirrorResult.reflectedStatDrops;
+  c.targetStatChanged = mirrorResult.targetStatChanged;
+  c.targetMirrorArmor = mirrorResult.targetMirrorArmor;
+  c.dropReactionRises = mirrorResult.dropReactionRises;
   c.restoredStatsSelfItemName = mirrorResult.restoredStatsSelfItemName;
   c.restoredStatsOpponentItemName = mirrorResult.restoredStatsOpponentItemName;
   c.opportunistCopiedStats = mirrorResult.opportunistCopiedStats;
@@ -298,13 +338,17 @@ function resolveMirroredPhase(c: ActionCtx) {
   c.overwroteTargetType = mirrorResult.overwroteTargetType;
   c.targetMoveTypeOverride = mirrorResult.targetMoveTypeOverride;
   c.inflictedStatus = mirrorResult.inflictedStatus;
+  c.syncAttackerCuredItemName = mirrorResult.syncAttackerCuredItemName;
   c.statusInflictFailed = mirrorResult.statusInflictFailed;
-  c.beakBlastBurnedAttacker = mirrorResult.beakBlastBurnedAttacker;
+  c.statusBlocked = mirrorResult.statusBlocked;
   c.curedStatus = mirrorResult.curedStatus;
   c.curedStatusTarget = mirrorResult.curedStatusTarget;
   c.inflictedVolatile = mirrorResult.inflictedVolatile;
+  c.reinflictedAfterBerry = mirrorResult.reinflictedAfterBerry;
   c.tidyUpDone = mirrorResult.tidyUpDone;
+  c.spinCleared = mirrorResult.spinCleared;
   c.courtChangeDone = mirrorResult.courtChangeDone;
+  c.courtChangeFailed = mirrorResult.courtChangeFailed;
   c.defogFieldCleared = mirrorResult.defogFieldCleared;
   c.revivedPartyName = mirrorResult.revivedPartyName;
   c.reviveFailed = mirrorResult.reviveFailed;
@@ -320,6 +364,8 @@ function resolveMirroredPhase(c: ActionCtx) {
   c.swappedSpeedMoveName = mirrorResult.swappedSpeedMoveName;
   c.transformedIntoName = mirrorResult.transformedIntoName;
   c.transformFailed = mirrorResult.transformFailed;
+  c.instructFailed = mirrorResult.instructFailed;
+  c.instructedMoveId = mirrorResult.instructedMoveId;
   c.regenSetFailed = mirrorResult.regenSetFailed;
   c.leechSeedSetFailed = mirrorResult.leechSeedSetFailed;
   c.leechSeedBlockedByGrass = mirrorResult.leechSeedBlockedByGrass;
@@ -349,6 +395,13 @@ function resolveMirroredPhase(c: ActionCtx) {
   c.itemSwapFailed = mirrorResult.itemSwapFailed;
   c.painSplitHp = mirrorResult.painSplitHp;
   c.stockpileHealFailed = mirrorResult.stockpileHealFailed;
+  c.strengthSapFailed = mirrorResult.strengthSapFailed;
+  // 힘흡수 해감액 피해(변화기라 피격 단계 값은 0). 앞 단계 값이 있으면 더한다
+  c.liquidOozeDamage += mirrorResult.liquidOozeDamage;
+  c.liquidOozeAbilityName ??= mirrorResult.liquidOozeAbilityName;
+  // 훔친 생명의구슬 반동(공격자가 도구 없을 때만 훔치므로 피격 단계 값은 0이다 — 8.3 D3-fix-78)
+  c.itemRecoilDamage ||= mirrorResult.itemRecoilDamage;
+  c.itemRecoilItemName ??= mirrorResult.itemRecoilItemName;
   c.recycledItemName = mirrorResult.recycledItemName;
   c.recycleFailed = mirrorResult.recycleFailed;
   c.copiedStagesFromName = mirrorResult.copiedStagesFromName;
@@ -377,6 +430,36 @@ function resolveMirroredPhase(c: ActionCtx) {
   c.flingEffect = c.flungItem && c.hit && c.damage > 0 && !c.hitSubstitute && !isFainted(c.defender)
       ? applyFlingEffect(c.state, c.actorKey, c.defender, c.defenderAbility, c.flungItem, !c.movesSecond)
       : undefined;
+  applySynchronizeReflections(c);
+}
+
+/**
+ * 8.3 D3-fix-53 (E8-44) 싱크로 — 상대 효과로 상태이상에 걸린 보유자가 그 효과의 주인에게 같은 상태이상을 되돌린다(reflectSynchronize).
+ * ① 공격측 보유자: 접촉/피격 반응(정전기·불꽃몸·독가시·포자·하바네로분출)·부리캐논 화상·토치카 독 → 방어측.
+ * ② 방어측 보유자: 내던지기(전기구슬·독바늘)로 걸린 상태이상 → 던진 공격측(변화기·2차효과·독수는 mirrored 단계에서 이미 처리).
+ */
+function applySynchronizeReflections(c: ActionCtx) {
+  const toDefender = (status: StatusCondition, source: SynchronizeReflectLog["source"]): SynchronizeReflectLog | undefined => {
+    const r = reflectSynchronize(c.state, c.attackerAbility, status, { fighter: c.defender, key: c.defenderKey, ability: c.defenderAbility, item: c.defenderItem, berriesBlocked: c.defenderBerriesBlocked });
+    return r && { status: r.status, abilityName: c.attackerAbility!.name, source, curedItemName: r.curedItemName };
+  };
+  // 접촉 반응·부리캐논의 복사와 열매 치료는 걸린 그 타 안(hitResolution)에서 끝났다(8.3 D3-fix-58). 토치카는 한 번만 걸리므로 여기서 복사 → 치료한다.
+  if (c.protectContactInflictedStatus) {
+    c.syncOnDefender ??= toDefender(c.protectContactInflictedStatus, "protect");
+    const cured = cureStatusWithBerry(c.attacker, c.protectContactInflictedStatus, c.attackerItem, c.attackerBerriesBlocked);
+    if (cured) {
+      c.reactionStatusCuredItemName = cured;
+      c.reactionStatusCuredSource = "protect";
+    }
+  }
+  if (c.flingEffect?.status) {
+    const r = reflectSynchronize(c.state, c.defenderAbility, c.flingEffect.status, { fighter: c.attacker, key: c.actorKey, ability: c.attackerAbility, item: c.attackerItem, berriesBlocked: c.attackerBerriesBlocked });
+    if (r) {
+      c.abilityInflictedStatusOnAttacker = r.status;
+      c.abilityInflictedStatusAbilityName = c.defenderAbility!.name;
+      c.syncAttackerCuredItemName = r.curedItemName;
+    }
+  }
 }
 
 /** 멸망의노래·아이언롤러·트릭룸·원더룸·중력·페어리록·치유소원·전자부유 */
@@ -408,6 +491,7 @@ function applyFieldMoves(c: ActionCtx) {
     c.destroyedField = c.state.field;
     c.state.field = undefined;
     c.state.fieldTurnsRemaining = undefined;
+    refreshMimicryTypes(c.state, c.terrainSeedMessages);
   }
 
   // 트릭룸: 이미 걸려 있으면 다시 쓸 때 해제된다(본가 — 트랙 M4에서 "재사용 실패"였던 규칙을 사용자 결정으로 변경).
@@ -477,14 +561,14 @@ function applyFieldMoves(c: ActionCtx) {
     }
   }
 
-  // 전자부유(트랙 M4): 5턴 동안 떠오른다. 중력·떨어뜨리기·검은철구(땅에 붙잡힘)·이미 떠 있으면 실패.
+  // 전자부유(트랙 M4): 5턴 동안 떠오른다. 중력·떨어뜨리기·뿌리박기·이미 떠 있으면 실패. 검은철구는 막지 않는다(철구가 있는 동안 땅에 붙어 있을 뿐, Showdown magnetrise.onTry, 8.3 D3-fix-117).
   c.magnetRiseSet = false;
   c.magnetRiseFailed = false;
   if (c.effectiveMove.setsMagnetRise) {
     if (
       c.state.gravityTurnsRemaining !== undefined ||
       c.attacker.smackedDown ||
-      effectiveHeldItem(c.attacker, c.state)?.groundsHolder ||
+      hasVolatile(c.attacker.volatile, "ingrain") ||
       (c.attacker.magnetRiseTurnsRemaining ?? 0) > 0
     ) {
       c.magnetRiseFailed = true;
@@ -560,26 +644,36 @@ function applyWeatherAndSideMoves(c: ActionCtx) {
   }
 }
 
-/** 자뭉열매·오랭열매 — 행동으로 생긴 모든 HP 변화가 끝난 뒤의 자동 발동(위기회피와의 상호작용 포함) */
-function triggerBerryHeals(c: ActionCtx) {
+/**
+ * 자뭉열매·오랭열매 — 행동으로 생긴 모든 HP 변화가 끝난 뒤의 자동 발동(위기회피와의 상호작용 포함).
+ * 8.3 D3-fix-114: 다단·부자유친은 타 사이에도 부른다(Showdown 타마다 Update). perHit이면 먹은 기록을 행동 단위 필드가 아니라 반환값으로만
+ * 넘겨 그 타 레코드에 붙인다(화면이 타 사이에 찍음). 행동 단위 필드는 덮어쓰지 않는다 — 앞에서 먹은 기록이 행동 끝 재호출에서 지워지지 않게.
+ */
+function triggerBerryHeals(c: ActionCtx, perHit = false): HitBerryHeal[] {
+  const eaten: HitBerryHeal[] = [];
 
   // 자뭉열매/오랭열매: 이번 행동으로 생긴 모든 HP 변화(피격/반동/회복 등)가 끝난 뒤, 체력이 최대
   // HP 1/2 이하인 쪽(공격자든 방어자든)이 있으면 자동 발동한다. attacker를 먼저 확인하는 순서는
   // 임의지만, 도구는 각자 한 개씩만 지니므로 서로 간섭하지 않는다.
-  c.attackerBerryHealAmount = 0;
+  c.attackerBerryHealAmount ??= 0;
 
-  if (!isFainted(c.attacker) && !c.attackerBerriesBlocked) {
-    c.attackerBerryHealAmount = getHpThresholdBerryHeal(
+  // 회복봉인 중에는 HP 회복 열매를 먹지 않고 보존한다(8.3 A3 — 해제된 뒤 조건이 맞으면 그때 먹는다)
+  if (!isFainted(c.attacker) && !c.attackerBerriesBlocked && !hasVolatile(c.attacker.volatile, "healBlock")) {
+    const heal = getHpThresholdBerryHeal(
       c.attackerItem,
       c.attacker.currentHp,
       c.attacker.maxHp,
       c.attacker.itemConsumed ?? false,
       !!c.attackerAbility?.doublesBerryEffect, // 숙성
     );
-    if (c.attackerBerryHealAmount > 0) {
-      c.attacker.currentHp = Math.min(c.attacker.maxHp, c.attacker.currentHp + c.attackerBerryHealAmount);
+    if (heal > 0) {
+      c.attacker.currentHp = Math.min(c.attacker.maxHp, c.attacker.currentHp + heal);
       consumeItem(c.attacker);
-      c.attackerBerryHealItemName = c.attackerItem!.name;
+      eaten.push({ side: "attacker", itemName: c.attackerItem!.name, amount: heal });
+      if (!perHit) {
+        c.attackerBerryHealAmount = heal;
+        c.attackerBerryHealItemName = c.attackerItem!.name;
+      }
     }
   }
   // 위기회피가 실제로 발동할 피격(절반 초과→이하, 나갈 예비 있음·봉인 아님)이면 HP 회복 열매는
@@ -594,29 +688,34 @@ function triggerBerryHeals(c: ActionCtx) {
     hasLivingReserve(sideOf(c.state, c.defenderKey)) &&
     !isForcedSwitchBlocked(c.defender) &&
     !isTrappedFromSwitching(c.defender);
-  c.defenderBerryHealAmount = 0;
+  c.defenderBerryHealAmount ??= 0;
 
-  if (!isFainted(c.defender) && !c.defenderBerriesBlocked && !defenderExitsAtHalf) {
-    c.defenderBerryHealAmount = getHpThresholdBerryHeal(
+  if (!isFainted(c.defender) && !c.defenderBerriesBlocked && !defenderExitsAtHalf && !hasVolatile(c.defender.volatile, "healBlock")) {
+    const heal = getHpThresholdBerryHeal(
       c.defenderItem,
       c.defender.currentHp,
       c.defender.maxHp,
       c.defender.itemConsumed ?? false,
       !!c.defenderAbility?.doublesBerryEffect, // 숙성
     );
-    if (c.defenderBerryHealAmount > 0) {
-      c.defender.currentHp = Math.min(c.defender.maxHp, c.defender.currentHp + c.defenderBerryHealAmount);
+    if (heal > 0) {
+      c.defender.currentHp = Math.min(c.defender.maxHp, c.defender.currentHp + heal);
       consumeItem(c.defender);
-      c.defenderBerryHealItemName = c.defenderItem!.name;
+      eaten.push({ side: "defender", itemName: c.defenderItem!.name, amount: heal });
+      if (!perHit) {
+        c.defenderBerryHealAmount = heal;
+        c.defenderBerryHealItemName = c.defenderItem!.name;
+      }
     }
   }
+  return eaten;
 }
 
 /** 자기과신·천정부지·마지막일침·스크린 부수기·곡예 — 쓰러뜨린 뒤/도구를 잃은 뒤의 발동 */
 function applyKnockoutAbilities(c: ActionCtx) {
 
-  // 자기과신: 자신의 데미지로 상대를 실제로 쓰러뜨렸을 때만 발동. resolveAction은 상대가 이미
-  // 쓰러진 상태로는 호출되지 않으므로(runTurn의 break), 여기서 isFainted(defender)가 true라면
+  // 자기과신: 자신의 데미지로 상대를 실제로 쓰러뜨렸을 때만 발동. 쓰러진 상대를 노리는 기술은
+  // preHitEffects에서 실패해 데미지가 0이므로, 여기서 데미지가 있으면서 isFainted(defender)이면
   // 이번 행동 중에 쓰러진 것이다 — 데미지를 준 경우로 한정해 상태이상/씨뿌리기 등 무관한 원인은 제외.
   if (c.isDamaging && c.damage > 0 && isFainted(c.defender) && c.attackerAbility?.boostsStatOnKo) {
     const boost = c.attackerAbility.boostsStatOnKo;
@@ -636,42 +735,17 @@ function applyKnockoutAbilities(c: ActionCtx) {
     c.attacker.stages = applyStageDelta(c.attacker.stages, boost.stat, contraryDelta(c.attacker, boost.delta));
   }
 
-  // 레이징불·깨트리기(breaksScreensOnHit): 명중하면 상대 편(side) 스크린을 전부 제거한다. 위
-  // 데미지 계산은 스크린이 살아있는 상태로 이미 끝났으니(그 턴엔 아직 경감), 여기서 제거만 한다.
+  // 곡예(8.3 D3-fix-9): 소모(consumeItem)는 그 안에서 이미 켜졌다. 여기서는 소모가 아닌 제거(탁쳐서떨구기·빼앗김·부식가스·트릭으로 넘김 등)를
+  // 위해 이번 행동 도중 도구가 있었다가(전) 없어졌으면(후) 켠다 — 원인 무관. 로그(unburden*AbilityName)는 "이번 행동에서 새로 켜졌을 때"만 낸다.
 
-  if (c.effectiveMove.breaksScreensOnHit) {
-    const defenderScreens = sideOf(c.state, c.defenderKey).screens;
-    const present = (Object.keys(defenderScreens) as ("reflect" | "lightScreen" | "auroraVeil")[]).filter(
-      (s) => defenderScreens[s] !== undefined,
-    );
-    if (present.length > 0) {
-      sideOf(c.state, c.defenderKey).screens = {};
-      c.brokeScreens = present;
-    }
+  if (c.attackerAbility?.doublesSpeedOnItemLoss) {
+    if (c.attackerItemIdBeforeAction !== null && c.attacker.currentItemId === null) c.attacker.unburdenActive = true;
+    if (c.attacker.unburdenActive && !c.attackerUnburdenBeforeAction) c.unburdenSelfAbilityName = c.attackerAbility.name;
   }
 
-  // 곡예: 이번 행동 도중 도구가 있었다가(전) 없어졌으면(후 — 나무열매 소모든 매지션에게
-  // 강탈당했든 원인 무관) 그 즉시 한 번만 발동해서 배틀 끝까지 스피드 2배를 유지한다. 이미
-  // 발동했으면(unburdenActive) 다시 판정하지 않는다.
-
-  if (
-    c.attackerAbility?.doublesSpeedOnItemLoss &&
-    !c.attacker.unburdenActive &&
-    c.attackerItemIdBeforeAction !== null &&
-    c.attacker.currentItemId === null
-  ) {
-    c.attacker.unburdenActive = true;
-    c.unburdenSelfAbilityName = c.attackerAbility.name;
-  }
-
-  if (
-    c.defenderAbility?.doublesSpeedOnItemLoss &&
-    !c.defender.unburdenActive &&
-    c.defenderItemIdBeforeAction !== null &&
-    c.defender.currentItemId === null
-  ) {
-    c.defender.unburdenActive = true;
-    c.unburdenOpponentAbilityName = c.defenderAbility.name;
+  if (c.defenderAbility?.doublesSpeedOnItemLoss) {
+    if (c.defenderItemIdBeforeAction !== null && c.defender.currentItemId === null) c.defender.unburdenActive = true;
+    if (c.defender.unburdenActive && !c.defenderUnburdenBeforeAction) c.unburdenOpponentAbilityName = c.defenderAbility.name;
   }
 }
 
@@ -680,8 +754,15 @@ function finalizeAction(c: ActionCtx) {
 
   // 대타에 통째로 막힘: 상대를 겨냥한 기술인데 대타를 실제로 깎지도(hitSubstitute) 못했으면
   // (= 변화기이거나 데미지 0), 본체엔 아무 일도 안 일어난 것이라 "실패" 문구를 낸다.
-  c.blockedBySubstituteMoveName = c.blockedBySubstitute && !c.hitSubstitute && isOpponentTargetingMove(c.effectiveMove) ? c.effectiveMove.name : undefined;
-  c.powderBlockedMoveName = c.blockedByPowderImmunity ? c.effectiveMove.name : undefined;
+  // 매직미러로 반사된 기술은 원래 사용자의 대타가 막은 경우(bounceBlockedBySubstitute)도 같은 문구를 쓴다(8.3 D3-fix-45).
+  // 방어류(TryHit 우선도 3)가 먼저, 가루 면역·방진은 대타보다 먼저다(Showdown) — 겹치면 앞 단계 줄만 낸다(8.3 D3-fix-68 R2)
+  const powderBlocked = (c.blockedByPowderImmunity && !c.blockedByProtect) || !!c.bounceUserBlock?.powder;
+  // 상성 무효 데미지 기술은 대타에 닿기 전에 끝난다 — "효과가 없다"만 낸다(8.3 D3-fix-103).
+  const immuneDamaging = c.effectiveMove.category !== "status" && c.typeEffectiveness === 0;
+  c.blockedBySubstituteMoveName = !immuneDamaging && (c.blockedBySubstitute || !!c.bounceUserBlock?.substitute) && !c.hitSubstitute && !c.counterFailed && !powderBlocked && isOpponentTargetingMove(c.effectiveMove) ? c.effectiveMove.name : undefined;
+  const powderAbility = c.blockedByPowderImmunity ? c.powderBlockedByAbilityName : c.bounceUserBlock?.powderAbilityName;
+  c.powderBlockedByAbilityName = powderBlocked ? powderAbility : undefined;
+  c.powderBlockedMoveName = powderBlocked && !powderAbility ? c.effectiveMove.name : undefined; // 특성 이름이 있으면 풀 줄을 비운다(두 줄 방지)
 
   // 볼주머니: 이번 행동 중 consumeItem이 나무열매 소비로 쌓아둔 추가 회복량을 로그로 옮기고 지운다.
   c.cheekPouchHeal += (c.attacker.pendingCheekPouchHeal ?? 0) + (c.defender.pendingCheekPouchHeal ?? 0);
@@ -718,11 +799,16 @@ function collectResult(c: ActionCtx) {
     attackerRemainingHp: c.attacker.currentHp,
     inflictedStatus: c.inflictedStatus,
     inflictedVolatile: c.inflictedVolatile,
+    reinflictedAfterBerry: c.reinflictedAfterBerry,
     opponentStatDrops: c.opponentStatDrops.length > 0 ? c.opponentStatDrops : undefined,
     statusInflictFailed: c.statusInflictFailed || undefined,
+    statusBlocked: c.statusBlocked,
+    statusMoveTypeImmune: (c.bouncedByMagicMirror ? !!c.bounceUserBlock?.typeImmune : !!c.move.respectsTypeImmunity && c.typeEffectiveness === 0 && !c.abilityAbsorbedMoveType) || undefined,
     protectStanceEntered: c.protectStanceEntered || undefined,
     reflectedStatDropAbilityName: c.reflectedStatDropAbilityName,
     reflectedStatDrops: c.reflectedStatDrops.length > 0 ? c.reflectedStatDrops : undefined,
+    targetStatChanged: c.targetStatChanged || undefined,
+    targetMirrorArmor: c.targetMirrorArmor || undefined,
     crashDamage: c.crashDamage || undefined,
     selfDamageOnUse: c.selfDamageOnUse || undefined,
     canceledTargetChargeMoveName: c.canceledTargetChargeMoveName,
@@ -736,6 +822,7 @@ function collectResult(c: ActionCtx) {
     selfWokeBeforeMove: c.selfWokeBeforeMove,
     blockedBySubstituteMoveName: c.blockedBySubstituteMoveName,
     powderBlockedMoveName: c.powderBlockedMoveName,
+    powderBlockedByAbilityName: c.powderBlockedByAbilityName,
     setField: c.fieldSetFailed ? undefined : c.effectiveMove.setsField,
     terrainSeedMessages: c.terrainSeedMessages.length ? c.terrainSeedMessages : undefined,
     fieldSetFailed: c.fieldSetFailed,
@@ -751,6 +838,7 @@ function collectResult(c: ActionCtx) {
     berryEatFailed: c.berryEatFailed || undefined,
     bouncedMoveName: c.bouncedMoveName,
     bouncedByAbilityName: c.bouncedByAbilityName,
+    bouncerRestrictionKind: c.bounceUserBlock?.bouncerRestriction,
     secondaryBlockedByAbilityName: c.secondaryBlockedByAbilityName,
     destroyedField: c.destroyedField,
     setTrickRoom: c.trickRoomSetFailed || c.trickRoomEnded ? undefined : c.effectiveMove.setsTrickRoom,
@@ -775,6 +863,7 @@ function collectResult(c: ActionCtx) {
     recoilDamage: c.recoilDamage,
     enduredItemName: c.enduredItemName,
     enduredAbilityName: c.enduredAbilityName,
+    dropReactionRises: c.dropReactionRises.length > 0 ? c.dropReactionRises : undefined,
     restoredStatsSelfItemName: c.restoredStatsSelfItemName,
     restoredStatsOpponentItemName: c.restoredStatsOpponentItemName,
     hitCount: c.hitCount,
@@ -783,6 +872,7 @@ function collectResult(c: ActionCtx) {
     itemRecoilItemName: c.itemRecoilItemName,
     berryReducedDamageItemName: c.berryReducedDamageItemName,
     leppaRestoredPpItemName: c.leppaRestoredPpItemName,
+    stanceChange: c.stanceChange,
     drainHealAmount: c.drainHealAmount || undefined,
     liquidOozeDamage: c.liquidOozeDamage || undefined,
     liquidOozeAbilityName: c.liquidOozeAbilityName,
@@ -813,6 +903,7 @@ function collectResult(c: ActionCtx) {
     itemSwapFailed: c.itemSwapFailed || undefined,
     painSplitHp: c.painSplitHp,
     stockpileHealFailed: c.stockpileHealFailed || undefined,
+    strengthSapFailed: c.strengthSapFailed || undefined,
     recycledItemName: c.recycledItemName,
     recycleFailed: c.recycleFailed || undefined,
     copiedStagesFromName: c.copiedStagesFromName,
@@ -841,9 +932,12 @@ function collectResult(c: ActionCtx) {
     shellSideArmCategory: c.shellSideArmCategory,
     transformedIntoName: c.transformedIntoName,
     transformFailed: c.transformFailed || undefined,
+    instructFailed: c.instructFailed || undefined,
+    instructedMoveId: c.instructedMoveId,
     sheerForceAbilityName: c.sheerForceAbilityName,
     substituteBroke: c.substituteBroke,
     hitSubstitute: c.hitSubstitute,
+    bodyHitAfterSubstitute: c.bodyHitAfterSubstitute || undefined,
     hitNegatedByAbilityName: c.hitNegatedByAbilityName,
     disguiseRecoilDamage: c.disguiseRecoilDamage,
     illusionBrokenSpeciesId: c.illusionBrokenSpeciesId,
@@ -856,6 +950,7 @@ function collectResult(c: ActionCtx) {
     blockedByProtectMoveName: c.blockedByProtectMoveName,
     enduredProtectMoveName: c.enduredProtectMoveName,
     protectContactPenaltyMoveName: c.protectContactPenaltyMoveName,
+    brokeProtectMoveName: c.brokeProtectMoveName,
     protectContactDamage: c.protectContactDamage || undefined,
     followUpHitDamage: c.followUpHitDamage || undefined,
     pressureExtraPpAbilityName: c.pressureExtraPpAbilityName,
@@ -866,6 +961,10 @@ function collectResult(c: ActionCtx) {
     defenderBerryHealItemName: c.defenderBerryHealItemName,
     abilityInflictedStatusOnAttacker: c.abilityInflictedStatusOnAttacker,
     abilityInflictedStatusAbilityName: c.abilityInflictedStatusAbilityName,
+    synchronizedOnDefender: c.syncOnDefender,
+    synchronizedAttackerCuredItemName: c.syncAttackerCuredItemName,
+    reactionStatusCuredItemName: c.reactionStatusCuredItemName,
+    reactionStatusCuredSource: c.reactionStatusCuredSource,
     abilityInflictedVolatileOnAttacker: c.abilityInflictedVolatileOnAttacker,
     abilityInflictedVolatileAbilityName: c.abilityInflictedVolatileAbilityName,
     abilityDamageToAttacker: c.abilityDamageToAttacker || undefined,
@@ -880,14 +979,15 @@ function collectResult(c: ActionCtx) {
     abilityRaisedDefenderStatsAbilityName: c.abilityRaisedDefenderStatsAbilityName,
     abilityRaisedDefenderStats: c.abilityRaisedDefenderStats.length ? c.abilityRaisedDefenderStats : undefined,
     abilityLoweredDefenderStats: c.abilityLoweredDefenderStats.length ? c.abilityLoweredDefenderStats : undefined,
-    abilityAbsorbedMoveType: c.abilityAbsorbedMoveType,
-    abilityAbsorbAbilityName: c.abilityAbsorbAbilityName,
-    soundproofBlockedByAbilityName: c.soundproofBlockedByAbilityName,
-    bulletproofBlockedByAbilityName: c.bulletproofBlockedByAbilityName,
+    abilityAbsorbedMoveType: c.abilityAbsorbedMoveType ?? c.bounceUserBlock?.absorbedMoveType,
+    abilityAbsorbAbilityName: c.abilityAbsorbAbilityName ?? c.bounceUserBlock?.absorbAbilityName,
+    // 매직미러 반사 중 원래 사용자의 방음·방탄·황금몸이 막았으면 그 특성 이름을 같은 필드에 싣는다(반사 줄은 방어측=사용자인 사본으로 그려진다, 8.3 D3-fix-45 Q1).
+    soundproofBlockedByAbilityName: c.soundproofBlockedByAbilityName ?? c.bounceUserBlock?.soundproofAbilityName,
+    bulletproofBlockedByAbilityName: c.bulletproofBlockedByAbilityName ?? c.bounceUserBlock?.bulletproofAbilityName,
     mentalMoveBlockedByAbilityName: c.mentalMoveBlockedByAbilityName,
     // 황금몸은 명중 굴림과 무관하게 판정되므로, 실제로 빗나간 경우(§4-5)와 구분하려면
     // 여기서 hit까지 확인해야 한다 — 그래야 "빗나갔다"와 "막혔다"가 서로 다른 로그로 나뉜다.
-    goodAsGoldBlockedByAbilityName: c.blockedByGoodAsGold && c.hit ? c.defenderAbility?.name : undefined,
+    goodAsGoldBlockedByAbilityName: (c.blockedByGoodAsGold && c.hit ? c.defenderAbility?.name : undefined) ?? c.bounceUserBlock?.goldBodyAbilityName,
     invertedTargetStages: c.invertedTargetStages || undefined,
     addedTypeToTarget: c.addedTypeToTarget,
     targetMoveTypeOverride: c.targetMoveTypeOverride,
@@ -901,12 +1001,13 @@ function collectResult(c: ActionCtx) {
     angerPointMaxedAbilityName: c.angerPointMaxedAbilityName,
     toxicDebrisAbilityName: c.toxicDebrisAbilityName,
     soulBeatHpCost: c.soulBeatHpCost || undefined,
-    soulBeatFailed: c.costHpFailed || undefined,
+    soulBeatFailed: (c.costHpFailed && !c.costStatsMaxed) || undefined,
+    costStatsMaxedFailed: c.costStatsMaxed || undefined,
     wanderingSpiritSwapped: c.wanderingSpiritSwapped || undefined,
     sandSpitWeather: c.sandSpitWeather,
     seedSowerField: c.seedSowerField,
     overwroteTargetType: c.overwroteTargetType,
-    abilityAbsorbHealAmount: c.abilityAbsorbHealAmount || undefined,
+    abilityAbsorbHealAmount: (c.abilityAbsorbHealAmount || c.bounceUserBlock?.absorbHealAmount) || undefined,
     resetAllStages: c.effectiveMove.resetsAllStages || undefined,
     stolenItemName: c.stolenItemName,
     unburdenSelfAbilityName: c.unburdenSelfAbilityName,
@@ -926,10 +1027,12 @@ function collectResult(c: ActionCtx) {
     electromorphosisEmpoweredAbilityName: c.electromorphosisEmpoweredAbilityName,
     fickleBeamEmpowered: c.fickleBeamEmpowered || undefined,
     tidyUpDone: c.tidyUpDone || undefined,
+    ...(c.spinCleared ? { spinCleared: c.spinCleared } : {}), // 지운 것이 없으면 키 자체가 없다(8.3 B7)
     saltCureApplied: c.saltCureApplied || undefined,
     lostTypeAfterUse: c.lostTypeAfterUse,
     glaiveRushArmed: c.effectiveMove.glaiveRush || undefined,
     courtChangeDone: c.courtChangeDone || undefined,
+    courtChangeFailed: c.courtChangeFailed || undefined,
     defogFieldCleared: c.defogFieldCleared || undefined,
     revivedPartyName: c.revivedPartyName,
     reviveFailed: c.reviveFailed || undefined,
@@ -940,12 +1043,13 @@ function collectResult(c: ActionCtx) {
   };
 }
 
+/** movesSecond: 이번 턴 상대보다 늦게 움직이는가. 객체면 지휘로 끼운 행동(8.3 D3-fix-117)이다 — 늘 나중이고, actionsRemain은 이 행동 뒤에 order 차례가 남았는가(Showdown queue.willAct) */
 export function resolveAction(
   state: BattleState,
   actorKey: FighterKey,
   move: Move,
   random: () => number,
-  movesSecond: boolean,
+  movesSecond: boolean | { actionsRemain: boolean },
   defenderMove: Move,
 ): ActionLogEntry {
   const c = {} as ActionCtx;
@@ -953,11 +1057,21 @@ export function resolveAction(
   c.actorKey = actorKey;
   c.move = move;
   c.random = random;
-  c.movesSecond = movesSecond;
+  c.movesSecond = movesSecond !== false;
+  c.instructed = typeof movesSecond === "object" ? movesSecond : undefined;
   c.defenderMove = defenderMove;
+  c.attackerUnburdenBeforeAction = state[actorKey].unburdenActive === true;
+  c.defenderUnburdenBeforeAction = state[actorKey === "a" ? "b" : "a"].unburdenActive === true;
 
-  const pre = resolvePreHitEffects(c.state, c.actorKey, c.move, c.random, c.movesSecond, c.defenderMove);
-  if (!("defenderKey" in pre)) return pre;
+  // 길동무(8.3 A5): preHit이 행동 시작 때 예약을 지우므로 그 전에 읽는다. 잠꼬대 등 호출 기술이 아니라 길동무를 직접 골랐을 때만 연속 실패 대상이다.
+  c.destinyBondWasArmed = move.protectEffect === "destinyBond" && state[actorKey].destinyBondArmed === true;
+
+  const pre = resolvePreHitEffects(c.state, c.actorKey, c.move, c.random, c.instructed ?? c.movesSecond, c.defenderMove);
+  if (!("defenderKey" in pre)) {
+    // 행동하지 못한 턴(마비·수면·풀죽음·사용 불가 등)은 방어류를 성공하지 못한 턴이다 — Showdown은 stall이 만료돼 다음 방어가 확정 성공(8.3 A5, Q22).
+    c.state[c.actorKey].protectStreak = 0;
+    return pre;
+  }
   c.pre = pre;
   c.move = c.pre.move;
   c.defenderKey = c.pre.defenderKey;
@@ -973,6 +1087,7 @@ export function resolveAction(
   c.attackerItemIdBeforeAction = c.pre.attackerItemIdBeforeAction;
   c.defenderItemIdBeforeAction = c.pre.defenderItemIdBeforeAction;
   c.leppaRestoredPpItemName = c.pre.leppaRestoredPpItemName;
+  c.stanceChange = c.pre.stanceChange;
   c.pressureExtraPpAbilityName = c.pre.pressureExtraPpAbilityName;
   c.selfCuredStatus = c.pre.selfCuredStatus;
   c.sleepTalkCalledMoveName = c.pre.sleepTalkCalledMoveName;
@@ -989,6 +1104,7 @@ export function resolveAction(
   c.blockedByProtectMoveName = c.pre.blockedByProtectMoveName;
   c.soundproofBlockedByAbilityName = c.pre.soundproofBlockedByAbilityName;
   c.bulletproofBlockedByAbilityName = c.pre.bulletproofBlockedByAbilityName;
+  c.powderBlockedByAbilityName = c.pre.powderBlockedByAbilityName;
   c.opponentEffectsBlocked = c.pre.opponentEffectsBlocked;
   c.bouncedByMagicMirror = c.pre.bouncedByMagicMirror;
   c.shellSideArmCategory = c.pre.shellSideArmCategory;
@@ -999,7 +1115,6 @@ export function resolveAction(
   c.electromorphosisEmpoweredAbilityName = c.pre.electromorphosisEmpoweredAbilityName;
   c.changedOwnTypeTo = c.pre.changedOwnTypeTo;
   c.changedOwnTypeAbilityName = c.pre.changedOwnTypeAbilityName;
-  c.lostTypeAfterUse = c.pre.lostTypeAfterUse;
   c.ateGemItemName = c.pre.ateGemItemName;
   c.hit = c.pre.hit;
   c.selfDamageOnUse = c.pre.selfDamageOnUse;
@@ -1007,23 +1122,42 @@ export function resolveAction(
   c.abilityAbsorbAbilityName = c.pre.abilityAbsorbAbilityName;
   c.abilityAbsorbHealAmount = c.pre.abilityAbsorbHealAmount;
   c.protectContactPenaltyMoveName = c.pre.protectContactPenaltyMoveName;
+  c.brokeProtectMoveName = c.pre.brokeProtectMoveName;
   c.protectContactDamage = c.pre.protectContactDamage;
   c.protectContactInflictedStatus = c.pre.protectContactInflictedStatus;
-  let { unseenFistPiercing, abilityOffenseMultiplier, statOffenseMultiplier, abilityDefenseMultiplier, finalDefenseMultiplier, stabMultiplier, ownMoveTypeBoostMultiplier, rivalryMultiplier, gemMultiplier, hitChance, defenderHideType, evadedByCharge } = c.pre;
+  let { unseenFistPiercing, abilityOffenseMultiplier, statOffenseMultiplier, abilityDefenseMultiplier, finalDefenseMultiplier, stabMultiplier, ownMoveTypeBoostMultiplier, rivalryMultiplier, gemMultiplier, hitChance, perHitChance, defenderHideType, evadedByCharge } = c.pre;
+
+  // 레이징불·깨트리기·사이코팽(breaksScreensOnHit): 상대 편(side) 스크린을 전부 제거한다. Showdown은 기술 자신의 onTryHit(히트 루프 안: 명중·상성·방어 통과 뒤,
+  // 대타·데미지 앞)에서 지우므로 이 기술 자신의 데미지도 벽에 줄지 않고(8.3 D3-fix-25), 대타를 때려도 벽은 깨진다. 빗나감·상성 무효·방어면 벽이 남는다(8.3 B8).
+  // 능력 흡수(물먹기류)도 기술이 막힌 것이라 유지한다. 반사(매직미러)는 변화기만 반사하므로 여기 해당 없다.
+  if (c.effectiveMove.breaksScreensOnHit && c.hit && !c.blockedByProtect && c.typeEffectiveness !== 0 && !c.abilityAbsorbedMoveType) {
+    const defenderScreens = sideOf(c.state, c.defenderKey).screens;
+    const present = (Object.keys(defenderScreens) as ("reflect" | "lightScreen" | "auroraVeil")[]).filter((s) => defenderScreens[s] !== undefined);
+    if (present.length > 0) {
+      sideOf(c.state, c.defenderKey).screens = {};
+      c.brokeScreens = present;
+    }
+  }
 
   const _d0 = resolveHitAndApplyDamage({
-    state: c.state, defenderKey: c.defenderKey, move: c.move, effectiveMove: c.effectiveMove, random: c.random, attacker: c.attacker, defender: c.defender, attackerAbility: c.attackerAbility, defenderAbility: c.defenderAbility, attackerItem: c.attackerItem, defenderItem: c.defenderItem, typeEffectiveness: c.typeEffectiveness, blockedByProtect: c.blockedByProtect, blockedBySubstitute: c.blockedBySubstitute, unseenFistPiercing, hitChance, evadedByCharge, defenderHideType, gemMultiplier, ownMoveTypeBoostMultiplier, rivalryMultiplier, sheerForceAbilityName: c.sheerForceAbilityName, defenderBerriesBlocked: c.defenderBerriesBlocked, abilityOffenseMultiplier, statOffenseMultiplier, abilityDefenseMultiplier, finalDefenseMultiplier, stabMultiplier
+    state: c.state, defenderKey: c.defenderKey, move: c.move, selectedMove: move, effectiveMove: c.effectiveMove, random: c.random, attacker: c.attacker, defender: c.defender, attackerAbility: c.attackerAbility, defenderAbility: c.defenderAbility, attackerItem: c.attackerItem, flungItem: c.flungItemId ? getItem(c.flungItemId) : undefined, defenderItem: c.defenderItem, typeEffectiveness: c.typeEffectiveness, blockedByProtect: c.blockedByProtect, blockedBySubstitute: c.blockedBySubstitute, opponentEffectsBlocked: c.opponentEffectsBlocked, unseenFistPiercing, hitChance, perHitChance, evadedByCharge, defenderHideType, gemMultiplier, ownMoveTypeBoostMultiplier, rivalryMultiplier, sheerForceAbilityName: c.sheerForceAbilityName, defenderBerriesBlocked: c.defenderBerriesBlocked, attackerBerriesBlocked: c.attackerBerriesBlocked, defenderMove: c.defenderMove, movesSecond: c.movesSecond, afterEachHit: (perHit) => triggerBerryHeals(c, perHit), abilityOffenseMultiplier, statOffenseMultiplier, abilityDefenseMultiplier, finalDefenseMultiplier, stabMultiplier
   });
   c.abilityDamageAbilityName = _d0.abilityDamageAbilityName;
+  c.lostTypeAfterUse = _d0.lostTypeAfterUse;
   c.abilityDamageToAttacker = _d0.abilityDamageToAttacker;
   c.abilityDisableAbilityName = _d0.abilityDisableAbilityName;
   c.abilityDisabledMoveName = _d0.abilityDisabledMoveName;
   c.abilityInflictedStatusAbilityName = _d0.abilityInflictedStatusAbilityName;
   c.abilityInflictedStatusOnAttacker = _d0.abilityInflictedStatusOnAttacker;
+  c.syncOnDefender = _d0.syncOnDefender;
+  c.reactionStatusCuredItemName = _d0.reactionStatusCuredItemName;
+  c.reactionStatusCuredSource = _d0.reactionStatusCuredSource;
+  c.beakBlastBurnedAttacker = _d0.beakBlastBurnedAttacker;
   c.abilityInflictedVolatileAbilityName = _d0.abilityInflictedVolatileAbilityName;
   c.abilityInflictedVolatileOnAttacker = _d0.abilityInflictedVolatileOnAttacker;
   c.abilityLoweredAttackerStats = _d0.abilityLoweredAttackerStats;
   c.abilityLoweredAttackerStatsAbilityName = _d0.abilityLoweredAttackerStatsAbilityName;
+  c.abilityLoweredAttackerDropCount = _d0.abilityLoweredAttackerDropCount;
   c.abilityLoweredDefenderStats = _d0.abilityLoweredDefenderStats;
   c.abilityRaisedDefenderStats = _d0.abilityRaisedDefenderStats;
   c.abilityRaisedDefenderStatsAbilityName = _d0.abilityRaisedDefenderStatsAbilityName;
@@ -1049,6 +1183,8 @@ export function resolveAction(
   c.hitCount = _d0.hitCount;
   c.hitNegatedByAbilityName = _d0.hitNegatedByAbilityName;
   c.hitSubstitute = _d0.hitSubstitute;
+  c.bodyHitAfterSubstitute = _d0.bodyHitAfterSubstitute;
+  c.bodyHitCount = _d0.bodyHitCount;
   c.illusionBrokenSpeciesId = _d0.illusionBrokenSpeciesId;
   c.isCritical = _d0.isCritical;
   c.isDamaging = _d0.isDamaging;
@@ -1073,6 +1209,8 @@ export function resolveAction(
   c.terrainSeedMessages = _d0.terrainSeedMessages;
   c.toxicDebrisAbilityName = _d0.toxicDebrisAbilityName;
   c.wanderingSpiritSwapped = _d0.wanderingSpiritSwapped;
+  // (8.3 D3-fix-83) 탈이 막은 타(피해 0)는 철제광선 자해가 없다 — Showdown: totalDamage 0이면 applyRecoilDamage를 안 부르고, 기술 실패도 아니라 onMoveFail도 없다
+  if (c.disguiseRecoilDamage && c.selfDamageOnUse) { c.attacker.currentHp = Math.min(c.attacker.maxHp, c.attacker.currentHp + c.pre.selfDamageHpLost); c.selfDamageOnUse = 0; }
   // 아로마베일: 방어측이 이 특성이라 마음을 옭아매는 volatile(헤롱헤롱·도발·기술봉인·앙코르)을 막았을 때 그 특성 이름.
   // resolveHitAndApplyDamage 구간(§7)에선 안 쓰이고 아래(변화기 효과 적용부)에서만 채워진다.
 

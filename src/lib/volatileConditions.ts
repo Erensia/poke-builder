@@ -8,8 +8,8 @@ export function rollConfusionDuration(random: () => number = Math.random): numbe
   return 1 + Math.floor(random() * 4);
 }
 
-/** 혼란: 매 행동 판정마다 이 확률로 자멸(물리 40위력 자가타격) */
-export const CONFUSION_SELF_HIT_CHANCE = 1 / 3;
+/** 혼란: 매 행동 판정마다 이 확률로 자멸(물리 40위력 자가타격). Showdown `randomChance(33, 100)`(8.3 D3-fix-16 — 이전 1/3) */
+export const CONFUSION_SELF_HIT_CHANCE = 0.33;
 
 /** 혼란 자멸 데미지 계산에 쓰는 위력. 타입 상성·자속 없이 물리 공식 그대로 자기 자신에게 적용한다 */
 export const CONFUSION_SELF_HIT_POWER = 40;
@@ -24,11 +24,13 @@ export const ATTRACT_ACTION_BLOCK_CHANCE = 0.5;
 const DROWSY_DURATION = 2;
 const WISH_DURATION = 2;
 
-/** 도발 지속 턴수(사용자 확인 — 효과 텍스트에 명시) */
+/**
+ * 도발·앙코르·사슬묶기 기본 지속 턴수. 셋 다 **턴 종료마다 1씩** 줄어(걸린 턴·못 움직인 턴도 센다) 0에서 해제된다(8.3 D3-fix-20, Showdown residual 15·16·17).
+ * 기본값은 "대상이 아직 안 움직인 상태에서 걸었을 때"의 값이고, 대상이 이미 움직였으면 부여 때 `durationAdjust` +1을 더한다
+ * (Showdown: 도발 3·앙코르 3은 이미 움직이면 +1, 사슬묶기는 기본 5에서 아직 안 움직이면 −1 — 엔진은 "아직 안 움직임"인 4를 기본으로 두고 이미 움직이면 5).
+ */
 const TAUNT_DURATION = 3;
-/** 사슬묶기 지속 턴수(본가 기준값 — 이 프로젝트 효과 텍스트엔 정확한 수치가 없어 그대로 사용) */
 const DISABLE_DURATION = 4;
-/** 앙코르 지속 턴수(본가 기준값 — 위와 동일한 이유) */
 const ENCORE_DURATION = 3;
 
 /**
@@ -65,7 +67,7 @@ function defaultDuration(volatile: VolatileCondition, random: () => number): num
   if (volatile === "taunt") return TAUNT_DURATION;
   if (volatile === "disable") return DISABLE_DURATION;
   if (volatile === "encore") return ENCORE_DURATION;
-  if (volatile === "bound") return 4 + Math.floor(random() * 2); // 4~5턴
+  if (volatile === "bound") return 5 + Math.floor(random() * 2); // 5~6(Showdown random(5, 7)) — 지속 N이면 피해·가둠 N−1번, N번째 턴 종료에 피해 없이 해제(8.3 D3-fix-21)
   if (volatile === "syrupCoat") return 3; // 시럽봄: 3턴 동안 매 턴 스피드 -1
   return 1;
 }
@@ -79,9 +81,11 @@ export function inflictVolatile(
   volatile: VolatileCondition,
   random: () => number = Math.random,
   moveId?: string,
+  /** 부여 시점 보정(도발·앙코르·사슬묶기의 "대상이 이미 움직였나", 8.3 D3-fix-20) — 기본 지속에 더한다 */
+  durationAdjust = 0,
 ): VolatileConditionState {
   return {
-    active: { ...state.active, [volatile]: { turnsRemaining: defaultDuration(volatile, random), moveId } },
+    active: { ...state.active, [volatile]: { turnsRemaining: defaultDuration(volatile, random) + durationAdjust, moveId } },
   };
 }
 

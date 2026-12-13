@@ -1,0 +1,210 @@
+diff --git a/src/lib/battle/finishTurn.ts b/src/lib/battle/finishTurn.ts
+index db37e19..b8112e8 100644
+--- a/src/lib/battle/finishTurn.ts
++++ b/src/lib/battle/finishTurn.ts
+@@ -14,7 +14,7 @@ import { resolveMoveContext } from "@/lib/moveContext";
+ import { computeFieldEndOfTurnHeal } from "@/lib/fieldEffects";
+ import { calmRampageIfAsleep } from "./rampage";
+ import { getHpThresholdBerryHeal, getStatusCureBerryResult, healWithBigRoot, shouldTriggerWhiteHerb } from "@/lib/itemEffects";
+-import { NO_STATUS_SELF_CURE_ABILITY_NAMES, SANDSTORM_IMMUNE_ABILITY_NAMES, abilityOf, activeWeather, applyForecastForm, consumeItem, contraryDelta, hasLivingReserve, isFainted, isForcedSwitchBlocked, isSideWiped, opponentKey, sideOf, statDropBlockStatsOf, type BattleFighterState, type BattleState, clearNegativeStages, countLoweredStats, ownStatDropRises } from "./state";
++import { NO_STATUS_SELF_CURE_ABILITY_NAMES, SANDSTORM_IMMUNE_ABILITY_NAMES, abilityOf, healFighter, activeWeather, applyForecastForm, consumeItem, contraryDelta, hasLivingReserve, isFainted, isForcedSwitchBlocked, isSideWiped, opponentKey, sideOf, statDropBlockStatsOf, type BattleFighterState, type BattleState, clearNegativeStages, countLoweredStats, ownStatDropRises } from "./state";
+ import { statusBlockReason } from "./statusBlock";
+ import { type RunTurnContext, type RunTurnOutcome } from "./runTurn";
+ import { actionFailed } from "./moveFailure";
+@@ -81,13 +81,9 @@ function applyFieldEndOfTurnHeal(ctx: EndOfTurnFighterContext): void {
+ /** 먹다남은음식: 턴 종료 시 항상(생존해 있으면) 최대 HP의 1/6 회복 */
+ function applyLeftoversHeal(ctx: EndOfTurnFighterContext): void {
+   const { key, fighter, fighterItem, endOfTurn } = ctx;
+-  if (!fighterItem?.endOfTurnHealDenominator || hasVolatile(fighter.volatile, "healBlock")) return;
+-  const itemHeal = Math.min(
+-    fighter.maxHp - fighter.currentHp,
+-    Math.floor(fighter.maxHp / fighterItem.endOfTurnHealDenominator),
+-  );
++  if (!fighterItem?.endOfTurnHealDenominator) return;
++  const itemHeal = healFighter(fighter, Math.floor(fighter.maxHp / fighterItem.endOfTurnHealDenominator));
+   if (itemHeal > 0) {
+-    fighter.currentHp += itemHeal;
+     endOfTurn.push({
+       actor: key,
+       damage: 0,
+@@ -106,13 +102,9 @@ function applyLeftoversHeal(ctx: EndOfTurnFighterContext): void {
+ function applyWeatherHealAbility(ctx: EndOfTurnFighterContext): void {
+   const { state, key, fighter, fighterAbility, endOfTurn } = ctx;
+   const weatherHealBoost = fighterAbility?.weatherEndOfTurnHealDenominator;
+-  if (!weatherHealBoost || weatherHealBoost.weather !== activeWeather(state) || hasVolatile(fighter.volatile, "healBlock")) return;
+-  const abilityWeatherHeal = Math.min(
+-    fighter.maxHp - fighter.currentHp,
+-    Math.floor(fighter.maxHp / weatherHealBoost.denominator),
+-  );
++  if (!weatherHealBoost || weatherHealBoost.weather !== activeWeather(state)) return;
++  const abilityWeatherHeal = healFighter(fighter, Math.floor(fighter.maxHp / weatherHealBoost.denominator));
+   if (abilityWeatherHeal > 0) {
+-    fighter.currentHp += abilityWeatherHeal;
+     endOfTurn.push({
+       actor: key,
+       damage: 0,
+@@ -159,10 +151,9 @@ function applyWeatherDamageAbility(ctx: EndOfTurnFighterContext): void {
+  */
+ function applyRegenHeal(ctx: EndOfTurnFighterContext, regenSource: "aquaRing" | "ingrain"): void {
+   const { key, fighter, fighterItem, endOfTurn } = ctx;
+-  if (!hasVolatile(fighter.volatile, regenSource) || hasVolatile(fighter.volatile, "healBlock")) return;
+-  const regenHeal = Math.min(fighter.maxHp - fighter.currentHp, healWithBigRoot(fighter.maxHp / 16, fighterItem));
++  if (!hasVolatile(fighter.volatile, regenSource)) return;
++  const regenHeal = healFighter(fighter, healWithBigRoot(fighter.maxHp / 16, fighterItem));
+   if (regenHeal > 0) {
+-    fighter.currentHp += regenHeal;
+     endOfTurn.push({ actor: key, damage: 0, remainingHp: fighter.currentHp, fainted: false, regenHeal, regenSource });
+   }
+ }
+@@ -482,8 +473,7 @@ function applyWishHeal(ctx: EndOfTurnFighterContext): void {
+   wishQueue.turnsRemaining -= 1;
+   if (triggersNow) {
+     if (!isFainted(fighter)) {
+-      const wishHeal = hasVolatile(fighter.volatile, "healBlock") ? 0 : Math.min(fighter.maxHp - fighter.currentHp, wishQueue.healAmount);
+-      fighter.currentHp += wishHeal;
++      const wishHeal = healFighter(fighter, wishQueue.healAmount);
+       // 회복이 0(HP 가득·회복봉인)이어도 줄을 남긴다(사용자 확정 2026-11-10) — 쓰러진 자리는 남기지 않는다
+       endOfTurn.push(
+         wishHeal > 0
+@@ -562,8 +552,7 @@ function applyStatusEndOfTurnTick(ctx: EndOfTurnFighterContext): void {
+     (statusCondition === "poison" || statusCondition === "badly-poisoned") &&
+     !isFainted(fighter)
+   ) {
+-    const heal = hasVolatile(fighter.volatile, "healBlock") ? 0 : Math.min(fighter.maxHp - fighter.currentHp, Math.floor(fighter.maxHp / poisonHealDenom));
+-    fighter.currentHp += heal;
++    const heal = healFighter(fighter, Math.floor(fighter.maxHp / poisonHealDenom));
+     fighter.status = advanceStatusTurn(fighter.status);
+     if (heal > 0) {
+       endOfTurn.push({
+@@ -869,8 +858,7 @@ function applyCudChew(ctx: EndOfTurnFighterContext): void {
+   const ripen = fighterAbility?.doublesBerryEffect ? 2 : 1;
+   const healBase = item.healsBelowHalfHpDenominator ? Math.floor(fighter.maxHp / item.healsBelowHalfHpDenominator) : (item.healsBelowHalfHpFlat ?? 0);
+   // 봉인 중이면 발동은 하되 회복 0(대기는 위에서 이미 소멸) — 해제 턴에는 ④에서 봉인이 먼저 풀려 회복한다(8.3 A3)
+-  const heal = hasVolatile(fighter.volatile, "healBlock") ? 0 : Math.min(fighter.maxHp - fighter.currentHp, healBase * ripen);
+-  if (heal > 0) fighter.currentHp += heal;
++  const heal = healFighter(fighter, healBase * ripen);
+   const curedStatus = fighter.status.condition && item.curesStatusOnInflict?.includes(fighter.status.condition) ? fighter.status.condition : undefined;
+   if (curedStatus) fighter.status = { ...NO_STATUS_CONDITION };
+   const curedConfusion = !!item.curesConfusionOnInflict && hasVolatile(fighter.volatile, "confusion");
+diff --git a/src/lib/battle/fling.ts b/src/lib/battle/fling.ts
+index 5529450..9885448 100644
+--- a/src/lib/battle/fling.ts
++++ b/src/lib/battle/fling.ts
+@@ -7,7 +7,7 @@ import { isStatusBlockedByField } from "@/lib/fieldEffects";
+ import { isGrounded } from "./grounding";
+ import { getMove } from "@/lib/data";
+ import { shouldTriggerWhiteHerb } from "@/lib/itemEffects";
+-import { activeWeather, clearNegativeStages, opponentKey, sideOf, statusImmunitiesOf, type BattleFighterState, type BattleState } from "./state";
++import { activeWeather, clearNegativeStages, healFighter, opponentKey, sideOf, statusImmunitiesOf, type BattleFighterState, type BattleState } from "./state";
+ import { type FighterKey, type FlingEffectResult } from "@/types/battle";
+ 
+ 
+@@ -91,10 +91,7 @@ export function eatBerryNow(fighter: BattleFighterState, item: Item): NonNullabl
+     ? Math.floor(fighter.maxHp / item.healsBelowHalfHpDenominator)
+     : (item.healsBelowHalfHpFlat ?? 0);
+   // 회복봉인 중이면 열매는 먹히되 회복만 0(8.3 A3 — 던지기·다과회·벌레먹기/쪼아대기 공통)
+-  if (heal > 0 && !hasVolatile(fighter.volatile, "healBlock")) {
+-    const healed = Math.min(fighter.maxHp - fighter.currentHp, heal);
+-    fighter.currentHp += healed;
+-    berry.healed = healed;
+-  }
++  // 회복봉인이면 healed를 비워 두고, 풀 HP면 0을 남긴다(기존 출력 유지) — healFighter 반환값만으로는 둘을 구분할 수 없어 가드를 둔다
++  if (heal > 0 && !hasVolatile(fighter.volatile, "healBlock")) berry.healed = healFighter(fighter, heal);
+   return berry;
+ }
+diff --git a/src/lib/battle/mirroredEffects.ts b/src/lib/battle/mirroredEffects.ts
+index 6b3dc10..5f23621 100644
+--- a/src/lib/battle/mirroredEffects.ts
++++ b/src/lib/battle/mirroredEffects.ts
+@@ -20,7 +20,7 @@ import { reflectSynchronize } from "./synchronize";
+ import { eatBerryNow } from "./fling";
+ import { type ItemEffectLog, type SpinCleared, type SpinClearedHazard } from "@/types/battle";
+ import { cureConditionsBlockedByAbility, isFixedAbility, isUncopyableAbility } from "./abilityChange";
+-import { abilityStatusImmunitiesOf, SWITCH_PASS_MOVE_ID, layHazard, setEffectiveAbility, activeWeather, applyTransform, consumeItem, contraryDelta, contraryMoveFor, emptyHazardState, hasCourtChangeEffects, hasLivingReserve, isFainted, isItemRemovable, sideOf, statDropBlockStatsOf, statusImmunitiesOf, type BattleFighterState, type BattleState, clearNegativeStages, countLoweredStats, ownStatDropRises } from "./state";
++import { healFighter, abilityStatusImmunitiesOf, SWITCH_PASS_MOVE_ID, layHazard, setEffectiveAbility, activeWeather, applyTransform, consumeItem, contraryDelta, contraryMoveFor, emptyHazardState, hasCourtChangeEffects, hasLivingReserve, isFainted, isItemRemovable, sideOf, statDropBlockStatsOf, statusImmunitiesOf, type BattleFighterState, type BattleState, clearNegativeStages, countLoweredStats, ownStatDropRises } from "./state";
+ import { applyAbilityGainEntry, triggerTerrainSeeds } from "./switching";
+ import { restFailure, statusBlockReason } from "./statusBlock";
+ 
+@@ -242,8 +242,7 @@ function eatBerriesAndPayHp(c: MirroredCtx) {
+         (berry.healsBelowHalfHpDenominator
+           ? Math.floor(c.attacker.maxHp / berry.healsBelowHalfHpDenominator)
+           : (berry.healsBelowHalfHpFlat ?? 0)) * ripenMult;
+-      c.stuffCheeksBerryHeal = hasVolatile(c.attacker.volatile, "healBlock") ? 0 : Math.min(c.attacker.maxHp - c.attacker.currentHp, rawHeal); // 봉인 중이면 소비는 그대로, 회복만 0(8.3 A3)
+-      c.attacker.currentHp += c.stuffCheeksBerryHeal;
++      c.stuffCheeksBerryHeal = healFighter(c.attacker, rawHeal); // 봉인 중이면 소비는 그대로, 회복만 0(8.3 A3)
+       consumeItem(c.attacker);
+     }
+   }
+@@ -1978,10 +1977,7 @@ export function resolveMirroredMoveEffects(input: MirroredMoveEffectsInput) {
+       for (const change of absorb.selfStatChanges ?? []) c.defender.stages = applyStageDelta(c.defender.stages, change.stat, contraryDelta(c.defender, change.delta));
+       if (absorb.boostsOwnMoveTypeMultiplier) c.defender.ownMoveTypeBoosts = { ...c.defender.ownMoveTypeBoosts, [absorb.type]: absorb.boostsOwnMoveTypeMultiplier };
+       let heal = 0;
+-      if (absorb.healsFraction && !hasVolatile(c.defender.volatile, "healBlock")) {
+-        heal = Math.min(c.defender.maxHp - c.defender.currentHp, Math.floor(c.defender.maxHp * absorb.healsFraction));
+-        c.defender.currentHp += heal;
+-      }
++      if (absorb.healsFraction) heal = healFighter(c.defender, Math.floor(c.defender.maxHp * absorb.healsFraction));
+       c.bounceUserBlock = { goldBodyAbilityName: undefined, substitute: false, powder: false, absorbedMoveType: absorb.type, absorbAbilityName: c.defenderAbility!.name, absorbHealAmount: heal, any: true };
+     } else if (c.move.respectsTypeImmunity && bounceCtx.typeEffectiveness === 0) {
+       // 상성 면역은 가루 면역·대타보다 먼저다(Showdown hitStepTypeImmunity) — 뒤 단계 사유는 지운다(로그 한 줄)
+diff --git a/src/lib/battle/preHitEffects.ts b/src/lib/battle/preHitEffects.ts
+index f02afd0..6dbc82a 100644
+--- a/src/lib/battle/preHitEffects.ts
++++ b/src/lib/battle/preHitEffects.ts
+@@ -21,7 +21,7 @@ import { WEIGHT_MOVE_FALLBACK_POWER, absoluteWeightPowerValue, computeDamage, sh
+ import { applyWeatherBall, solarPowerHalved } from "@/lib/weatherEffects";
+ import { applyFieldPulse, getFieldPowerMultiplier, isMagicBounceReflectable, isOpponentTargetingMove, isPriorityMoveBlockedByField, isStatusBlockedByField, opponentEffectBlockers, targetsFoePokemon } from "@/lib/fieldEffects";
+ import { computeBattleHitChance, toxicNeverMisses } from "./hitChance";
+-import { CONFUSION_SELF_HIT_MOVE, STRUGGLE_MOVE, abilityOf, activeWeather, consumeItem, contraryDelta, contraryMoveFor, hasSheerForceSecondaryEffect, fighterWeightKg, isFainted, isHealingMove, opponentKey, sideOf, statusImmunitiesOf, type BattleFighterState, type BattleState } from "./state";
++import { CONFUSION_SELF_HIT_MOVE, STRUGGLE_MOVE, abilityOf, healFighter, activeWeather, consumeItem, contraryDelta, contraryMoveFor, hasSheerForceSecondaryEffect, fighterWeightKg, isFainted, isHealingMove, opponentKey, sideOf, statusImmunitiesOf, type BattleFighterState, type BattleState } from "./state";
+ 
+ /** resolvePreHitEffects의 단계 사이에서 공유되는 값 — 한 단계 안에서만 쓰는 변수는 각 단계 함수의 지역 변수다 */
+ interface PreHitCtx {
+@@ -1370,13 +1370,7 @@ function applyHitReactions(c: PreHitCtx) {
+       c.defender.ownMoveTypeBoosts = { ...c.defender.ownMoveTypeBoosts, [absorb.type]: absorb.boostsOwnMoveTypeMultiplier };
+     }
+     // 저수: 랭크업 대신 무효화한 그 즉시 최대 HP 비율만큼 회복한다. 회복봉인 중이면 무효화만 하고 회복은 없다(8.3 A3).
+-    if (absorb.healsFraction && !hasVolatile(c.defender.volatile, "healBlock")) {
+-      c.abilityAbsorbHealAmount = Math.min(
+-        c.defender.maxHp - c.defender.currentHp,
+-        Math.floor(c.defender.maxHp * absorb.healsFraction),
+-      );
+-      c.defender.currentHp += c.abilityAbsorbHealAmount;
+-    }
++    if (absorb.healsFraction) c.abilityAbsorbHealAmount = healFighter(c.defender, Math.floor(c.defender.maxHp * absorb.healsFraction));
+   }
+ }
+ 
+diff --git a/src/lib/battle/state.ts b/src/lib/battle/state.ts
+index 35be2a5..11d903d 100644
+--- a/src/lib/battle/state.ts
++++ b/src/lib/battle/state.ts
+@@ -803,6 +803,14 @@ export function isItemRemovable(fighter: BattleFighterState, ability: Ability |
+   return !!fighter.currentItemId && getItem(fighter.currentItemId)?.category !== "mega-stone" && !ability?.preventsItemLoss;
+ }
+ 
++/** HP 회복의 단일 입구(Showdown battle.heal + healblock TryHeal): 회복봉인이면 0, 최대 HP까지. 실제 회복량을 돌려준다 */
++export function healFighter(fighter: BattleFighterState, amount: number): number {
++  if (hasVolatile(fighter.volatile, "healBlock")) return 0;
++  const healed = Math.min(fighter.maxHp - fighter.currentHp, amount);
++  fighter.currentHp += healed;
++  return healed;
++}
++
+ /** `usedByHolder=false`: 풍선 터짐 — Showdown은 `lastItem`·`usedItemThisTurn`을 안 켠다(픽업이 못 줍는다) */
+ export function consumeItem(fighter: BattleFighterState, usedByHolder = true, eaten = true): void {
+   const consumedId = fighter.currentItemId;
+@@ -833,10 +841,9 @@ export function consumeItem(fighter: BattleFighterState, usedByHolder = true, ea
+     fighter.cudChewTurnsLeft = 2;
+   }
+   const frac = abilityOf(fighter)?.berryHealFraction;
+-  if (eaten && frac && fighter.currentHp > 0 && fighter.currentHp < fighter.maxHp && !hasVolatile(fighter.volatile, "healBlock")) {
+-    const heal = Math.min(fighter.maxHp - fighter.currentHp, Math.max(1, Math.floor(fighter.maxHp * frac)));
+-    fighter.currentHp += heal;
+-    fighter.pendingCheekPouchHeal = (fighter.pendingCheekPouchHeal ?? 0) + heal;
++  if (eaten && frac && fighter.currentHp > 0) {
++    const heal = healFighter(fighter, Math.max(1, Math.floor(fighter.maxHp * frac)));
++    if (heal > 0) fighter.pendingCheekPouchHeal = (fighter.pendingCheekPouchHeal ?? 0) + heal;
+   }
+ }
+ 

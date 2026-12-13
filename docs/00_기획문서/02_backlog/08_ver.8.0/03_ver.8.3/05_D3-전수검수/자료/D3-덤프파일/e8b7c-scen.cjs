@@ -1,0 +1,15 @@
+const fs = require("fs");
+const table = fs.readFileSync(process.env.E8TABLE, "utf8");
+const abId = {}; for (const m of table.matchAll(/^\| ([^|\s]+) \| `([a-z]+)` \|/gm)) abId[m[1]] = m[2];
+const AB = (ko) => [ko, abId[ko]];
+const M = (sp, ab, moves, item = null) => ({ sp, ab, moves, item });
+const SNOR = ["잠만보", "Snorlax"], SPL = ["잠꼬대", "Sleep Talk"], SWORDS = ["칼춤", "Swords Dance"];
+const SUN = { weather: ["쾌청", "sunnyday"] };
+const S = [];
+const add = (id, a, d, plan, extra = {}) => S.push({ id, a: [a, M(SNOR, AB("먹보"), [SPL])], d: [d, M(SNOR, AB("먹보"), [SPL])], plan, acc6: true, ...extra });
+const six = [[0, 0], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0]];
+add("dryskin-sun6", M(SNOR, AB("건조피부"), [SWORDS]), M(SNOR, AB("먹보"), [SPL]), six, SUN);
+add("solarpower-sun6", M(SNOR, AB("선파워"), [SWORDS]), M(SNOR, AB("먹보"), [SPL]), six, SUN);
+add("solarpower-cloudnine-foe", M(SNOR, AB("선파워"), [SWORDS]), M(SNOR, AB("날씨부정"), [SPL]), six.slice(0, 2), SUN);
+add("solarpower-sun-vs-ctl", M(SNOR, AB("먹보"), [SWORDS]), M(SNOR, AB("먹보"), [SPL]), six.slice(0, 2), SUN);
+module.exports = { S };

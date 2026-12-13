@@ -1,0 +1,109 @@
+diff --git a/src/data/moves.json b/src/data/moves.json
+index a79abc5e..d2a1c546 100644
+--- a/src/data/moves.json
++++ b/src/data/moves.json
+@@ -1136,6 +1136,7 @@
+   },
+   {
+     "id": "스케일샷",
++    "sheerForce": false,
+     "name": "스케일샷",
+     "type": "드래곤",
+     "category": "physical",
+@@ -5745,6 +5746,7 @@
+   },
+   {
+     "id": "물거품아리아",
++    "sheerForce": true,
+     "name": "물거품아리아",
+     "type": "물",
+     "category": "special",
+@@ -6920,6 +6922,7 @@
+   },
+   {
+     "id": "트라이어택",
++    "sheerForce": true,
+     "name": "트라이어택",
+     "type": "노말",
+     "category": "special",
+@@ -7501,6 +7504,7 @@
+   },
+   {
+     "id": "질투의불꽃",
++    "sheerForce": true,
+     "name": "질투의불꽃",
+     "type": "불꽃",
+     "category": "special",
+@@ -8857,6 +8861,7 @@
+   },
+   {
+     "id": "섬뜩한주문",
++    "sheerForce": true,
+     "reducesTargetLastMovePp": 3,
+     "name": "섬뜩한주문",
+     "type": "에스퍼",
+@@ -9209,6 +9214,7 @@
+   },
+   {
+     "id": "비검천중파",
++    "sheerForce": true,
+     "name": "비검천중파",
+     "type": "악",
+     "category": "physical",
+@@ -9862,6 +9868,7 @@
+   },
+   {
+     "id": "암석액스",
++    "sheerForce": true,
+     "name": "암석액스",
+     "type": "바위",
+     "category": "physical",
+@@ -9958,6 +9965,7 @@
+   },
+   {
+     "id": "페이탈클로",
++    "sheerForce": true,
+     "name": "페이탈클로",
+     "type": "독",
+     "category": "physical",
+diff --git a/src/lib/battle/preHitEffects.ts b/src/lib/battle/preHitEffects.ts
+index 53631490..a1962e77 100644
+--- a/src/lib/battle/preHitEffects.ts
++++ b/src/lib/battle/preHitEffects.ts
+@@ -928,6 +928,11 @@ function resolveVariablePower(c: PreHitCtx) {
+       statChanges: c.effectiveMove.statChanges?.filter(
+         (s) => !(s.target === "opponent" || (s.target === "self" && (s.delta ?? 0) > 0)),
+       ),
++      curesStatus: c.effectiveMove.curesStatus?.target === "opponent" ? undefined : c.effectiveMove.curesStatus,
++      inflictsRandomStatus: undefined,
++      burnsTargetIfStatRoseThisTurn: undefined,
++      reducesTargetLastMovePp: undefined,
++      setsHazard: undefined,
+     };
+     c.abilityOffenseMultiplier *= c.attackerAbility.tradesSecondaryEffectForPower; // 위력이 아니라 특성 배율(Showdown onBasePower, 8.3 D3-fix-100)
+     c.sheerForceAbilityName = c.attackerAbility.name;
+diff --git a/src/lib/battle/state.ts b/src/lib/battle/state.ts
+index 010ec0d5..d11d0892 100644
+--- a/src/lib/battle/state.ts
++++ b/src/lib/battle/state.ts
+@@ -765,6 +765,7 @@ export function hasCourtChangeEffects(side: BattleSide): boolean {
+ }
+ 
+ export function hasSheerForceSecondaryEffect(move: Move): boolean {
++  if (move.sheerForce !== undefined) return move.sheerForce;
+   if (move.power === null && move.fixedDamage === undefined) return false;
+   if (move.inflictsStatus && move.inflictsStatus.length > 0) return true; // 이 스키마에서 대상은 항상 상대
+   if (move.inflictsVolatile?.some((v) => v.target === "opponent")) return true;
+diff --git a/src/types/move.ts b/src/types/move.ts
+index 8ab59ed8..f16ad947 100644
+--- a/src/types/move.ts
++++ b/src/types/move.ts
+@@ -44,6 +44,8 @@ interface StatChangeEffect {
+ }
+ 
+ export interface Move {
++  /** 우격다짐 대상 여부 — 효과 필드 모양 추론을 덮어쓴다(Showdown secondaries) */
++  sheerForce?: boolean;
+   id: string;
+   name: string;
+   /** 아직 수치를 확인하지 못한 TODO 기술은 null */

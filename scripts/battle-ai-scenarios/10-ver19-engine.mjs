@@ -75,14 +75,15 @@ export default async function ({ server, data, ev, dec, pts, mon, battle, opt, c
       const sc = await server.ssrLoadModule("/src/lib/statusConditions.ts");
       check(
         "1.9: 근성 — 상태이상이면 물리 ×1.5(화상 반감 없음), 근성 없으면 화상 ×0.5",
-        guts > 1.4 && guts < 1.6 && burnOnly > 0.45 && burnOnly < 0.55 && sc.computeStatusAttackMultiplier("poison", "physical", true, 1.5) === 1.5 &&
-          sc.computeStatusAttackMultiplier("poison", "special", true, 1.5) === 1,
+        guts > 1.4 && guts < 1.6 && burnOnly > 0.45 && burnOnly < 0.55 && sc.statusedAttackBoost("poison", "physical", 1.5) === 1.5 &&
+          sc.statusedAttackBoost("poison", "special", 1.5) === 1,
         `근성 화상 ×${guts.toFixed(2)} 화상만 ×${burnOnly.toFixed(2)}`,
       );
     }
     // 그림자꿰매기: 명중하면 상대 교체 봉쇄(고스트 면제, 실패 문구 없음) / 배수의진: 5스탯 +1 + 자신 교체 봉쇄, 이미 걸려 있으면 실패
     {
-      const st = battle([mon("팬텀", ["그림자꿰매기"])], [mon("잠만보", ["칼춤"], null, null, pts({ hp: 32, def: 32 })), mon("한카리아스", ["지진"])]);
+      // 8.3 B8: 고스트 기술은 노말 타입에게 무효라 가두지 못한다 — 방어측을 노말이 아닌 포켓몬으로
+      const st = battle([mon("팬텀", ["그림자꿰매기"])], [mon("킬라플로르", ["칼춤"], null, null, pts({ hp: 32, def: 32 })), mon("한카리아스", ["지진"])]);
       const s1 = run(st, "그림자꿰매기", "칼춤").nextState;
       const ghostOut = run(battle([mon("팬텀", ["그림자꿰매기"])], [mon("팬텀", ["칼춤"], null, null, pts({ hp: 32, def: 32 }))]), "그림자꿰매기", "칼춤");
       const nr = battle([mon("잠만보", ["배수의진"]), mon("팬텀", ["칼춤"])], [mon("메타그로스", ["칼춤"])]);
@@ -247,10 +248,10 @@ export default async function ({ server, data, ev, dec, pts, mon, battle, opt, c
     // 작아지기 보너스(누르기 데이터 수정): 대상이 작아지기를 썼으면 2배 — 엔진·AI 계산 모두
     const minimize = (used) => {
       const st = battle([mon("잠만보", ["누르기"])], [tank(["칼춤"])]);
-      if (used) st.b.usedMoveIds = { ...(st.b.usedMoveIds ?? {}), 작아지기: true };
+      if (used) st.b.minimized = true;
       const engine = own(run(st, "누르기", "칼춤"), "a")?.damage ?? 0;
       const fresh = battle([mon("잠만보", ["누르기"])], [tank(["칼춤"])]);
-      if (used) fresh.b.usedMoveIds = { ...(fresh.b.usedMoveIds ?? {}), 작아지기: true };
+      if (used) fresh.b.minimized = true;
       const ai = md.estimateMoveHits({ state: fresh, attacker: fresh.a, defender: fresh.b, defenderSide: fresh.sideB, attackerMovesSecond: false }, data.getMove("누르기"))?.damageFraction ?? 0;
       return { engine, ai };
     };
@@ -391,7 +392,7 @@ export default async function ({ server, data, ev, dec, pts, mon, battle, opt, c
     const fixedTurns = 1 / (0.05 + Math.floor(st.b.maxHp / 16) / st.b.maxHp);
     const early = toxicTurns(1);
     const capped = toxicTurns(15);
-    const cappedFixed = 1 / (0.05 + Math.floor((st.b.maxHp * 15) / 16) / st.b.maxHp);
+    const cappedFixed = 1 / (0.05 + (Math.floor(st.b.maxHp / 16) * 15) / st.b.maxHp); // 8.3 fix-14: 맹독 피해 = floor(HP/16) × 단계
     check(
       "1.9 A3: 맹독 대상은 카운터가 늘어나는 만큼 처치 턴↓(카운터 1), 상한 15면 고정 계산과 같음",
       early < fixedTurns && early > 1 && Math.abs(capped - Math.max(1, cappedFixed)) < 1e-9,

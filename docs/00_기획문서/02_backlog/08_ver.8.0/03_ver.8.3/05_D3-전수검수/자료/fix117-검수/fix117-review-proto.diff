@@ -1,0 +1,613 @@
+diff --git a/scripts/battle-ai-scenarios/08-engine-m5-m6.mjs b/scripts/battle-ai-scenarios/08-engine-m5-m6.mjs
+index 4f62040..68e0ba6 100644
+--- a/scripts/battle-ai-scenarios/08-engine-m5-m6.mjs
++++ b/scripts/battle-ai-scenarios/08-engine-m5-m6.mjs
+@@ -156,7 +156,7 @@ export default async function ({ server, data, ev, dec, pts, mon, battle, opt, c
+     // 자동 검사(재발 방지 — 트랙 M 원인): 효과 필드가 없는 변화기는 더블 전용 목록에만, 위력 null 데미지 기술은 위력 계산 필드가 있어야
+     {
+       const baseKeys = new Set(["id", "name", "type", "category", "power", "accuracy", "pp", "priority", "effect", "tags", "makesContact", "classification", "notReflectable", "excludedFromCopycat", "excludedFromSleepTalk", "usageCondition", "requiresWeather"]);
+-      const doublesOnly = new Set(["도우미", "코칭", "와이드가드", "당신먼저", "사이드체인지", "드래곤옐", "분노가루", "순서미루기", "아로마미스트", "지휘", "데코레이션", "날따름"]);
++      const doublesOnly = new Set(["도우미", "코칭", "와이드가드", "당신먼저", "사이드체인지", "드래곤옐", "분노가루", "순서미루기", "아로마미스트", "날따름"]);
+       const powerKeys = ["fixedDamage", "flingsHeldItem", "damageEqualsUserHp", "counters", "countersAllCategories", "reversalPower", "targetAbsoluteWeightPower", "targetHpRatioPower", "setsTargetHpToUserHp", "spitUpPower", "beatUpPower", "weightRatioPower", "gyroBallPower", "electroBallPower", "halvesTargetHp", "oneHitKo"];
+       const all = data.MOVES;
+       const noEffect = all.filter((m) => m.category === "status" && Object.keys(m).every((k) => baseKeys.has(k)) && !doublesOnly.has(m.name));
+diff --git a/scripts/battle-ai-scenarios/27-ver83-b3.mjs b/scripts/battle-ai-scenarios/27-ver83-b3.mjs
+index 9c464b5..3c71f7a 100644
+--- a/scripts/battle-ai-scenarios/27-ver83-b3.mjs
++++ b/scripts/battle-ai-scenarios/27-ver83-b3.mjs
+@@ -68,9 +68,9 @@ export default async function ({ check }) {
+     try { r = audit.auditMoveEffect(frozen(JSON.parse(json(bad)))); } catch { threw = true; }
+     check("8.3 B3-j: 얼린(수정 불가) 기술 객체로도 점검이 돈다(입력을 바꾸지 않는다)", !threw && r.length > 0); }
+ 
+-  // ── B3-m: 실제 moves.json 전수 — 허용 목록 적용 뒤 경고 0건(허용 목록에는 의도된 5건만(킹실드·끈적끈적네트·데코레이션 K4, 회생의기도·날개치기 K6)) ──
++  // ── B3-m: 실제 moves.json 전수 — 허용 목록 적용 뒤 경고 0건(허용 목록에는 의도된 4건만(킹실드·끈적끈적네트 K4, 회생의기도·날개치기 K6)) ──
+   { const moves = Object.values(JSON.parse(readFileSync(new URL("../../src/data/moves.json", import.meta.url), "utf8")));
+     const allow = JSON.parse(readFileSync(new URL("../data-allowlist.json", import.meta.url), "utf8")).moveEffectAudit ?? {};
+     const r = run(moves, allow);
+-    check(`8.3 B3-m: 실제 moves.json ${moves.length}건 — 허용 목록(${Object.keys(allow).join("·") || "없음"}) 적용 뒤 경고·오류 0건`, r.warnings.length === 0 && r.errors.length === 0 && json(Object.keys(allow).sort()) === json(["끈적끈적네트", "데코레이션", "킹실드", "회생의기도", "날개치기"].sort()), json(r).slice(0, 300)); }
++    check(`8.3 B3-m: 실제 moves.json ${moves.length}건 — 허용 목록(${Object.keys(allow).join("·") || "없음"}) 적용 뒤 경고·오류 0건`, r.warnings.length === 0 && r.errors.length === 0 && json(Object.keys(allow).sort()) === json(["끈적끈적네트", "킹실드", "회생의기도", "날개치기"].sort()), json(r).slice(0, 300)); }
+ }
+diff --git a/scripts/data-allowlist.json b/scripts/data-allowlist.json
+index 3227000..92d6dd2 100644
+--- a/scripts/data-allowlist.json
++++ b/scripts/data-allowlist.json
+@@ -11,7 +11,6 @@
+   "moveEffectAudit": {
+     "킹실드": "K4 — 접촉한 상대의 공격 -1은 protectContactPenalty 필드로 구현, statChanges가 아님",
+     "끈적끈적네트": "K4 — 교체로 나온 상대의 스피드 -1은 설치물(setsHazard) 발동으로 구현, statChanges가 아님",
+-    "데코레이션": "K4 — 더블 전용이라 1v1 의도적 미배선(6.3 D, 문구에도 스텁 표기)",
+     "회생의기도": "K6 — noPPBoosts 기술이라 PP 업이 없어 최대 PP가 기본 PP 1 그대로(Showdown maxPP 4가 아니라 1)",
+     "날개치기": "K6 — Showdown champions 출전 불가(Past)·어떤 종 습득기에도 없는 미사용 데이터(기본 PP 35). 삭제 여부는 사용자 결정 대기(E0 개선권장)"
+   }
+diff --git a/src/lib/battle/ai/statusMoveEffects.ts b/src/lib/battle/ai/statusMoveEffects.ts
+index 01fa8c9..c98f8d7 100644
+--- a/src/lib/battle/ai/statusMoveEffects.ts
++++ b/src/lib/battle/ai/statusMoveEffects.ts
+@@ -432,7 +432,6 @@ export function effectMoveFails(state: BattleState, key: FighterKey, move: Move)
+       state.gravityTurnsRemaining !== undefined ||
+       !!me.smackedDown ||
+       hasVolatile(me.volatile, "ingrain") ||
+-      !!effectiveHeldItem(me, state)?.groundsHolder ||
+       (me.magnetRiseTurnsRemaining ?? 0) > 0
+     );
+   }
+diff --git a/src/lib/battle/mirroredEffects.ts b/src/lib/battle/mirroredEffects.ts
+index 0eeb650..2422eab 100644
+--- a/src/lib/battle/mirroredEffects.ts
++++ b/src/lib/battle/mirroredEffects.ts
+@@ -1760,6 +1760,18 @@ function abilitySwapAndSubstitute(c: MirroredCtx) {
+     }
+   }
+ 
++  // [proto117] 지휘
++  if (!c.opponentEffectsBlocked && c.effectiveMove.instructsTarget) {
++    const id = c.defender.lastMoveId;
++    const last = id ? getMove(id) : undefined;
++    // 검수 N2: 부리캐논·힘껏펀치를 이번 턴 고른 상대는 실패(SD volatile은 턴 시작~턴 끝). 힘껏펀치는 turnStartUserAnnouncement가 없다
++    const charging = c.defenderMove?.id === "부리캐논" || c.defenderMove?.id === "힘껏펀치";
++    const st = c.state as unknown as { __instruct?: { key: string; id?: string; failed?: boolean } };
++    if (!last || last.failsInstruct || last.chargeTurn || last.inflictsVolatile?.some((v) => v.volatile === "recharge" && v.target === "self") ||
++        (c.defender.remainingPp[id!] ?? 0) <= 0 || charging) st.__instruct = { key: c.defenderKey, failed: true };
++    else st.__instruct = { key: c.defenderKey, id };
++  }
++
+   // 파워트릭: 명중 시(항상 자기 자신 대상) 두 실수치를 그 자리에서 맞바꾼다. 킬가르도
+   // 배틀스위치가 폼 전환 시 realStats를 직접 교체하는 것과 같은 패턴이라 재계산이 필요 없다.
+ 
+diff --git a/src/lib/battle/preHitEffects.ts b/src/lib/battle/preHitEffects.ts
+index e620da2..5e0e76e 100644
+--- a/src/lib/battle/preHitEffects.ts
++++ b/src/lib/battle/preHitEffects.ts
+@@ -385,7 +385,8 @@ function checkMoveTryGates(c: PreHitCtx) {
+   if (
+     c.move.cannotUseConsecutively &&
+     c.prevLastMoveId === c.move.id &&
+-    c.attacker.encoreForcedMoveId !== c.move.id
++    c.attacker.encoreForcedMoveId !== c.move.id &&
++    !(c.attacker as unknown as { instructedNow?: boolean }).instructedNow
+   ) {
+     return { value: c.blocked("usageCondition") };
+   }
+@@ -483,7 +484,7 @@ function checkActionBlockers(c: PreHitCtx) {
+     // 트집(트랙 M2): 직전에 쓴 기술을 다시 못 쓴다(다음 턴부터). 봉인(트랙 M2): 봉인을 쓴 상대가 배운 기술은 못 쓴다.
+     // 둘 다 물러나기 전까지 이어져 턴 소모가 없다.
+     // 트집은 턴 시작에 이미 걸려 있었을 때만 막는다(8.3 D3-fix-62, Showdown torment는 onDisableMove뿐). runTurn 밖 호출로 값이 없으면(undefined) 기존대로 막는다.
+-    if (hasVolatile(c.attacker.volatile, "torment") && c.attacker.tormentedAtTurnStart !== false && c.attacker.lastMoveId === c.move.id) restrictionBlockedKind ??= "torment";
++    if (hasVolatile(c.attacker.volatile, "torment") && c.attacker.tormentedAtTurnStart !== false && c.attacker.lastMoveId === c.move.id && !(c.attacker as unknown as { instructedNow?: boolean }).instructedNow) restrictionBlockedKind ??= "torment";
+     if (hasVolatile(c.defender.volatile, "imprison") && c.defender.remainingPp[c.move.id] !== undefined) {
+       restrictionBlockedKind ??= "imprison";
+     }
+diff --git a/src/lib/battle/resolveAction.ts b/src/lib/battle/resolveAction.ts
+index a7f5bab..efca04c 100644
+--- a/src/lib/battle/resolveAction.ts
++++ b/src/lib/battle/resolveAction.ts
+@@ -3,7 +3,6 @@ import { type FieldKind } from "@/types/field";
+ import { type ActionLogEntry, type DropReactionRise, type FighterKey, type ItemEffectLog, type SpinCleared } from "@/types/battle";
+ import { BATTLE_STAT_KEYS } from "@/types/battleStats";
+ import { getAbility, getItem, getMove } from "@/lib/data";
+-import { effectiveHeldItem } from "./turnOrderInputs";
+ import { applyFlingEffect } from "./fling";
+ import { applyStageDelta } from "@/lib/statStages";
+ import { isOpponentTargetingMove, type OpponentEffectBlockers } from "@/lib/fieldEffects";
+@@ -562,7 +561,6 @@ function applyFieldMoves(c: ActionCtx) {
+       c.state.gravityTurnsRemaining !== undefined ||
+       c.attacker.smackedDown ||
+       hasVolatile(c.attacker.volatile, "ingrain") ||
+-      effectiveHeldItem(c.attacker, c.state)?.groundsHolder ||
+       (c.attacker.magnetRiseTurnsRemaining ?? 0) > 0
+     ) {
+       c.magnetRiseFailed = true;
+diff --git a/src/lib/battle/runTurn.ts b/src/lib/battle/runTurn.ts
+index 361c6c8..fa13841 100644
+--- a/src/lib/battle/runTurn.ts
++++ b/src/lib/battle/runTurn.ts
+@@ -365,6 +365,7 @@ function selfPivotChoice(ctx: RunTurnContext, key: FighterKey, action: ActionLog
+     !isFainted(state[key]) &&
+     hasLivingReserve(sideOf(state, key))
+   ) {
++    ctx.didSwitch[key] = true; // 검수 N1 — 권고는 runActionPhase에서 selfPivot이 있으면 일괄 설정(배턴터치·썰렁개그·막말내뱉기 포함)
+     return { side: key, passBaton: !!mv.passesStatsOnSelfSwitch };
+   }
+ 
+@@ -588,16 +589,30 @@ function overrideEncoredPending(ctx: RunTurnContext, key: FighterKey, action: Ac
+ function runActionPhase(ctx: RunTurnContext): RunTurnOutcome | RunTurnPaused {
+   const { state, order, moves, random, actions } = ctx;
+ 
+-  for (let i = ctx.actionIdx; i < order.length; i++) {
+-    const key = order[i];
+-    ctx.actionIdx = i + 1;
++  const cx = ctx as unknown as { instructedNext?: { key: FighterKey; move: Move } };
++  const nextActor = (): { key: FighterKey; move: Move; instructed: boolean } | undefined => {
++    if (cx.instructedNext) { const n = cx.instructedNext; cx.instructedNext = undefined; return { ...n, instructed: true }; }
++    if (ctx.actionIdx >= order.length) return undefined;
++    const key = order[ctx.actionIdx++];
++    return { key, move: moves[key], instructed: false };
++  };
++  for (let next; (next = nextActor()); ) {
++    const key = next.key;
+     if (ctx.didSwitch[key]) continue; // 이번 턴 교체한 쪽은 행동하지 않는다(교체가 곧 그 턴 행동)
+     if (isFainted(state[key])) continue; // 이미 쓰러진 쪽은 행동 못 함
+     // 상대가 이미 쓰러져 있어도(이번 턴 반동·교체 직후 설치물 등) 계속 진행한다 — 자기 대상·필드 기술(칼춤·스텔스록 등)은 실행되고,
+     // 쓰러진 상대를 노리는 기술은 resolveAction이 "실패"로 처리한다. 대체는 턴 끝(Showdown gen 9 checkFainted, 8.3 D3-fix-55).
+     // 포커스렌즈 판정용 — 이번 턴 order 기준으로 상대보다 늦게 움직이는 쪽인지
+-    const movesSecond = order[1] === key;
+-    const action = resolveAction(state, key, moves[key], random, movesSecond, moves[opponentKey(key)]);
++    const movesSecond = next.instructed || order[1] === key;
++    const st = state as unknown as { __instruct?: { key: FighterKey; id?: string; failed?: boolean } };
++    st.__instruct = undefined;
++    (state[key] as unknown as { instructedNow?: boolean }).instructedNow = next.instructed;
++    const action = resolveAction(state, key, next.move, random, movesSecond, moves[opponentKey(key)]);
++    (state[key] as unknown as { instructedNow?: boolean }).instructedNow = undefined;
++    if (next.instructed) (action as unknown as Record<string, unknown>).instructed = true;
++    const ins = st.__instruct; st.__instruct = undefined;
++    if (ins?.failed) (action as unknown as Record<string, unknown>).instructFailed = true;
++    else if (ins?.id) { (action as unknown as Record<string, unknown>).instructedMoveId = ins.id; cx.instructedNext = { key: ins.key, move: getMove(ins.id)! }; }
+     actions.push(action);
+     overrideEncoredPending(ctx, key, action);
+     // 난동(ver.1.9): 시작·이어가기·끝나면 혼란 / 소란이면 잠든 포켓몬 깨움
+diff --git a/src/lib/fieldEffects.ts b/src/lib/fieldEffects.ts
+index 0b8f47a..475e5fd 100644
+--- a/src/lib/fieldEffects.ts
++++ b/src/lib/fieldEffects.ts
+@@ -80,6 +80,7 @@ export function isOpponentTargetingMove(move: Move): boolean {
+   if (move.inflictsVolatile?.some((v) => v.target === "opponent")) return true;
+   if (move.statChanges?.some((s) => s.target === "opponent")) return true;
+   if (move.setsLeechSeed) return true;
++  if (move.instructsTarget) return true;
+   // 트랙 M1: 트릭·바꿔치기(도구 교환)·아픔나누기(HP 나눔)는 상대를 겨냥한다(방어·대타·매직미러 판정 대상)
+   if (move.swapsItemsWithTarget || move.sharesHpWithTarget) return true;
+   if (move.setsDisable || move.setsEncore || move.reducesTargetLastMovePp) return true;
+diff --git a/src/types/move.ts b/src/types/move.ts
+index 1f97fda..14bfe81 100644
+--- a/src/types/move.ts
++++ b/src/types/move.ts
+@@ -508,6 +508,8 @@ export interface Move {
+    * 반사 대상에서 자연히 빠진다.)
+    */
+   notReflectable?: boolean;
++  instructsTarget?: boolean;
++  failsInstruct?: boolean;
+   /**
+    * 떨어뜨리기(Smack Down)처럼, 차지 기술 준비 턴(공중날기 등)으로 무적인 상대에게 명중하면
+    * 그 즉시 상대의 차징을 캔슬시키는 기술. bypassesHiding에 해당 무적 종류를 넣어 명중까지
+diff --git a/src/data/moves.json b/src/data/moves.json
+index 0043fa9..a174a00 100644
+--- a/src/data/moves.json
++++ b/src/data/moves.json
+@@ -135,7 +135,8 @@
+     "chargeTurn": true,
+     "chargeSkipWeather": "쾌청",
+     "halvesPowerInRainSandSnow": true,
+-    "makesContact": false
++    "makesContact": false,
++    "failsInstruct": true
+   },
+   {
+     "id": "용의춤",
+@@ -334,7 +335,8 @@
+     ],
+     "chargeTurn": true,
+     "chargeHideType": "underwater",
+-    "makesContact": true
++    "makesContact": true,
++    "failsInstruct": true
+   },
+   {
+     "id": "돌림노래",
+@@ -452,7 +454,8 @@
+       "춤"
+     ],
+     "makesContact": true,
+-    "rampage": "confuse"
++    "rampage": "confuse",
++    "failsInstruct": true
+   },
+   {
+     "id": "기가드레인",
+@@ -640,7 +643,8 @@
+     "chargeTurn": true,
+     "chargeHideType": "hidden",
+     "makesContact": true,
+-    "bypassesProtect": true
++    "bypassesProtect": true,
++    "failsInstruct": true
+   },
+   {
+     "id": "길동무",
+@@ -1283,7 +1287,8 @@
+       "혼란"
+     ],
+     "makesContact": true,
+-    "rampage": "confuse"
++    "rampage": "confuse",
++    "failsInstruct": true
+   },
+   {
+     "id": "용성군",
+@@ -1446,7 +1451,8 @@
+     ],
+     "chargeTurn": true,
+     "chargeHideType": "underground",
+-    "makesContact": true
++    "makesContact": true,
++    "failsInstruct": true
+   },
+   {
+     "id": "금속음",
+@@ -2020,7 +2026,8 @@
+     "effect": "자신이 배운 기술 중 하나를 무작위로 날린다. 자신이 잠들어 있을 때만 쓸 수 있다.",
+     "makesContact": false,
+     "usageCondition": "sleep-only",
+-    "callsRandomLearnedMove": true
++    "callsRandomLearnedMove": true,
++    "failsInstruct": true
+   },
+   {
+     "id": "잠자기",
+@@ -2341,7 +2348,8 @@
+     "priority": 0,
+     "effect": "직전에 나온 기술을 흉내 내어 같은 기술을 쓴다. 기술이 나오지 않았으면 실패한다.",
+     "makesContact": false,
+-    "excludedFromSleepTalk": true
++    "excludedFromSleepTalk": true,
++    "failsInstruct": true
+   },
+   {
+     "id": "힘껏펀치",
+@@ -2364,7 +2372,8 @@
+     "classification": [
+       "펀치"
+     ],
+-    "makesContact": true
++    "makesContact": true,
++    "failsInstruct": true
+   },
+   {
+     "id": "객기",
+@@ -3367,7 +3376,8 @@
+       "소리"
+     ],
+     "makesContact": false,
+-    "rampage": "uproar"
++    "rampage": "uproar",
++    "failsInstruct": true
+   },
+   {
+     "id": "아쿠아링",
+@@ -3756,7 +3766,8 @@
+     ],
+     "chargeTurn": true,
+     "chargeHideType": "sky",
+-    "makesContact": true
++    "makesContact": true,
++    "failsInstruct": true
+   },
+   {
+     "id": "깃털댄스",
+@@ -4081,7 +4092,8 @@
+         "status": "paralysis",
+         "chance": 30
+       }
+-    ]
++    ],
++    "failsInstruct": true
+   },
+   {
+     "id": "마하펀치",
+@@ -4889,12 +4901,20 @@
+       "랭크"
+     ],
+     "makesContact": false,
+-    "swapsStagesWithTarget": ["def", "spd"]
++    "swapsStagesWithTarget": [
++      "def",
++      "spd"
++    ]
+   },
+   {
+     "id": "검은눈빛",
+     "bypassesProtect": true,
+-    "inflictsVolatile": [{ "volatile": "meanLook", "target": "opponent" }],
++    "inflictsVolatile": [
++      {
++        "volatile": "meanLook",
++        "target": "opponent"
++      }
++    ],
+     "name": "검은눈빛",
+     "type": "노말",
+     "category": "status",
+@@ -5184,7 +5204,12 @@
+   {
+     "id": "트집",
+     "bypassesSubstitute": true,
+-    "inflictsVolatile": [{ "volatile": "torment", "target": "opponent" }],
++    "inflictsVolatile": [
++      {
++        "volatile": "torment",
++        "target": "opponent"
++      }
++    ],
+     "name": "트집",
+     "type": "악",
+     "category": "status",
+@@ -5654,7 +5679,8 @@
+     "chargeTurn": true,
+     "chargeSkipWeather": "쾌청",
+     "halvesPowerInRainSandSnow": true,
+-    "makesContact": true
++    "makesContact": true,
++    "failsInstruct": true
+   },
+   {
+     "id": "야습",
+@@ -6483,7 +6509,12 @@
+   {
+     "id": "봉인",
+     "bypassesSubstitute": true,
+-    "inflictsVolatile": [{ "volatile": "imprison", "target": "self" }],
++    "inflictsVolatile": [
++      {
++        "volatile": "imprison",
++        "target": "self"
++      }
++    ],
+     "name": "봉인",
+     "type": "에스퍼",
+     "category": "status",
+@@ -6652,7 +6683,10 @@
+       "랭크"
+     ],
+     "makesContact": false,
+-    "swapsStagesWithTarget": ["atk", "spa"]
++    "swapsStagesWithTarget": [
++      "atk",
++      "spa"
++    ]
+   },
+   {
+     "id": "대폭발",
+@@ -6743,7 +6777,8 @@
+       "혼란"
+     ],
+     "makesContact": true,
+-    "rampage": "confuse"
++    "rampage": "confuse",
++    "failsInstruct": true
+   },
+   {
+     "id": "번개엄니",
+@@ -6883,7 +6918,8 @@
+       "비접촉"
+     ],
+     "makesContact": false,
+-    "excludedFromSleepTalk": true
++    "excludedFromSleepTalk": true,
++    "failsInstruct": true
+   },
+   {
+     "id": "플레어송",
+@@ -7045,7 +7081,8 @@
+       }
+     ],
+     "makesContact": false,
+-    "chargeTurn": true
++    "chargeTurn": true,
++    "failsInstruct": true
+   },
+   {
+     "id": "쪼아대기",
+@@ -8009,7 +8046,12 @@
+   {
+     "id": "블록",
+     "bypassesProtect": true,
+-    "inflictsVolatile": [{ "volatile": "meanLook", "target": "opponent" }],
++    "inflictsVolatile": [
++      {
++        "volatile": "meanLook",
++        "target": "opponent"
++      }
++    ],
+     "name": "블록",
+     "type": "노말",
+     "category": "status",
+@@ -8065,7 +8107,8 @@
+     "protectContactPenalty": {
+       "stat": "atk",
+       "delta": -1
+-    }
++    },
++    "failsInstruct": true
+   },
+   {
+     "id": "파워트릭",
+@@ -8362,7 +8405,12 @@
+   },
+   {
+     "id": "록온",
+-    "inflictsVolatile": [{ "volatile": "lockOn", "target": "self" }],
++    "inflictsVolatile": [
++      {
++        "volatile": "lockOn",
++        "target": "self"
++      }
++    ],
+     "name": "록온",
+     "type": "노말",
+     "category": "status",
+@@ -8386,12 +8434,26 @@
+     "pp": 20,
+     "priority": 0,
+     "effect": "막말을 내뱉어 상대의 공격과 특수공격을 1랭크씩 떨어뜨린 뒤 물러난다. 상대의 능력이 하나도 떨어지지 않으면 물러나지 못한다.",
+-    "tags": ["랭크", "소리", "도주"],
+-    "classification": ["소리"],
++    "tags": [
++      "랭크",
++      "소리",
++      "도주"
++    ],
++    "classification": [
++      "소리"
++    ],
+     "makesContact": false,
+     "statChanges": [
+-      { "target": "opponent", "stat": "atk", "delta": -1 },
+-      { "target": "opponent", "stat": "spa", "delta": -1 }
++      {
++        "target": "opponent",
++        "stat": "atk",
++        "delta": -1
++      },
++      {
++        "target": "opponent",
++        "stat": "spa",
++        "delta": -1
++      }
+     ],
+     "selfSwitchIfStatLowered": true
+   },
+@@ -8446,7 +8508,11 @@
+     "pp": 16,
+     "priority": 0,
+     "effect": "강력한 전기를 몸에 두르고 힘차게 상대에게 부딪친다. 빗나가면 자신이 전체 HP의 ½의 대미지를 입는다. 대상이 작아지기를 사용했다면 필중하며 대미지가 2배다.",
+-    "tags": ["반동", "접촉", "압박"],
++    "tags": [
++      "반동",
++      "접촉",
++      "압박"
++    ],
+     "makesContact": true,
+     "crashFraction": 0.5,
+     "bonusVsMinimize": true
+@@ -8592,7 +8658,8 @@
+     "effect": "상대 포켓몬으로 변신한다. 타입·능력치·특성·기술을 상대와 똑같이 복사한다(HP와 현재 상태이상은 제외).",
+     "tags": [],
+     "makesContact": false,
+-    "transformsIntoTarget": true
++    "transformsIntoTarget": true,
++    "failsInstruct": true
+   },
+   {
+     "id": "셸블레이드",
+@@ -9042,7 +9109,13 @@
+   },
+   {
+     "id": "절대영도",
+-    "oneHitKo": { "immuneType": "얼음", "accuracyUnlessUserType": { "type": "얼음", "accuracy": 20 } },
++    "oneHitKo": {
++      "immuneType": "얼음",
++      "accuracyUnlessUserType": {
++        "type": "얼음",
++        "accuracy": 20
++      }
++    },
+     "name": "절대영도",
+     "type": "얼음",
+     "category": "special",
+@@ -9659,11 +9732,17 @@
+     ],
+     "makesContact": false,
+     "burnsContactAttackerBeforeResolve": true,
+-    "turnStartUserAnnouncement": "부리를 가열시켰다!"
++    "turnStartUserAnnouncement": "부리를 가열시켰다!",
++    "failsInstruct": true
+   },
+   {
+     "id": "그림자꿰매기",
+-    "inflictsVolatile": [{ "volatile": "meanLook", "target": "opponent" }],
++    "inflictsVolatile": [
++      {
++        "volatile": "meanLook",
++        "target": "opponent"
++      }
++    ],
+     "name": "그림자꿰매기",
+     "type": "고스트",
+     "category": "physical",
+@@ -9738,9 +9817,12 @@
+     "accuracy": null,
+     "pp": 16,
+     "priority": 0,
+-    "effect": "상대에게 지시하여 상대가 쓴 기술을 다시 한번 쓰게 할 수 있다. (더블 전용 — 1v1 시뮬레이터엔 대상이 없어 스텁)",
++    "effect": "상대에게 지시하여 상대가 직전에 쓴 기술을 한 번 더 쓰게 한다.",
+     "tags": [],
+-    "makesContact": false
++    "makesContact": false,
++    "failsInstruct": true,
++    "instructsTarget": true,
++    "notReflectable": true
+   },
+   {
+     "id": "토치카",
+@@ -9811,7 +9893,12 @@
+   {
+     "id": "배수의진",
+     "pressureExempt": true,
+-    "inflictsVolatile": [{ "volatile": "noRetreat", "target": "self" }],
++    "inflictsVolatile": [
++      {
++        "volatile": "noRetreat",
++        "target": "self"
++      }
++    ],
+     "usageCondition": "not-no-retreat",
+     "name": "배수의진",
+     "type": "격투",
+@@ -9952,11 +10039,25 @@
+     "accuracy": null,
+     "pp": 16,
+     "priority": 0,
+-    "effect": "데코레이션을 해서 상대의 공격과 특수공격을 2랭크 올린다. (더블 전용 — 1v1 시뮬레이터엔 대상이 없어 스텁)",
++    "effect": "데코레이션을 해서 상대의 공격과 특수공격을 2랭크 올린다.",
+     "tags": [
+       "랭크"
+     ],
+-    "makesContact": false
++    "makesContact": false,
++    "statChanges": [
++      {
++        "target": "opponent",
++        "stat": "atk",
++        "delta": 2
++      },
++      {
++        "target": "opponent",
++        "stat": "spa",
++        "delta": 2
++      }
++    ],
++    "bypassesProtect": true,
++    "notReflectable": true
+   },
+   {
+     "id": "마법가루",
+@@ -10594,7 +10695,8 @@
+         "volatile": "recharge",
+         "target": "self"
+       }
+-    ]
++    ],
++    "failsInstruct": true
+   },
+   {
+     "id": "물고버티기",

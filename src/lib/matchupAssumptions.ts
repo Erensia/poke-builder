@@ -14,6 +14,9 @@ export function assumedMatchupOptions(attacker: MatchupSlot, defender: MatchupSl
     attackerStatus: status,
     defenderStatus: defender.statusAssumed ?? null,
     defenderHasStatusCondition: !!defender.statusAssumed,
+    // 자이로볼·일렉트릭볼 위력의 스피드 입력(8.3 D3-fix-12): 곡예 발동 후 가정 토글
+    attackerUnburden: !!attacker.unburdenAssumed,
+    defenderUnburden: !!defender.unburdenAssumed,
     attackerHpFraction: (attacker.hpPercent ?? 100) / 100,
     abilityHpFraction: attacker.pinchAssumed ? 1 / 3 : 1,
     attackerMovesLast: !!attacker.movesLastAssumed,
@@ -25,7 +28,7 @@ export function assumedMatchupOptions(attacker: MatchupSlot, defender: MatchupSl
     critical: !!attacker.critAssumed,
     attackerTypeToMoveType: !!attacker.typeShiftAssumed,
     defenderHpIsFull: defender.fullHpAssumed ?? true,
-    extraOffenseMultiplier: move ? statusedAttackBoost(status, move.category, attacker.ability ? getAbility(attacker.ability)?.physicalAttackMultiplierWhenStatused : undefined) : 1,
+    extraAttackStatMultiplier: move ? statusedAttackBoost(status, move.category, attacker.ability ? getAbility(attacker.ability)?.physicalAttackMultiplierWhenStatused : undefined) : 1,
     finalOffenseMultiplier: move ? burnDamageMultiplier(status, move.category, ignoresBurnAttackPenalty(attacker.ability ?? undefined, move.id)) : 1,
   };
 }

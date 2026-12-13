@@ -1,0 +1,114 @@
+diff --git a/scripts/battle-ai-scenarios/33-ver83-d3fix2.mjs b/scripts/battle-ai-scenarios/33-ver83-d3fix2.mjs
+index 7beaa68..83e3832 100644
+--- a/scripts/battle-ai-scenarios/33-ver83-d3fix2.mjs
++++ b/scripts/battle-ai-scenarios/33-ver83-d3fix2.mjs
+@@ -29,6 +29,7 @@ export default async function ({ server, data, mon, battle, pts, check }) {
+   const ATK = "한카리아스", DEF = "잠만보";
+   const go = ({ move, aAbility = null, bAbility = null, bItem = null, bMove = IDLE, turns = 1, guardOnLast = false, atkPts = strong }) => {
+     let st = battle([mon(ATK, [move], aAbility, null, atkPts)], [mon(DEF, [bMove], bAbility, bItem, bulky)]);
++    st.a.ateBerry = true; // 8.3 D3-fix-80: 트림은 열매를 먹은 적이 있어야 성공 — 이 시험은 접촉 판정만 본다
+     const hpA = st.a.currentHp, hpB = st.b.currentHp, maxA = st.a.maxHp;
+     let act = null;
+     for (let i = 1; i <= turns; i++) {
+diff --git a/src/data/moves.json b/src/data/moves.json
+index 0a16d4a..aefbb3e 100644
+--- a/src/data/moves.json
++++ b/src/data/moves.json
+@@ -6852,6 +6852,7 @@
+   },
+   {
+     "id": "트림",
++    "usageCondition": "ate-berry",
+     "excludedFromCopycat": true,
+     "name": "트림",
+     "type": "독",
+diff --git a/src/lib/battle/ai/usageConditions.ts b/src/lib/battle/ai/usageConditions.ts
+index c6dca41..b85280b 100644
+--- a/src/lib/battle/ai/usageConditions.ts
++++ b/src/lib/battle/ai/usageConditions.ts
+@@ -28,6 +28,9 @@ export function isUsageBlocked(state: BattleState, fighter: BattleFighterState,
+     case "weather-required":
+       if (activeWeather(state) !== move.requiresWeather) return true;
+       break;
++    case "ate-berry":
++      if (!fighter.ateBerry) return true;
++      break;
+     case "sleep-only":
+       if (fighter.status.condition !== "sleep") return true;
+       break;
+diff --git a/src/lib/battle/fling.ts b/src/lib/battle/fling.ts
+index afcb0d5..fec987e 100644
+--- a/src/lib/battle/fling.ts
++++ b/src/lib/battle/fling.ts
+@@ -63,6 +63,7 @@ export function applyFlingEffect(
+  */
+ export function eatBerryNow(fighter: BattleFighterState, item: Item): NonNullable<FlingEffectResult["berry"]> {
+   const berry: NonNullable<FlingEffectResult["berry"]> = { name: item.name };
++  fighter.ateBerry = true;
+   const condition = fighter.status.condition;
+   if (condition && item.curesStatusOnInflict?.includes(condition)) {
+     fighter.status = NO_STATUS_CONDITION;
+diff --git a/src/lib/battle/preHitEffects.ts b/src/lib/battle/preHitEffects.ts
+index a16f26a..1a3a017 100644
+--- a/src/lib/battle/preHitEffects.ts
++++ b/src/lib/battle/preHitEffects.ts
+@@ -335,6 +335,7 @@ function checkMoveTryGates(c: PreHitCtx) {
+   // 전광쌍격(Move.losesTypeAfterUse): 그 타입이 없으면 실패 — Showdown `onTryMove`(PP 차감 뒤). 8.3 D3-fix-63
+   if (c.move.losesTypeAfterUse && !c.attacker.types.includes(c.move.losesTypeAfterUse)) return { value: c.blocked("usageCondition") };
+   if (c.move.usageCondition === "sleep-only" && c.attacker.status.condition !== "sleep") return { value: c.blocked("usageCondition") };
++  if (c.move.usageCondition === "ate-berry" && !c.attacker.ateBerry) return { value: c.blocked("usageCondition") };
+   if (c.firstTurnOnlyFailed) return { value: c.blocked("usageCondition") };
+   // 아이언롤러: 활성화된 필드가 하나도 없으면 실패한다(본가 규칙)
+   if (c.move.usageCondition === "field-required" && !c.state.field) {
+@@ -950,7 +951,7 @@ function resolveVariablePower(c: PreHitCtx) {
+     if (!thrown?.flingPower) return { value: c.blocked("usageCondition") };
+     c.flungItemId = thrown.id;
+     c.effectiveMove = { ...c.effectiveMove, power: thrown.flingPower };
+-    consumeItem(c.attacker);
++    consumeItem(c.attacker, true, false);
+     c.attackerItem = undefined;
+   }
+ 
+diff --git a/src/lib/battle/state.ts b/src/lib/battle/state.ts
+index dafa776..f017904 100644
+--- a/src/lib/battle/state.ts
++++ b/src/lib/battle/state.ts
+@@ -342,6 +342,8 @@ export interface BattleFighterState {
+    * 다음 턴까지 false로 남는다. 등장(배틀 시작·performSwitch) 시 초기화.
+    */
+   hasActedSinceSwitchIn?: boolean;
++  /** 트림(8.3 D3-fix-80): 이 배틀에서 나무열매를 먹은 적이 있으면 true — 생성 때만 false(Showdown `ateBerry`), 교체·메가진화·변신에도 유지 */
++  ateBerry?: boolean;
+   /**
+    * 직전 턴 자기 행동이 실패였으면 true(moveFailure.actionFailed — 빗나감·무효·행동불능·"그러나 실패했다" 등, ver.1.9).
+    * 분함의발구르기·열불내기 위력 2배 판정. 매 턴 끝(finishTurn)에 갱신, 등장 시 초기화.
+@@ -797,7 +799,7 @@ export function isItemRemovable(fighter: BattleFighterState, ability: Ability |
+ }
+ 
+ /** `usedByHolder=false`: 풍선 터짐 — Showdown은 `lastItem`·`usedItemThisTurn`을 안 켠다(픽업이 못 줍는다) */
+-export function consumeItem(fighter: BattleFighterState, usedByHolder = true): void {
++export function consumeItem(fighter: BattleFighterState, usedByHolder = true, eaten = true): void {
+   const consumedId = fighter.currentItemId;
+   if (consumedId && usedByHolder) fighter.usedItemThisTurn = true;
+   fighter.itemConsumed = true;
+@@ -818,6 +820,7 @@ export function consumeItem(fighter: BattleFighterState, usedByHolder = true): v
+   const item = getItem(consumedId);
+   if (!item || !item.name.endsWith("열매")) return;
+   fighter.consumedBerryId = consumedId;
++  if (eaten) fighter.ateBerry = true; // 던지기로 던진 쪽은 먹지 않았다(Showdown fling은 맞은 쪽만 ateBerry)
+   // 되새김질(ver.1.9 A5): 다음 턴 끝에 한 번 더 먹는다(되새김질로 다시 먹은 것은 consumeItem을 거치지 않아 반복되지 않음)
+   if (abilityOf(fighter)?.reEatsBerryNextTurn) {
+     fighter.cudChewBerryId = consumedId;
+diff --git a/src/types/move.ts b/src/types/move.ts
+index beebc4b..b7e808f 100644
+--- a/src/types/move.ts
++++ b/src/types/move.ts
+@@ -224,6 +224,8 @@ export interface Move {
+    */
+   usageCondition?:
+     | "sleep-only"
++    /** 트림: 이 배틀에서 나무열매를 먹은 적이 있어야 한다 — Showdown `belch.onTry` */
++    | "ate-berry"
+     | "first-turn-only"
+     | "field-required"
+     | "opponent-damaging-move-only"

@@ -1,0 +1,69 @@
+diff --git a/src/lib/battle/mirroredEffects.ts b/src/lib/battle/mirroredEffects.ts
+index 5e58c6b..fa9b63e 100644
+--- a/src/lib/battle/mirroredEffects.ts
++++ b/src/lib/battle/mirroredEffects.ts
+@@ -20,7 +20,7 @@ import { eatBerryNow } from "./fling";
+ import { type ItemEffectLog, type SpinCleared, type SpinClearedHazard } from "@/types/battle";
+ import { cureConditionsBlockedByAbility, isFixedAbility, isUncopyableAbility } from "./abilityChange";
+ import { abilityStatusImmunitiesOf, SWITCH_PASS_MOVE_ID, layHazard, setEffectiveAbility, activeWeather, applyTransform, consumeItem, contraryDelta, contraryMoveFor, emptyHazardState, hasCourtChangeEffects, hasLivingReserve, isFainted, isItemRemovable, sideOf, statDropBlockStatsOf, statusImmunitiesOf, type BattleFighterState, type BattleState, clearNegativeStages, countLoweredStats, ownStatDropRises } from "./state";
+-import { triggerTerrainSeeds } from "./switching";
++import { applyAbilityGainEntry, triggerTerrainSeeds } from "./switching";
+ import { restFailure, statusBlockReason } from "./statusBlock";
+ 
+ interface MirroredMoveEffectsInput {
+@@ -1579,6 +1579,8 @@ function abilitySwapAndSubstitute(c: MirroredCtx) {
+   // 미러타입(상대 타입을 나에게). 폼 변화 특성·일루전은 바꿀 수 없고, 트레이스·괴짜·리시버는 복사·건네기의 원본이 될 수 없다.
+ 
+   c.abilityChangeFailed = false;
++  const keyOf = (f: BattleFighterState): "a" | "b" => (c.state.a === f ? "a" : "b");
++  const gainStart = (f: BattleFighterState) => applyAbilityGainEntry(c.state, keyOf(f), c.terrainSeedMessages);
+   const nameOf = (id: string | null) => (id ? getAbility(id)?.name ?? id : undefined);
+   if (c.effectiveMove.swapsAbilityWithTarget && c.hit && !c.opponentEffectsBlocked && !isFainted(c.defender)) {
+     const mine = c.attacker.effectiveAbilityId;
+@@ -1593,6 +1595,8 @@ function abilitySwapAndSubstitute(c: MirroredCtx) {
+       c.abilityChange = { kind: "swap" };
+       c.noteCure(cureConditionsBlockedByAbility(c.attacker), "self");
+       c.noteCure(cureConditionsBlockedByAbility(c.defender), "opponent");
++      gainStart(c.attacker);
++      gainStart(c.defender);
+     }
+   }
+   if (c.effectiveMove.givesAbilityToTarget && c.hit && !c.opponentEffectsBlocked && !isFainted(c.defender)) {
+@@ -1604,6 +1608,7 @@ function abilitySwapAndSubstitute(c: MirroredCtx) {
+       c.defender.abilitySuppressed = undefined;
+       c.abilityChange = { kind: "give", abilityName: nameOf(mine) };
+       c.noteCure(cureConditionsBlockedByAbility(c.defender), "opponent");
++      gainStart(c.defender);
+     }
+   }
+   if (!c.opponentEffectsBlocked && c.effectiveMove.copiesTargetAbility && !isFainted(c.defender)) {
+@@ -1615,6 +1620,7 @@ function abilitySwapAndSubstitute(c: MirroredCtx) {
+       c.attacker.abilitySuppressed = undefined;
+       c.abilityChange = { kind: "copy", abilityName: nameOf(theirs) };
+       c.noteCure(cureConditionsBlockedByAbility(c.attacker), "self");
++      gainStart(c.attacker);
+     }
+   }
+   if (c.effectiveMove.suppressesTargetAbility && c.hit && !c.opponentEffectsBlocked && !isFainted(c.defender)) {
+diff --git a/src/lib/battle/switching.ts b/src/lib/battle/switching.ts
+index 7050fb5..e0741e0 100644
+--- a/src/lib/battle/switching.ts
++++ b/src/lib/battle/switching.ts
+@@ -446,10 +446,15 @@ export function applyMegaEvolution(state: BattleState, key: FighterKey, log: str
+ 
+   // 메가폼의 등장 특성 발동(가뭄·위협·트레이스 등). 교체 등장이 아니라 그 자리에서의 발동이지만
+   // 처리 내용은 동일하다 — 날씨/필드 덮어쓰기, 상대 랭크 하락, 상대 특성 복사 등.
++  applyAbilityGainEntry(state, key, log); // 하양허브(8.3 D3-fix-49 E8-36): 메가 등장 직후 위협으로 내려간 능력을 복구
++  return true;
++}
++
++/** 특성을 그 자리에서 새로 얻었을 때(메가진화·스킬스왑·역할·동료만들기)의 시작 효과 묶음 — 등장 특성 + 시드 + 등장 묶음 끝 */
++export function applyAbilityGainEntry(state: BattleState, key: FighterKey, log: string[]): void {
+   applyEntryAbilityOnSwitchIn(state, key, log);
+   log.push(...triggerTerrainSeeds(state));
+-  finishEntryBundle(state, log); // 하양허브(8.3 D3-fix-49 E8-36): 메가 등장 직후 위협으로 내려간 능력을 복구
+-  return true;
++  finishEntryBundle(state, log);
+ }
+ 
+ /**

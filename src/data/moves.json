@@ -11,7 +11,8 @@
     "tags": [
       "접촉"
     ],
-    "priority": 0
+    "priority": 0,
+    "makesContact": true
   },
   {
     "id": "전광석화",
@@ -44,7 +45,7 @@
       "접촉"
     ],
     "makesContact": true,
-    "recoilFraction": 0.3333333333333333
+    "recoilFraction": 0.33
   },
   {
     "id": "불대문자",
@@ -133,11 +134,13 @@
     ],
     "chargeTurn": true,
     "chargeSkipWeather": "쾌청",
-    "halvesPowerOutsideChargeSkipWeather": true,
-    "makesContact": false
+    "halvesPowerInRainSandSnow": true,
+    "makesContact": false,
+    "failsInstruct": true
   },
   {
     "id": "용의춤",
+    "pressureExempt": true,
     "name": "용의춤",
     "type": "드래곤",
     "category": "status",
@@ -332,7 +335,8 @@
     ],
     "chargeTurn": true,
     "chargeHideType": "underwater",
-    "makesContact": true
+    "makesContact": true,
+    "failsInstruct": true
   },
   {
     "id": "돌림노래",
@@ -344,7 +348,7 @@
     "pp": 16,
     "priority": 0,
     "effect": "노래로 상대를 공격한다. 함께 돌림노래를 하면 계속해서 쓸 수 있고 위력도 2배로 올라간다.",
-    "doublesPowerPerConsecutiveUse": true,
+    "doublesPowerAfterEchoThisTurn": true,
     "tags": [
       "소리"
     ],
@@ -415,6 +419,7 @@
   },
   {
     "id": "광합성",
+    "pressureExempt": true,
     "name": "광합성",
     "type": "풀",
     "category": "status",
@@ -449,7 +454,8 @@
       "춤"
     ],
     "makesContact": true,
-    "rampage": "confuse"
+    "rampage": "confuse",
+    "failsInstruct": true
   },
   {
     "id": "기가드레인",
@@ -475,14 +481,14 @@
     "category": "physical",
     "power": 120,
     "accuracy": 100,
-    "pp": 15,
+    "pp": 16,
     "priority": 0,
     "effect": "단단한 몸통을 상대에게 부딪쳐서 공격한다. 자신도 대상에게 준 피해의 ⅓만큼 반동 피해를 받는다.",
     "tags": [
       "반동",
       "접촉"
     ],
-    "recoilFraction": 0.3333333333333333,
+    "recoilFraction": 0.33,
     "makesContact": true
   },
   {
@@ -511,6 +517,7 @@
   },
   {
     "id": "대타출동",
+    "pressureExempt": true,
     "name": "대타출동",
     "type": "노말",
     "category": "status",
@@ -620,6 +627,7 @@
   },
   {
     "id": "고스트다이브",
+    "breaksProtect": true,
     "name": "고스트다이브",
     "type": "고스트",
     "category": "physical",
@@ -635,10 +643,13 @@
     "chargeTurn": true,
     "chargeHideType": "hidden",
     "makesContact": true,
-    "bypassesProtect": true
+    "bypassesProtect": true,
+    "failsInstruct": true
   },
   {
     "id": "길동무",
+    "pressureExempt": true,
+    "bypassesSubstitute": true,
     "excludedFromCopycat": true,
     "name": "길동무",
     "type": "고스트",
@@ -756,6 +767,7 @@
   },
   {
     "id": "희망사항",
+    "pressureExempt": true,
     "name": "희망사항",
     "type": "노말",
     "category": "status",
@@ -823,6 +835,7 @@
   },
   {
     "id": "명상",
+    "pressureExempt": true,
     "name": "명상",
     "type": "에스퍼",
     "category": "status",
@@ -888,6 +901,7 @@
   },
   {
     "id": "고속이동",
+    "pressureExempt": true,
     "name": "고속이동",
     "type": "에스퍼",
     "category": "status",
@@ -926,7 +940,8 @@
       "underground"
     ],
     "hidingBypassMultiplier": 2,
-    "makesContact": false
+    "makesContact": false,
+    "weakenedByGrassyTerrain": true
   },
   {
     "id": "번개펀치",
@@ -1119,13 +1134,14 @@
       {
         "volatile": "flinch",
         "target": "opponent",
-        "chance": 30
+        "chance": 20
       }
     ],
     "makesContact": true
   },
   {
     "id": "스케일샷",
+    "sheerForce": false,
     "name": "스케일샷",
     "type": "드래곤",
     "category": "physical",
@@ -1182,6 +1198,7 @@
   },
   {
     "id": "칼춤",
+    "pressureExempt": true,
     "name": "칼춤",
     "type": "노말",
     "category": "status",
@@ -1270,7 +1287,8 @@
       "혼란"
     ],
     "makesContact": true,
-    "rampage": "confuse"
+    "rampage": "confuse",
+    "failsInstruct": true
   },
   {
     "id": "용성군",
@@ -1433,7 +1451,8 @@
     ],
     "chargeTurn": true,
     "chargeHideType": "underground",
-    "makesContact": true
+    "makesContact": true,
+    "failsInstruct": true
   },
   {
     "id": "금속음",
@@ -1487,6 +1506,7 @@
   },
   {
     "id": "나쁜음모",
+    "pressureExempt": true,
     "name": "나쁜음모",
     "type": "악",
     "category": "status",
@@ -1525,6 +1545,9 @@
   },
   {
     "id": "도우미",
+    "failsInSingles": true,
+    "pressureExempt": true,
+    "bypassesSubstitute": true,
     "excludedFromCopycat": true,
     "name": "도우미",
     "type": "노말",
@@ -1579,7 +1602,8 @@
         "stat": "spe",
         "delta": -1
       }
-    ]
+    ],
+    "weakenedByGrassyTerrain": true
   },
   {
     "id": "로킥",
@@ -1617,7 +1641,6 @@
     "tags": [
       "접촉"
     ],
-    "highCritRatio": true,
     "makesContact": true
   },
   {
@@ -1694,6 +1717,7 @@
   },
   {
     "id": "방어",
+    "pressureExempt": true,
     "excludedFromCopycat": true,
     "name": "방어",
     "type": "노말",
@@ -1730,6 +1754,7 @@
   },
   {
     "id": "버티기",
+    "pressureExempt": true,
     "excludedFromCopycat": true,
     "name": "버티기",
     "type": "노말",
@@ -1747,6 +1772,7 @@
   },
   {
     "id": "벌크업",
+    "pressureExempt": true,
     "name": "벌크업",
     "type": "격투",
     "category": "status",
@@ -1937,6 +1963,7 @@
   },
   {
     "id": "울부짖기",
+    "bypassesProtect": true,
     "excludedFromCopycat": true,
     "name": "울부짖기",
     "type": "노말",
@@ -1986,6 +2013,8 @@
   },
   {
     "id": "잠꼬대",
+    "failsEncore": true,
+    "pressureExempt": true,
     "excludedFromCopycat": true,
     "name": "잠꼬대",
     "type": "노말",
@@ -1997,10 +2026,12 @@
     "effect": "자신이 배운 기술 중 하나를 무작위로 날린다. 자신이 잠들어 있을 때만 쓸 수 있다.",
     "makesContact": false,
     "usageCondition": "sleep-only",
-    "callsRandomLearnedMove": true
+    "callsRandomLearnedMove": true,
+    "failsInstruct": true
   },
   {
     "id": "잠자기",
+    "pressureExempt": true,
     "name": "잠자기",
     "type": "에스퍼",
     "category": "status",
@@ -2054,6 +2085,7 @@
   },
   {
     "id": "철벽",
+    "pressureExempt": true,
     "name": "철벽",
     "type": "강철",
     "category": "status",
@@ -2248,6 +2280,7 @@
   },
   {
     "id": "판별",
+    "pressureExempt": true,
     "excludedFromCopycat": true,
     "name": "판별",
     "type": "격투",
@@ -2265,6 +2298,7 @@
   },
   {
     "id": "패스트가드",
+    "pressureExempt": true,
     "excludedFromCopycat": true,
     "name": "패스트가드",
     "type": "격투",
@@ -2282,6 +2316,8 @@
   },
   {
     "id": "페인트",
+    "bypassesProtect": true,
+    "breaksProtect": true,
     "excludedFromCopycat": true,
     "name": "페인트",
     "type": "노말",
@@ -2299,6 +2335,8 @@
   },
   {
     "id": "흉내쟁이",
+    "failsEncore": true,
+    "pressureExempt": true,
     "callsLastMoveInBattle": true,
     "excludedFromCopycat": true,
     "name": "흉내쟁이",
@@ -2310,12 +2348,14 @@
     "priority": 0,
     "effect": "직전에 나온 기술을 흉내 내어 같은 기술을 쓴다. 기술이 나오지 않았으면 실패한다.",
     "makesContact": false,
-    "excludedFromSleepTalk": true
+    "excludedFromSleepTalk": true,
+    "failsInstruct": true
   },
   {
     "id": "힘껏펀치",
     "excludedFromCopycat": true,
     "name": "힘껏펀치",
+    "excludedFromSleepTalk": true,
     "type": "격투",
     "category": "physical",
     "power": 150,
@@ -2332,7 +2372,8 @@
     "classification": [
       "펀치"
     ],
-    "makesContact": true
+    "makesContact": true,
+    "failsInstruct": true
   },
   {
     "id": "객기",
@@ -2368,6 +2409,7 @@
   },
   {
     "id": "기충전",
+    "pressureExempt": true,
     "name": "기충전",
     "type": "노말",
     "category": "status",
@@ -2414,6 +2456,7 @@
   },
   {
     "id": "멀리짖기",
+    "pressureExempt": true,
     "name": "멀리짖기",
     "type": "노말",
     "category": "status",
@@ -2459,6 +2502,8 @@
   },
   {
     "id": "생명의물방울",
+    "pressureExempt": true,
+    "bypassesSubstitute": true,
     "name": "생명의물방울",
     "type": "물",
     "category": "status",
@@ -2514,6 +2559,8 @@
   },
   {
     "id": "자기암시",
+    "bypassesProtect": true,
+    "bypassesSubstitute": true,
     "copiesTargetStages": true,
     "name": "자기암시",
     "type": "노말",
@@ -2547,6 +2594,8 @@
   },
   {
     "id": "코칭",
+    "pressureExempt": true,
+    "bypassesSubstitute": true,
     "name": "코칭",
     "type": "격투",
     "category": "status",
@@ -2586,6 +2635,7 @@
   },
   {
     "id": "그림자분신",
+    "pressureExempt": true,
     "name": "그림자분신",
     "type": "노말",
     "category": "status",
@@ -2629,6 +2679,7 @@
   },
   {
     "id": "날개쉬기",
+    "pressureExempt": true,
     "name": "날개쉬기",
     "type": "비행",
     "category": "status",
@@ -2765,6 +2816,7 @@
   },
   {
     "id": "배턴터치",
+    "pressureExempt": true,
     "name": "배턴터치",
     "type": "노말",
     "category": "status",
@@ -2849,6 +2901,7 @@
   },
   {
     "id": "빛의장막",
+    "pressureExempt": true,
     "name": "빛의장막",
     "type": "에스퍼",
     "category": "status",
@@ -2902,6 +2955,7 @@
   },
   {
     "id": "순풍",
+    "pressureExempt": true,
     "name": "순풍",
     "type": "비행",
     "category": "status",
@@ -3071,6 +3125,8 @@
   },
   {
     "id": "저주",
+    "bypassesProtect": true,
+    "bypassesSubstitute": true,
     "name": "저주",
     "type": "고스트",
     "category": "status",
@@ -3168,6 +3224,7 @@
   },
   {
     "id": "망각술",
+    "pressureExempt": true,
     "name": "망각술",
     "type": "에스퍼",
     "category": "status",
@@ -3260,6 +3317,10 @@
       "구속",
       "비접촉"
     ],
+    "bypassesHiding": [
+      "underwater"
+    ],
+    "hidingBypassMultiplier": 2,
     "makesContact": false,
     "bindsTarget": true
   },
@@ -3298,6 +3359,7 @@
   {
     "id": "소란피기",
     "name": "소란피기",
+    "excludedFromSleepTalk": true,
     "type": "노말",
     "category": "special",
     "power": 90,
@@ -3314,10 +3376,12 @@
       "소리"
     ],
     "makesContact": false,
-    "rampage": "uproar"
+    "rampage": "uproar",
+    "failsInstruct": true
   },
   {
     "id": "아쿠아링",
+    "pressureExempt": true,
     "name": "아쿠아링",
     "type": "물",
     "category": "status",
@@ -3409,6 +3473,7 @@
   },
   {
     "id": "와이드가드",
+    "pressureExempt": true,
     "name": "와이드가드",
     "type": "바위",
     "category": "status",
@@ -3455,7 +3520,7 @@
       "반동",
       "접촉"
     ],
-    "recoilFraction": 0.3333333333333333,
+    "recoilFraction": 0.33,
     "makesContact": true
   },
   {
@@ -3512,12 +3577,6 @@
       "비접촉"
     ],
     "makesContact": false,
-    "inflictsStatus": [
-      {
-        "status": "burn",
-        "chance": 30
-      }
-    ],
     "statChanges": [
       {
         "target": "opponent",
@@ -3707,7 +3766,8 @@
     ],
     "chargeTurn": true,
     "chargeHideType": "sky",
-    "makesContact": true
+    "makesContact": true,
+    "failsInstruct": true
   },
   {
     "id": "깃털댄스",
@@ -3737,6 +3797,7 @@
   },
   {
     "id": "꿀꺽",
+    "pressureExempt": true,
     "name": "꿀꺽",
     "type": "노말",
     "category": "status",
@@ -3803,17 +3864,18 @@
       "반동",
       "접촉"
     ],
-    "recoilFraction": 0.3333333333333333,
+    "recoilFraction": 0.33,
     "makesContact": true
   },
   {
     "id": "비축하기",
+    "pressureExempt": true,
     "name": "비축하기",
     "type": "노말",
     "category": "status",
     "power": null,
     "accuracy": null,
-    "pp": 12,
+    "pp": 20,
     "priority": 0,
     "effect": "힘을 비축해서 자신의 방어와 특수방어를 1랭크 올리고 비축 스택을 1 쌓는다. 최대 3회까지 비축할 수 있다(3스택이면 실패).",
     "tags": [
@@ -3963,6 +4025,8 @@
   },
   {
     "id": "당신먼저",
+    "bypassesProtect": true,
+    "bypassesSubstitute": true,
     "name": "당신먼저",
     "type": "노말",
     "category": "status",
@@ -4028,7 +4092,8 @@
         "status": "paralysis",
         "chance": 30
       }
-    ]
+    ],
+    "failsInstruct": true
   },
   {
     "id": "마하펀치",
@@ -4103,7 +4168,6 @@
     "bypassesHiding": [
       "sky"
     ],
-    "hidingBypassMultiplier": 2,
     "makesContact": false,
     "inflictsStatus": [
       {
@@ -4193,6 +4257,8 @@
   },
   {
     "id": "앙코르",
+    "failsEncore": true,
+    "bypassesSubstitute": true,
     "name": "앙코르",
     "type": "노말",
     "category": "status",
@@ -4221,6 +4287,7 @@
       "마비"
     ],
     "makesContact": false,
+    "respectsTypeImmunity": true,
     "inflictsStatus": [
       {
         "status": "paralysis"
@@ -4297,6 +4364,7 @@
   },
   {
     "id": "치유소원",
+    "pressureExempt": true,
     "setsHealingWish": true,
     "name": "치유소원",
     "type": "에스퍼",
@@ -4313,6 +4381,7 @@
   },
   {
     "id": "코스믹파워",
+    "pressureExempt": true,
     "name": "코스믹파워",
     "type": "에스퍼",
     "category": "status",
@@ -4340,6 +4409,7 @@
   },
   {
     "id": "코튼가드",
+    "pressureExempt": true,
     "name": "코튼가드",
     "type": "풀",
     "category": "status",
@@ -4427,6 +4497,7 @@
   },
   {
     "id": "헤롱헤롱",
+    "bypassesSubstitute": true,
     "name": "헤롱헤롱",
     "type": "노말",
     "category": "status",
@@ -4542,6 +4613,7 @@
   },
   {
     "id": "도발",
+    "bypassesSubstitute": true,
     "name": "도발",
     "type": "악",
     "category": "status",
@@ -4630,6 +4702,7 @@
   },
   {
     "id": "성장",
+    "pressureExempt": true,
     "name": "성장",
     "type": "풀",
     "category": "status",
@@ -4669,6 +4742,7 @@
   },
   {
     "id": "신비의부적",
+    "pressureExempt": true,
     "name": "신비의부적",
     "type": "노말",
     "category": "status",
@@ -4792,6 +4866,7 @@
       }
     ],
     "selfFaints": true,
+    "selfFaintsOnlyIfHit": true,
     "makesContact": false,
     "notReflectable": true
   },
@@ -4801,8 +4876,8 @@
     "type": "에스퍼",
     "category": "status",
     "power": null,
-    "accuracy": 100,
-    "pp": 12,
+    "accuracy": null,
+    "pp": 8,
     "priority": -7,
     "effect": "이상한 공간을 만든다. 5턴 동안 느린 포켓몬부터 행동할 수 있다.",
     "tags": [
@@ -4813,6 +4888,7 @@
   },
   {
     "id": "가드스왑",
+    "bypassesSubstitute": true,
     "name": "가드스왑",
     "type": "에스퍼",
     "category": "status",
@@ -4829,6 +4905,7 @@
   },
   {
     "id": "검은눈빛",
+    "bypassesProtect": true,
     "inflictsVolatile": [{ "volatile": "meanLook", "target": "opponent" }],
     "name": "검은눈빛",
     "type": "노말",
@@ -4845,6 +4922,7 @@
   },
   {
     "id": "달빛",
+    "pressureExempt": true,
     "name": "달빛",
     "type": "페어리",
     "category": "status",
@@ -4861,6 +4939,7 @@
   },
   {
     "id": "리플렉터",
+    "pressureExempt": true,
     "name": "리플렉터",
     "type": "에스퍼",
     "category": "status",
@@ -5009,6 +5088,7 @@
   },
   {
     "id": "스킬스왑",
+    "bypassesSubstitute": true,
     "notReflectable": true,
     "swapsAbilityWithTarget": true,
     "name": "스킬스왑",
@@ -5042,6 +5122,7 @@
   },
   {
     "id": "원한",
+    "bypassesSubstitute": true,
     "reducesTargetLastMovePp": 4,
     "name": "원한",
     "type": "고스트",
@@ -5114,6 +5195,7 @@
   },
   {
     "id": "트집",
+    "bypassesSubstitute": true,
     "inflictsVolatile": [{ "volatile": "torment", "target": "opponent" }],
     "name": "트집",
     "type": "악",
@@ -5261,6 +5343,7 @@
   },
   {
     "id": "사슬묶기",
+    "bypassesSubstitute": true,
     "name": "사슬묶기",
     "type": "노말",
     "category": "status",
@@ -5277,6 +5360,7 @@
   },
   {
     "id": "사이드체인지",
+    "pressureExempt": true,
     "name": "사이드체인지",
     "type": "에스퍼",
     "category": "status",
@@ -5395,6 +5479,10 @@
         "chance": 30
       }
     ],
+    "curesStatus": {
+      "target": "opponent",
+      "status": "freeze"
+    },
     "thawsUserOnUse": true
   },
   {
@@ -5491,8 +5579,8 @@
     "type": "에스퍼",
     "category": "status",
     "power": null,
-    "accuracy": null,
-    "pp": 8,
+    "accuracy": 100,
+    "pp": 12,
     "priority": 0,
     "effect": "상대의 빈틈을 노려 자신과 상대가 지닌 물건을 바꿔치기한다.",
     "makesContact": false,
@@ -5521,7 +5609,7 @@
       "화상"
     ],
     "makesContact": true,
-    "recoilFraction": 0.3333333333333333,
+    "recoilFraction": 0.33,
     "thawsUserOnUse": true
   },
   {
@@ -5577,7 +5665,9 @@
     ],
     "chargeTurn": true,
     "chargeSkipWeather": "쾌청",
-    "makesContact": true
+    "halvesPowerInRainSandSnow": true,
+    "makesContact": true,
+    "failsInstruct": true
   },
   {
     "id": "야습",
@@ -5678,6 +5768,7 @@
   },
   {
     "id": "물거품아리아",
+    "sheerForce": true,
     "name": "물거품아리아",
     "type": "물",
     "category": "special",
@@ -5772,6 +5863,7 @@
   },
   {
     "id": "흑안개",
+    "bypassesSubstitute": true,
     "name": "흑안개",
     "type": "얼음",
     "category": "status",
@@ -5976,6 +6068,7 @@
   },
   {
     "id": "드래곤옐",
+    "pressureExempt": true,
     "name": "드래곤옐",
     "type": "드래곤",
     "category": "status",
@@ -5995,6 +6088,7 @@
   },
   {
     "id": "배북",
+    "pressureExempt": true,
     "name": "배북",
     "type": "노말",
     "category": "status",
@@ -6148,7 +6242,8 @@
       "압박"
     ],
     "weightRatioPower": true,
-    "makesContact": true
+    "makesContact": true,
+    "bonusVsMinimize": true
   },
   {
     "id": "고속스핀",
@@ -6164,17 +6259,19 @@
       "랭크",
       "접촉"
     ],
-    "makesContact": false,
+    "makesContact": true,
     "statChanges": [
       {
         "target": "self",
         "stat": "spe",
         "delta": 1
       }
-    ]
+    ],
+    "hazardClear": "spin"
   },
   {
     "id": "껍질깨기",
+    "pressureExempt": true,
     "name": "껍질깨기",
     "type": "노말",
     "category": "status",
@@ -6222,7 +6319,7 @@
     "category": "special",
     "power": 50,
     "accuracy": 100,
-    "pp": 10,
+    "pp": 12,
     "priority": 0,
     "effect": "필드의 힘을 빌려서 공격한다. 사용했을 때의 필드 상태에 따라서 기술 타입과 위력이 바뀐다.",
     "tags": [
@@ -6327,6 +6424,7 @@
   },
   {
     "id": "뿌리박기",
+    "pressureExempt": true,
     "name": "뿌리박기",
     "type": "풀",
     "category": "status",
@@ -6383,6 +6481,7 @@
   },
   {
     "id": "미러타입",
+    "bypassesSubstitute": true,
     "copiesTargetTypes": true,
     "name": "미러타입",
     "type": "노말",
@@ -6396,6 +6495,7 @@
   },
   {
     "id": "봉인",
+    "bypassesSubstitute": true,
     "inflictsVolatile": [{ "volatile": "imprison", "target": "self" }],
     "name": "봉인",
     "type": "에스퍼",
@@ -6552,6 +6652,7 @@
   },
   {
     "id": "파워스왑",
+    "bypassesSubstitute": true,
     "name": "파워스왑",
     "type": "에스퍼",
     "category": "status",
@@ -6623,6 +6724,7 @@
   },
   {
     "id": "전자부유",
+    "pressureExempt": true,
     "blockedByGravity": true,
     "setsMagnetRise": true,
     "name": "전자부유",
@@ -6654,7 +6756,8 @@
       "혼란"
     ],
     "makesContact": true,
-    "rampage": "confuse"
+    "rampage": "confuse",
+    "failsInstruct": true
   },
   {
     "id": "번개엄니",
@@ -6758,10 +6861,12 @@
       "압박"
     ],
     "weightRatioPower": true,
-    "makesContact": true
+    "makesContact": true,
+    "bonusVsMinimize": true
   },
   {
     "id": "게으름피우기",
+    "pressureExempt": true,
     "name": "게으름피우기",
     "type": "노말",
     "category": "status",
@@ -6787,11 +6892,13 @@
     "pp": 12,
     "priority": 0,
     "effect": "상대를 향해 트림을 하여 데미지를 준다. 나무열매를 먹지 않으면 쓸 수 없다.",
+    "usageCondition": "ate-berry",
     "tags": [
       "비접촉"
     ],
-    "makesContact": true,
-    "excludedFromSleepTalk": true
+    "makesContact": false,
+    "excludedFromSleepTalk": true,
+    "failsInstruct": true
   },
   {
     "id": "플레어송",
@@ -6834,14 +6941,15 @@
       "반동",
       "접촉"
     ],
-    "recoilFraction": 0.3333333333333333,
+    "recoilFraction": 0.5,
     "makesContact": true
   },
   {
     "id": "트라이어택",
+    "sheerForce": true,
     "name": "트라이어택",
     "type": "노말",
-    "category": "physical",
+    "category": "special",
     "power": 80,
     "accuracy": 100,
     "pp": 12,
@@ -6853,20 +6961,14 @@
       "얼음"
     ],
     "makesContact": false,
-    "inflictsStatus": [
-      {
-        "status": "paralysis",
-        "chance": 6.67
-      },
-      {
-        "status": "burn",
-        "chance": 6.67
-      },
-      {
-        "status": "freeze",
-        "chance": 6.67
-      }
-    ]
+    "inflictsRandomStatus": {
+      "chance": 20,
+      "statuses": [
+        "paralysis",
+        "burn",
+        "freeze"
+      ]
+    }
   },
   {
     "id": "메탈버스트",
@@ -6875,7 +6977,7 @@
     "category": "physical",
     "power": null,
     "accuracy": 100,
-    "pp": 10,
+    "pp": 12,
     "priority": 0,
     "effect": "이번 턴에 받은 데미지의 1.5배를 상대에게 돌려준다(물리·특수 무관, 타입 상성 무시). 먼저 행동해서 아직 안 맞았으면 실패한다.",
     "tags": [
@@ -6889,6 +6991,7 @@
   },
   {
     "id": "일렉트로빔",
+    "sheerForce": "powerOnly",
     "name": "일렉트로빔",
     "type": "전기",
     "category": "special",
@@ -6941,6 +7044,7 @@
     "accuracy": 90,
     "pp": 8,
     "priority": 0,
+    "highCritRatio": true,
     "effect": "2턴째에 상대를 공격한다. 30% 확률로 풀죽게 만든다. 급소에 맞을 확률이 높다.",
     "tags": [
       "충전-제자리",
@@ -6955,7 +7059,9 @@
         "chance": 30
       }
     ],
-    "makesContact": true
+    "makesContact": false,
+    "chargeTurn": true,
+    "failsInstruct": true
   },
   {
     "id": "쪼아대기",
@@ -7106,7 +7212,7 @@
       "접촉",
       "마비"
     ],
-    "recoilFraction": 0.3333333333333333,
+    "recoilFraction": 0.33,
     "inflictsStatus": [
       {
         "status": "paralysis",
@@ -7200,6 +7306,8 @@
   },
   {
     "id": "충전",
+    "setsCharge": true,
+    "pressureExempt": true,
     "name": "충전",
     "type": "전기",
     "category": "status",
@@ -7239,6 +7347,8 @@
   },
   {
     "id": "날려버리기",
+    "bypassesProtect": true,
+    "bypassesSubstitute": true,
     "excludedFromCopycat": true,
     "name": "날려버리기",
     "type": "노말",
@@ -7260,6 +7370,7 @@
   },
   {
     "id": "나비춤",
+    "pressureExempt": true,
     "name": "나비춤",
     "type": "벌레",
     "category": "status",
@@ -7296,6 +7407,8 @@
   },
   {
     "id": "분노가루",
+    "failsInSingles": true,
+    "pressureExempt": true,
     "excludedFromCopycat": true,
     "name": "분노가루",
     "type": "벌레",
@@ -7366,6 +7479,7 @@
   },
   {
     "id": "아침햇살",
+    "pressureExempt": true,
     "name": "아침햇살",
     "type": "노말",
     "category": "status",
@@ -7409,14 +7523,15 @@
     "effect": "2~3턴 동안 불꽃을 마구 뿜어 대며 난동을 부린다. 난동 부린 뒤에는 혼란에 빠진다.",
     "tags": [
       "난동",
-      "접촉",
+      "비접촉",
       "혼란"
     ],
-    "makesContact": true,
+    "makesContact": false,
     "rampage": "confuse"
   },
   {
     "id": "질투의불꽃",
+    "sheerForce": true,
     "name": "질투의불꽃",
     "type": "불꽃",
     "category": "special",
@@ -7435,6 +7550,7 @@
   },
   {
     "id": "HP회복",
+    "pressureExempt": true,
     "name": "HP회복",
     "type": "노말",
     "category": "status",
@@ -7451,6 +7567,7 @@
   },
   {
     "id": "똬리틀기",
+    "pressureExempt": true,
     "name": "똬리틀기",
     "type": "독",
     "category": "status",
@@ -7510,6 +7627,8 @@
   },
   {
     "id": "역할",
+    "bypassesProtect": true,
+    "bypassesSubstitute": true,
     "copiesTargetAbility": true,
     "name": "역할",
     "type": "에스퍼",
@@ -7562,7 +7681,7 @@
       "접촉"
     ],
     "fixedDamage": 50,
-    "makesContact": false
+    "makesContact": true
   },
   {
     "id": "분노의앞니",
@@ -7689,6 +7808,7 @@
   },
   {
     "id": "꼬리자르기",
+    "pressureExempt": true,
     "name": "꼬리자르기",
     "type": "노말",
     "category": "status",
@@ -7757,7 +7877,7 @@
     "category": "physical",
     "power": 50,
     "accuracy": 100,
-    "pp": 10,
+    "pp": 12,
     "priority": 0,
     "effect": "동료의 한을 풀어 주기 위해 공격한다. 쓰러진 같은 편 포켓몬이 많을수록 기술의 위력이 올라간다.",
     "tags": [
@@ -7842,6 +7962,7 @@
   },
   {
     "id": "오로라베일",
+    "pressureExempt": true,
     "name": "오로라베일",
     "type": "얼음",
     "category": "status",
@@ -7903,6 +8024,7 @@
   },
   {
     "id": "블록",
+    "bypassesProtect": true,
     "inflictsVolatile": [{ "volatile": "meanLook", "target": "opponent" }],
     "name": "블록",
     "type": "노말",
@@ -7939,6 +8061,8 @@
   },
   {
     "id": "킹실드",
+    "pressureExempt": true,
+    "protectPassesStatusMoves": true,
     "excludedFromCopycat": true,
     "name": "킹실드",
     "type": "강철",
@@ -7957,10 +8081,12 @@
     "protectContactPenalty": {
       "stat": "atk",
       "delta": -1
-    }
+    },
+    "failsInstruct": true
   },
   {
     "id": "파워트릭",
+    "pressureExempt": true,
     "name": "파워트릭",
     "type": "에스퍼",
     "category": "status",
@@ -7996,6 +8122,7 @@
   },
   {
     "id": "끈적끈적네트",
+    "pressureExempt": true,
     "name": "끈적끈적네트",
     "type": "벌레",
     "category": "status",
@@ -8048,7 +8175,7 @@
     "category": "physical",
     "power": null,
     "accuracy": 100,
-    "pp": 10,
+    "pp": 12,
     "priority": 0,
     "effect": "이번 턴에 받은 데미지의 1.5배를 상대에게 돌려준다(물리·특수 무관, 타입 상성 무시). 먼저 행동해서 아직 안 맞았으면 실패한다.",
     "tags": [
@@ -8067,7 +8194,7 @@
     "category": "special",
     "power": 75,
     "accuracy": 100,
-    "pp": 10,
+    "pp": 12,
     "priority": 0,
     "effect": "등골이 서늘해지는 원념으로 공격해서 상대의 공격을 1랭크 떨어뜨린다.",
     "tags": [
@@ -8085,6 +8212,7 @@
   },
   {
     "id": "눈물그렁그렁",
+    "bypassesProtect": true,
     "name": "눈물그렁그렁",
     "type": "노말",
     "category": "status",
@@ -8130,6 +8258,7 @@
   },
   {
     "id": "녹기",
+    "pressureExempt": true,
     "name": "녹기",
     "type": "독",
     "category": "status",
@@ -8152,6 +8281,7 @@
   },
   {
     "id": "록커트",
+    "pressureExempt": true,
     "name": "록커트",
     "type": "바위",
     "category": "status",
@@ -8179,7 +8309,7 @@
     "category": "physical",
     "power": 30,
     "accuracy": 100,
-    "pp": 15,
+    "pp": 16,
     "priority": 0,
     "effect": "회전해서 상대를 공격한다. 조이기, 김밥말이, 씨뿌리기 등의 효과를 날려 버린다. 상대를 독 상태로 만든다.",
     "tags": [
@@ -8192,17 +8322,19 @@
         "status": "poison"
       }
     ],
-    "makesContact": true
+    "makesContact": true,
+    "hazardClear": "spin"
   },
   {
     "id": "니들가드",
+    "pressureExempt": true,
     "excludedFromCopycat": true,
     "name": "니들가드",
     "type": "풀",
     "category": "status",
     "power": null,
     "accuracy": null,
-    "pp": 10,
+    "pp": 8,
     "priority": 4,
     "effect": "상대의 공격을 막음과 동시에 접촉한 상대의 최대 체력의 1/8을 감소시킨다.",
     "tags": [
@@ -8214,6 +8346,7 @@
   },
   {
     "id": "리사이클",
+    "pressureExempt": true,
     "name": "리사이클",
     "type": "노말",
     "category": "status",
@@ -8264,17 +8397,20 @@
     "id": "막말내뱉기",
     "name": "막말내뱉기",
     "type": "악",
-    "category": "physical",
-    "power": 80,
-    "accuracy": null,
+    "category": "status",
+    "power": null,
+    "accuracy": 100,
     "pp": 20,
     "priority": 0,
-    "effect": "고개 숙여 사과하는 척하면서 상대를 찔러 공격한다. 공격은 반드시 명중한다.",
-    "tags": [
-      "필중",
-      "접촉"
+    "effect": "막말을 내뱉어 상대의 공격과 특수공격을 1랭크씩 떨어뜨린 뒤 물러난다. 상대의 능력이 하나도 떨어지지 않으면 물러나지 못한다.",
+    "tags": ["랭크", "소리", "도주"],
+    "classification": ["소리"],
+    "makesContact": false,
+    "statChanges": [
+      { "target": "opponent", "stat": "atk", "delta": -1 },
+      { "target": "opponent", "stat": "spa", "delta": -1 }
     ],
-    "makesContact": true
+    "selfSwitchIfStatLowered": true
   },
   {
     "id": "소울크래시",
@@ -8322,22 +8458,15 @@
     "name": "썬더다이브",
     "type": "전기",
     "category": "physical",
-    "power": 130,
-    "accuracy": 85,
+    "power": 100,
+    "accuracy": 95,
     "pp": 16,
     "priority": 0,
-    "effect": "강력한 전기를 몸에 두르고 힘차게 상대에게 부딪친다. 20% 확률로 상대를 마비 상태로 만든다.",
-    "tags": [
-      "접촉",
-      "마비"
-    ],
+    "effect": "강력한 전기를 몸에 두르고 힘차게 상대에게 부딪친다. 빗나가면 자신이 전체 HP의 ½의 대미지를 입는다. 대상이 작아지기를 사용했다면 필중하며 대미지가 2배다.",
+    "tags": ["반동", "접촉", "압박"],
     "makesContact": true,
-    "inflictsStatus": [
-      {
-        "status": "paralysis",
-        "chance": 20
-      }
-    ]
+    "crashFraction": 0.5,
+    "bonusVsMinimize": true
   },
   {
     "id": "DD래리어트",
@@ -8346,7 +8475,7 @@
     "category": "physical",
     "power": 85,
     "accuracy": 100,
-    "pp": 10,
+    "pp": 12,
     "priority": 0,
     "effect": "상반신을 힘차게 회전시켜 양팔로 상대를 후려친다. 상대의 능력 변화에 관계없이 데미지를 준다.",
     "tags": [
@@ -8362,7 +8491,7 @@
     "category": "status",
     "power": null,
     "accuracy": null,
-    "pp": 20,
+    "pp": 12,
     "priority": 0,
     "effect": "초능력으로 자신과 상대의 방어·특수방어 실능을 더한 뒤 반씩 나눠 갖는다.",
     "tags": [],
@@ -8377,7 +8506,7 @@
     "category": "physical",
     "power": null,
     "accuracy": 30,
-    "pp": 5,
+    "pp": 8,
     "priority": 0,
     "effect": "거대한 집게발이나 낫 등으로 협공하여 상대를 일격에 쓰러뜨리려 한다. 명중하면 상대는 한 번에 쓰러진다.",
     "tags": [
@@ -8393,7 +8522,7 @@
     "category": "physical",
     "power": 90,
     "accuracy": 100,
-    "pp": 10,
+    "pp": 12,
     "priority": 0,
     "effect": "난폭하게 돌진하여 공격한다. 리플렉터·빛의장막·오로라베일 등의 방어막을 부술 수 있다. 이 기술을 쓰는 켄타로스의 모습에 따라 타입이 바뀐다.",
     "tags": [
@@ -8414,7 +8543,7 @@
     "category": "physical",
     "power": 50,
     "accuracy": 100,
-    "pp": 25,
+    "pp": 20,
     "priority": 0,
     "effect": "전력을 다해 상대에게 맞선다. 이 기술로 상대를 쓰러뜨리면 자신의 공격이 3랭크 오른다.",
     "tags": [
@@ -8439,9 +8568,9 @@
     "effect": "단단한 바늘을 발사하여 공격한다. 2-5회 동안 연속으로 쓴다.",
     "tags": [
       "연속",
-      "접촉"
+      "비접촉"
     ],
-    "makesContact": true,
+    "makesContact": false,
     "minHits": 2,
     "maxHits": 5
   },
@@ -8452,7 +8581,7 @@
     "category": "status",
     "power": null,
     "accuracy": 100,
-    "pp": 30,
+    "pp": 20,
     "priority": 0,
     "effect": "무서운 얼굴로 위협하여 상대를 마비시켜서 움직임을 둔하게 만든다.",
     "tags": [
@@ -8467,18 +8596,21 @@
   },
   {
     "id": "변신",
+    "failsEncore": true,
+    "bypassesProtect": true,
     "excludedFromCopycat": true,
     "name": "변신",
     "type": "노말",
     "category": "status",
     "power": null,
     "accuracy": null,
-    "pp": 10,
+    "pp": 12,
     "priority": 0,
     "effect": "상대 포켓몬으로 변신한다. 타입·능력치·특성·기술을 상대와 똑같이 복사한다(HP와 현재 상태이상은 제외).",
     "tags": [],
     "makesContact": false,
-    "transformsIntoTarget": true
+    "transformsIntoTarget": true,
+    "failsInstruct": true
   },
   {
     "id": "셸블레이드",
@@ -8487,7 +8619,7 @@
     "category": "physical",
     "power": 75,
     "accuracy": 95,
-    "pp": 10,
+    "pp": 12,
     "priority": 0,
     "effect": "날카로운 껍질로 상대를 벤다. 50% 확률로 상대의 방어를 1랭크 떨어뜨린다.",
     "tags": [
@@ -8515,23 +8647,30 @@
     "category": "physical",
     "power": 90,
     "accuracy": 100,
-    "pp": 10,
+    "pp": 12,
     "priority": 0,
-    "effect": "조개 속에 숨겨둔 무기로 상대를 노린다. 물리·특수 중 데미지가 큰 쪽 판정으로 공격하며, 물리면 접촉기, 특수면 비접촉기가 된다. 두 값이 같으면 무작위로 정해진다.",
+    "effect": "조개 속에 숨겨둔 무기로 상대를 노린다. 물리·특수 중 데미지가 큰 쪽 판정으로 공격하며, 물리면 접촉기, 특수면 비접촉기가 된다. 두 값이 같으면 무작위로 정해진다. 20% 확률로 상대를 독 상태로 만든다.",
     "tags": [
       "접촉"
     ],
     "makesContact": true,
-    "dynamicCategoryByHigherDamage": true
+    "dynamicCategoryByHigherDamage": true,
+    "inflictsStatus": [
+      {
+        "status": "poison",
+        "chance": 20
+      }
+    ]
   },
   {
     "id": "스피드스왑",
+    "bypassesSubstitute": true,
     "name": "스피드스왑",
     "type": "에스퍼",
     "category": "status",
     "power": null,
     "accuracy": null,
-    "pp": 10,
+    "pp": 12,
     "priority": 0,
     "effect": "자신과 상대의 스피드 실능을 서로 맞바꾼다.",
     "tags": [],
@@ -8545,7 +8684,7 @@
     "category": "physical",
     "power": 60,
     "accuracy": 100,
-    "pp": 10,
+    "pp": 12,
     "priority": 0,
     "effect": "상대의 급소를 노려 메어친다. 반드시 급소에 맞는다.",
     "tags": [
@@ -8557,12 +8696,13 @@
   },
   {
     "id": "작아지기",
+    "pressureExempt": true,
     "name": "작아지기",
     "type": "노말",
     "category": "status",
     "power": null,
     "accuracy": null,
-    "pp": 10,
+    "pp": 12,
     "priority": 0,
     "effect": "몸을 움츠려서 작게 만든다. 자신의 회피율을 2랭크 올린다.",
     "tags": [
@@ -8619,6 +8759,7 @@
   },
   {
     "id": "경혈찌르기",
+    "pressureExempt": true,
     "raisesRandomStat": 2,
     "name": "경혈찌르기",
     "type": "노말",
@@ -8750,6 +8891,7 @@
   },
   {
     "id": "섬뜩한주문",
+    "sheerForce": true,
     "reducesTargetLastMovePp": 3,
     "name": "섬뜩한주문",
     "type": "에스퍼",
@@ -8787,6 +8929,8 @@
   },
   {
     "id": "자기장조작",
+    "pressureExempt": true,
+    "bypassesSubstitute": true,
     "boostsDefensesIfPlusMinus": true,
     "name": "자기장조작",
     "type": "전기",
@@ -8902,6 +9046,7 @@
   },
   {
     "id": "순서미루기",
+    "failsInSingles": true,
     "name": "순서미루기",
     "type": "악",
     "category": "status",
@@ -8932,6 +9077,7 @@
   },
   {
     "id": "치료방울",
+    "pressureExempt": true,
     "curesParty": true,
     "name": "치료방울",
     "type": "노말",
@@ -9099,6 +9245,7 @@
   },
   {
     "id": "비검천중파",
+    "sheerForce": true,
     "name": "비검천중파",
     "type": "악",
     "category": "physical",
@@ -9151,6 +9298,7 @@
   },
   {
     "id": "볼가득넣기",
+    "pressureExempt": true,
     "name": "볼가득넣기",
     "type": "노말",
     "category": "status",
@@ -9211,7 +9359,7 @@
     "type": "얼음",
     "category": "physical",
     "power": 120,
-    "accuracy": 95,
+    "accuracy": 85,
     "pp": 12,
     "priority": 0,
     "effect": "빙산처럼 커다란 얼음덩어리를 부딪쳐서 공격한다. 30%의 확률로 상대를 풀죽게 만든다.",
@@ -9282,6 +9430,7 @@
   },
   {
     "id": "농성",
+    "pressureExempt": true,
     "name": "농성",
     "type": "강철",
     "category": "status",
@@ -9350,13 +9499,14 @@
   },
   {
     "id": "페어리록",
+    "bypassesSubstitute": true,
     "setsFairyLock": true,
     "name": "페어리록",
     "type": "페어리",
     "category": "status",
     "power": null,
     "accuracy": null,
-    "pp": 10,
+    "pp": 12,
     "priority": 0,
     "effect": "다음 턴에 서로가 교체·도주할 수 없게 만든다.",
     "tags": [
@@ -9366,6 +9516,9 @@
   },
   {
     "id": "아로마미스트",
+    "failsInSingles": true,
+    "pressureExempt": true,
+    "bypassesSubstitute": true,
     "name": "아로마미스트",
     "type": "페어리",
     "category": "status",
@@ -9495,7 +9648,7 @@
     "power": 40,
     "accuracy": 100,
     "pp": 20,
-    "priority": 2,
+    "priority": 1,
     "effect": "재빠른 스피드로 상대에게 부딪쳐서 공격한다. 반드시 선제공격할 수 있다.",
     "tags": [
       "선공",
@@ -9507,6 +9660,7 @@
     "id": "부리캐논",
     "excludedFromCopycat": true,
     "name": "부리캐논",
+    "excludedFromSleepTalk": true,
     "type": "비행",
     "category": "physical",
     "power": 120,
@@ -9523,7 +9677,8 @@
     ],
     "makesContact": false,
     "burnsContactAttackerBeforeResolve": true,
-    "turnStartUserAnnouncement": "부리를 가열시켰다!"
+    "turnStartUserAnnouncement": "부리를 가열시켰다!",
+    "failsInstruct": true
   },
   {
     "id": "그림자꿰매기",
@@ -9544,6 +9699,7 @@
   },
   {
     "id": "소울비트",
+    "pressureExempt": true,
     "name": "소울비트",
     "type": "드래곤",
     "category": "status",
@@ -9562,7 +9718,7 @@
       "춤"
     ],
     "makesContact": false,
-    "costsHpFraction": 0.3333,
+    "costsHpFraction": 0.33,
     "statChanges": [
       {
         "target": "self",
@@ -9593,6 +9749,7 @@
   },
   {
     "id": "지휘",
+    "bypassesSubstitute": true,
     "name": "지휘",
     "type": "에스퍼",
     "category": "status",
@@ -9600,12 +9757,16 @@
     "accuracy": null,
     "pp": 16,
     "priority": 0,
-    "effect": "상대에게 지시하여 상대가 쓴 기술을 다시 한번 쓰게 할 수 있다. (더블 전용 — 1v1 시뮬레이터엔 대상이 없어 스텁)",
+    "effect": "상대에게 지시하여 상대가 직전에 쓴 기술을 한 번 더 쓰게 한다.",
     "tags": [],
-    "makesContact": false
+    "makesContact": false,
+    "failsInstruct": true,
+    "instructsTarget": true,
+    "notReflectable": true
   },
   {
     "id": "토치카",
+    "pressureExempt": true,
     "excludedFromCopycat": true,
     "name": "토치카",
     "type": "독",
@@ -9671,6 +9832,7 @@
   },
   {
     "id": "배수의진",
+    "pressureExempt": true,
     "inflictsVolatile": [{ "volatile": "noRetreat", "target": "self" }],
     "usageCondition": "not-no-retreat",
     "name": "배수의진",
@@ -9743,6 +9905,7 @@
   },
   {
     "id": "암석액스",
+    "sheerForce": true,
     "name": "암석액스",
     "type": "바위",
     "category": "physical",
@@ -9761,7 +9924,6 @@
       "베기"
     ],
     "makesContact": true,
-    "highCritRatio": true,
     "setsHazard": "stealthRock"
   },
   {
@@ -9790,6 +9952,7 @@
   },
   {
     "id": "다과회",
+    "bypassesSubstitute": true,
     "name": "다과회",
     "type": "노말",
     "category": "status",
@@ -9811,11 +9974,14 @@
     "accuracy": null,
     "pp": 16,
     "priority": 0,
-    "effect": "데코레이션을 해서 상대의 공격과 특수공격을 2랭크 올린다. (더블 전용 — 1v1 시뮬레이터엔 대상이 없어 스텁)",
+    "effect": "데코레이션을 해서 상대의 공격과 특수공격을 2랭크 올린다.",
     "tags": [
       "랭크"
     ],
-    "makesContact": false
+    "makesContact": false,
+    "statChanges": [{ "target": "opponent", "stat": "atk", "delta": 2 }, { "target": "opponent", "stat": "spa", "delta": 2 }],
+    "bypassesProtect": true,
+    "notReflectable": true
   },
   {
     "id": "마법가루",
@@ -9839,6 +10005,7 @@
   },
   {
     "id": "페이탈클로",
+    "sheerForce": true,
     "name": "페이탈클로",
     "type": "독",
     "category": "physical",
@@ -9916,6 +10083,8 @@
   },
   {
     "id": "날따름",
+    "failsInSingles": true,
+    "pressureExempt": true,
     "excludedFromCopycat": true,
     "name": "날따름",
     "type": "노말",
@@ -9933,6 +10102,7 @@
   },
   {
     "id": "정리정돈",
+    "pressureExempt": true,
     "name": "정리정돈",
     "type": "노말",
     "category": "status",
@@ -10016,6 +10186,7 @@
     "type": "풀",
     "category": "status",
     "power": null,
+    "accuracy": null,
     "pp": 16,
     "priority": 0,
     "effect": "어마어마하게 매운 엑기스를 발사한다. 상대의 공격을 2랭크 오르게 하고 방어를 2랭크 낮춘다.",
@@ -10066,7 +10237,7 @@
     "category": "physical",
     "power": 160,
     "accuracy": 100,
-    "pp": 16,
+    "pp": 8,
     "priority": 0,
     "effect": "거대한 해머를 온몸으로 휘둘러서 공격한다. 2회 연속으로 쓸 수 없다.",
     "tags": [
@@ -10305,7 +10476,7 @@
     "type": "노말",
     "category": "status",
     "power": null,
-    "accuracy": 100,
+    "accuracy": null,
     "pp": 12,
     "priority": 0,
     "effect": "이상한 힘으로 서로의 필드 효과를 교체한다.",
@@ -10315,6 +10486,7 @@
   },
   {
     "id": "회생의기도",
+    "pressureExempt": true,
     "name": "회생의기도",
     "type": "노말",
     "category": "status",
@@ -10372,6 +10544,7 @@
   },
   {
     "id": "우유마시기",
+    "pressureExempt": true,
     "name": "우유마시기",
     "type": "노말",
     "category": "status",
@@ -10446,7 +10619,8 @@
         "volatile": "recharge",
         "target": "self"
       }
-    ]
+    ],
+    "failsInstruct": true
   },
   {
     "id": "물고버티기",

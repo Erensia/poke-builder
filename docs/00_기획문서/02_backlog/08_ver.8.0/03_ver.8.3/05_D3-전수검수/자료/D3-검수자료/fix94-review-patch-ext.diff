@@ -1,0 +1,54 @@
+diff --git a/src/lib/battle/hitResolution.ts b/src/lib/battle/hitResolution.ts
+index cf2a69bf..2f89b9a4 100644
+--- a/src/lib/battle/hitResolution.ts
++++ b/src/lib/battle/hitResolution.ts
+@@ -991,6 +991,20 @@ function resolveMainHit(c: HitCtx) {
+   }
+ }
+ 
++/** 반격 피해를 일반 데미지와 같은 대타·탈 경로(applyDamageToDefender)로 넣는다 — 대타를 맞히면 대타가 깎인 양이 피해다(Showdown 대타 onTryPrimaryHit, 8.3 D3-fix-94·E10-17) */
++function applyCounterDamage(c: HitCtx, amount: number) {
++  const preHp = c.defender.currentHp;
++  c.applyDamageToDefender(amount);
++  const hpAfterHit = c.defender.currentHp;
++  c.applyEndurance(preHp); // 기합의띠·옹골참(Showdown onDamage — 반격 피해에도 듣는다)
++  c.actualDamageDealt -= c.defender.currentHp - hpAfterHit; // 버텨 남긴 1은 준 피해가 아니다
++  c.counterDamage = c.actualDamageDealt;
++  triggerHitReactions(c, c.counterDamage); // 까칠한피부 등 피격 반응(Showdown DamagingHit — 카운터·앙갚음은 접촉)
++  c.applyContactItemRecoil(c.counterDamage); // 울퉁불퉁멧
++  c.damage = c.counterDamage;
++  c.damagePercent = c.counterDamage / c.defender.maxHp;
++}
++
+ /** 떨어뜨리기·미러코트/카운터·앙갚음·부자유친 같은 후속 데미지 */
+ function resolveCountersAndFollowUp(c: HitCtx) {
+ 
+@@ -1012,11 +1026,7 @@ function resolveCountersAndFollowUp(c: HitCtx) {
+     if (taken <= 0 || c.defender.types.includes(immuneType)) {
+       c.counterFailed = true;
+     } else {
+-      c.counterDamage = Math.min(c.defender.currentHp, taken * 2);
+-      c.defender.currentHp -= c.counterDamage;
+-      c.damage = c.counterDamage;
+-      c.actualDamageDealt = c.counterDamage;
+-      c.damagePercent = c.counterDamage / c.defender.maxHp;
++      applyCounterDamage(c, taken * 2);
+     }
+   }
+ 
+@@ -1028,14 +1038,7 @@ function resolveCountersAndFollowUp(c: HitCtx) {
+     if (taken <= 0) {
+       c.counterFailed = true;
+     } else {
+-      c.counterDamage = Math.min(
+-        c.defender.currentHp,
+-        Math.floor(taken * c.effectiveMove.countersAllCategories.multiplier),
+-      );
+-      c.defender.currentHp -= c.counterDamage;
+-      c.damage = c.counterDamage;
+-      c.actualDamageDealt = c.counterDamage;
+-      c.damagePercent = c.counterDamage / c.defender.maxHp;
++      applyCounterDamage(c, Math.floor(taken * c.effectiveMove.countersAllCategories.multiplier));
+     }
+   }
+ 

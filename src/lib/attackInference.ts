@@ -59,7 +59,8 @@ export const ATTACK_ITEM_CANDIDATES: Item[] = ITEMS.filter(
     i.moveCategoryMultiplier !== undefined ||
     i.powerMultiplier !== undefined ||
     i.superEffectiveMultiplier !== undefined ||
-    i.consecutiveSameMoveMultiplier !== undefined,
+    i.consecutiveSameMoveMultiplier !== undefined ||
+    i.attackStatMultiplierForSpecies !== undefined,
 );
 
 export interface AttackObservation {
@@ -276,8 +277,8 @@ function prepareObservations(input: AttackInferenceInput): { prepared: PreparedO
       defenderHpIsFull: obs.hpBefore >= myMaxHp,
       defenderItemConsumed: itemConsumed,
       attackerStatus: attackerStatus ?? null,
-      // 근성류 상승은 위력 단계, 화상 ×0.5는 최종 단계(2.4 B3) — 방어 역산과 같은 처리
-      extraOffenseMultiplier: statusedAttackBoost(
+      // 근성류 상승은 공격 스탯 단계(8.3 D3-fix-97), 화상 ×0.5는 최종 단계(2.4 B3) — 방어 역산과 같은 처리
+      extraAttackStatMultiplier: statusedAttackBoost(
         attackerStatus ?? null,
         obs.move.category,
         attackerAtHit.ability ? getAbility(attackerAtHit.ability)?.physicalAttackMultiplierWhenStatused : undefined,
@@ -298,12 +299,13 @@ function prepareObservations(input: AttackInferenceInput): { prepared: PreparedO
       return;
     }
     if (res.berryBulkMultiplier > 1) itemConsumed = true;
+    if (obs.move.targetItemPowerMultiplier && !getAbility(defender.ability ?? "")?.preventsItemLoss) itemConsumed = true;
     if (obs.move.dynamicCategoryByHigherDamage) {
       // 셸암즈(8.2 I1): 분류를 평가기가 다시 정하지 않게 물리/특수 기술로 고정하고, 화상·근성류 보정도 분류별로 다시 구한다
       const asCategory = (category: "physical" | "special"): Move => ({ ...obs.move, category, makesContact: category === "physical", dynamicCategoryByHigherDamage: undefined });
       const optionsFor = (move: Move) => ({
         ...options,
-        extraOffenseMultiplier: statusedAttackBoost(attackerStatus ?? null, move.category, attackerAtHit.ability ? getAbility(attackerAtHit.ability)?.physicalAttackMultiplierWhenStatused : undefined),
+        extraAttackStatMultiplier: statusedAttackBoost(attackerStatus ?? null, move.category, attackerAtHit.ability ? getAbility(attackerAtHit.ability)?.physicalAttackMultiplierWhenStatused : undefined),
         finalOffenseMultiplier: burnDamageMultiplier(attackerStatus ?? null, move.category, ignoresBurnAttackPenalty(attackerAtHit.ability ?? undefined, move.id)),
         skipVerdict: true,
       });

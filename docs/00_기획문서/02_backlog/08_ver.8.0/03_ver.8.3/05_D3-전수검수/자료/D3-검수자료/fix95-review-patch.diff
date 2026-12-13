@@ -1,0 +1,39 @@
+diff --git a/src/lib/battle/mirroredEffects.ts b/src/lib/battle/mirroredEffects.ts
+index b31093b..e2f80df 100644
+--- a/src/lib/battle/mirroredEffects.ts
++++ b/src/lib/battle/mirroredEffects.ts
+@@ -15,6 +15,7 @@ import { moveHealAmount, swallowHealAmount, weatherHealAmount } from "@/lib/weat
+ import { FIELD_DURATION, isConfusionBlockedByField, isOpponentTargetingMove, isStatusBlockedByField, opponentEffectBlockers, type OpponentEffectBlockers } from "@/lib/fieldEffects";
+ import { getConfusionCureBerryResult, getExtraFlinchTriggered, getMentalHerbCureResult, getStatusCureBerryResult, healWithBigRoot, shouldTriggerWhiteHerb } from "@/lib/itemEffects";
+ import { isGrounded } from "./grounding";
++import { resolveMoveContext } from "@/lib/moveContext";
+ import { reflectSynchronize } from "./synchronize";
+ import { eatBerryNow } from "./fling";
+ import { type ItemEffectLog, type SpinCleared, type SpinClearedHazard } from "@/types/battle";
+@@ -1948,6 +1949,13 @@ export function resolveMirroredMoveEffects(input: MirroredMoveEffectsInput) {
+     // 반사된 기술은 반사한 쪽이 원래 사용자에게 새로 쓰는 것이라 사용자의 대타·황금몸·가루 면역·방음·방탄이 다시 판정한다(Showdown: 매직미러 → 면역 → 대타 순). 맞바뀐 뒤 attacker = 반사한 쪽(사용자의 틈새포착은 끼어들 수 없다).
+     // 덮어쓰지 않고 누적한다(S1) — 이 뒤 `!c.opponentEffectsBlocked` 게이트가 사용자의 차단을 존중한다.
+     c.bounceUserBlock = opponentEffectBlockers(c.move, c.attackerAbility, c.defender, c.defenderAbility);
++    // 상성 면역을 존중하는 변화기(전기자석파)는 원래 사용자의 타입으로 상성을 다시 본다 — 직접 경로(preHitEffects)와 같은 함수(8.3 D3-fix-95, E10-18)
++    if (c.move.respectsTypeImmunity) {
++      const bounceCtx = resolveMoveContext(c.attackerAbility, c.move, c.defender.types, c.defenderAbility, {
++        weather: activeWeather(c.state), defenderItem: c.defenderItem, defenderGrounded: isGrounded(c.state, c.defender, c.defenderAbility), field: c.state.field,
++      });
++      if (bounceCtx.typeEffectiveness === 0) c.bounceUserBlock = { ...c.bounceUserBlock, typeImmune: true, any: true };
++    }
+     c.opponentEffectsBlocked ||= c.bounceUserBlock.any;
+   }
+ 
+diff --git a/src/lib/fieldEffects.ts b/src/lib/fieldEffects.ts
+index 099c3ff..53c3043 100644
+--- a/src/lib/fieldEffects.ts
++++ b/src/lib/fieldEffects.ts
+@@ -142,6 +142,8 @@ export interface OpponentEffectBlockers {
+   powderAbilityName?: string;
+   soundproofAbilityName?: string;
+   bulletproofAbilityName?: string;
++  /** 반사된 전기자석파가 원래 사용자의 타입에 상성 무효(8.3 D3-fix-95) — 호출부(반사 구간)가 채운다 */
++  typeImmune?: boolean;
+   /** 위 사유 중 하나라도 있는가 */
+   any: boolean;
+ }

@@ -1,0 +1,14 @@
+diff --git a/src/lib/battle/mirroredEffects.ts b/src/lib/battle/mirroredEffects.ts
+index 72367ba..fada0c7 100644
+--- a/src/lib/battle/mirroredEffects.ts
++++ b/src/lib/battle/mirroredEffects.ts
+@@ -1262,7 +1262,8 @@ function statSwapEffects(c: MirroredCtx) {
+         c.defender.realStats.atk * rankStageMultiplier(c.defenderStagesBeforeMoveChange.atk),
+       );
+       if (c.defenderAbility?.reverseDrainHealsToDamage) {
+-        const ooze = Math.min(c.attacker.currentHp, targetAtk);
++        // 매직가드 사용자는 해감액 피해를 받지 않는다(회복도 없음 — Showdown magicguard.onDamage, fix-81 흡수기와 같은 규칙)
++        const ooze = c.attackerAbility?.negatesIndirectDamage ? 0 : Math.min(c.attacker.currentHp, targetAtk);
+         c.attacker.currentHp -= ooze;
+         c.liquidOozeDamage += ooze;
+         c.liquidOozeAbilityName = c.defenderAbility.name;

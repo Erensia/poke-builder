@@ -1,0 +1,189 @@
+--- a/src/data/abilities.json
++++ b/src/data/abilities.json
+@@ -570,7 +570,7 @@
+     "description": "물리 기술의 위력이 2배가 된다.",
+     "modifiers": [
+       {
+-        "scope": "offense",
++        "scope": "offense", "stage": "attackStat",
+         "multiplier": 2,
+         "condition": { "moveCategoryIn": ["physical"] }
+       }
+@@ -986,7 +986,7 @@
+     "description": "물리 기술의 위력이 2배가 된다.",
+     "modifiers": [
+       {
+-        "scope": "offense",
++        "scope": "offense", "stage": "attackStat",
+         "multiplier": 2,
+         "condition": {
+           "moveCategoryIn": [
+@@ -1648,7 +1648,7 @@
+     "description": "불꽃타입 기술의 위력이 1.5배가 된다.",
+     "modifiers": [
+       {
+-        "scope": "offense",
++        "scope": "offense", "stage": "attackStat",
+         "multiplier": 1.5,
+         "condition": {
+           "moveTypeIn": [
+--- a/src/lib/battlePower.ts
++++ b/src/lib/battlePower.ts
+@@ -377,6 +377,8 @@
+   abilityMultiplier?: number;
+   /** 공격 스탯 단계 배율(맹화류·선파워) — 공격 스탯에 곱해 내린다. abilityMultiplier(위력 단계)에는 넣지 않는다. 생략하면 1 */
+   attackStatMultiplier?: number;
++  /** 의욕: 체인에 넣지 않고 스탯에 바로 곱한다(Showdown hustle this.modify) */
++  directAttackStatMultiplier?: number;
+   itemMultiplier?: number;
+   weatherMultiplier?: number;
+   /** 필드(그래스/미스트/사이코/일렉트릭)로 인한 배율. 날씨와 별개 축이라 곱셈 슬롯을 따로 둔다 */
+@@ -426,6 +428,7 @@
+     typeEffectiveness = 1,
+     abilityMultiplier = 1,
+     attackStatMultiplier = 1,
++    directAttackStatMultiplier = 1,
+     itemMultiplier = 1,
+     weatherMultiplier = 1,
+     fieldMultiplier = 1,
+@@ -455,7 +458,7 @@
+   const defenseMultiplier = rankStageMultiplier(isCritical ? Math.min(0, defenseStage) : defenseStage);
+ 
+   // 공격 스탯 단계 특성(맹화류·선파워 ×1.5)은 랭크까지 내린 스탯에 곱해 다시 내린다(2.5 사용자 사례: 129×1.5=193.5 → 193)
+-  const attackStat = modify4096(Math.floor(rawAttackStat * attackMultiplier + 1e-9), attackStatMultiplier);
++  const attackStat = modify4096(modify4096(Math.floor(rawAttackStat * attackMultiplier + 1e-9), directAttackStatMultiplier), attackStatMultiplier);
+ 
+   const stab = move.type && attackerTypes.includes(move.type) ? stabMultiplier : 1;
+ 
+--- a/src/lib/battle/hitResolution.ts
++++ b/src/lib/battle/hitResolution.ts
+@@ -375,14 +375,12 @@
+       abilityMultiplier: chain4096(
+         "power",
+         c.abilityOffenseMultiplier / c.statOffenseMultiplier,
+-        statusAttackMultiplier,
+-        c.ownMoveTypeBoostMultiplier,
+         c.rivalryMultiplier,
+-        hustleMultiplier,
+         overlordMultiplier,
+         1 / defenseShares.powerShare,
+       ),
+-      attackStatMultiplier: chain4096("other", c.statOffenseMultiplier, 1 / defenseShares.attackStatShare),
++      attackStatMultiplier: chain4096("other", c.statOffenseMultiplier, statusAttackMultiplier, c.ownMoveTypeBoostMultiplier, 1 / defenseShares.attackStatShare),
++      directAttackStatMultiplier: hustleMultiplier,
+       // 부자유친 둘째 타: 위력이 아니라 기본 피해(+2 직후)에 ×0.25 (Showdown modifyDamage)
+       bondMultiplier: followUp ? c.attackerAbility?.followUpHitPowerMultiplier : undefined,
+       weatherMultiplier,
+--- a/src/lib/matchupEvaluator.ts
++++ b/src/lib/matchupEvaluator.ts
+@@ -150,6 +150,7 @@
+   defenderRuntime?: RuntimeCombatant;
+   /** 배틀 AI용 — 화상·타오르는불꽃 등 실전 전용 공격 배율(자동 계산 배율에 추가로 곱한다) */
+   extraOffenseMultiplier?: number;
++  extraAttackStatMultiplier?: number;
+   /**
+    * 최종 보정 단계(상성 뒤)에 곱하는 공격측 배율 — 화상(물리 ×0.5). 결정력에는 extraOffenseMultiplier와 똑같이 곱하고, 정수 데미지 공식
+    * (damageParts)에서는 위력 단계가 아니라 최종 단계로 들어간다(2.4 B3 사례 ⑧).
+@@ -612,7 +613,7 @@
+   c.attackTypesForStab = offenseTypes(c.attackerForm.types, c.attackerAbility, c.effectiveMoveFinal, c.attackerTypeToMoveType);
+   const rawOffensePower = computeOffensePower(c.attackerRealStats, c.attackTypesForStab, c.effectiveMoveFinal, {
+     abilityMultiplier:
+-      (c.manualAbilityMultiplier ?? c.abilityOffenseMultiplier) * c.rivalryMultiplier * c.hustleMultiplier * c.extraOffenseMultiplier * c.finalOffenseMultiplier * c.critMultiplier * (c.effectiveMove.bonusVsMinimize && c.defenderMinimized ? 2 : 1),
++      (c.manualAbilityMultiplier ?? c.abilityOffenseMultiplier) * c.rivalryMultiplier * c.hustleMultiplier * (c.options.extraAttackStatMultiplier ?? 1) * c.extraOffenseMultiplier * c.finalOffenseMultiplier * c.critMultiplier * (c.effectiveMove.bonusVsMinimize && c.defenderMinimized ? 2 : 1),
+     itemMultiplier: c.itemMultiplier ?? autoItemMultiplier,
+     weatherMultiplier: c.manualWeatherMultiplier ?? c.autoWeatherDamageMultiplier,
+     fieldMultiplier: c.manualFieldMultiplier ?? c.autoFieldDamageMultiplier,
+@@ -702,7 +703,7 @@
+   c.damageParts = hitPowers.length > 0 && attackTerm > 0
+       ? {
+           hitPowers,
+-          attackTerm: modify4096(Math.floor(attackTerm + 1e-9), chain4096("other", abilityStatMultiplier, 1 / defenseShares.attackStatShare)),
++          attackTerm: modify4096(modify4096(Math.floor(attackTerm + 1e-9), c.hustleMultiplier), chain4096("other", abilityStatMultiplier, c.options.extraAttackStatMultiplier ?? 1, 1 / defenseShares.attackStatShare)),
+           ...(followUpHit ? { hitBondMultipliers: [1, c.attackerAbility!.followUpHitPowerMultiplier!] } : {}),
+           defenseKey: c.defenseKey,
+           defenseRankMultiplier: rankStageMultiplier(c.bulkDefenderStages[c.defenseKey]),
+@@ -710,7 +711,6 @@
+             "power",
+             (c.manualAbilityMultiplier ?? c.abilityOffenseMultiplier) / abilityStatMultiplier,
+             c.rivalryMultiplier,
+-            c.hustleMultiplier,
+             c.extraOffenseMultiplier,
+             itemBaseMultiplier,
+             c.manualFieldMultiplier ?? c.autoFieldDamageMultiplier,
+--- a/src/lib/matchupAssumptions.ts
++++ b/src/lib/matchupAssumptions.ts
+@@ -28,7 +28,7 @@
+     critical: !!attacker.critAssumed,
+     attackerTypeToMoveType: !!attacker.typeShiftAssumed,
+     defenderHpIsFull: defender.fullHpAssumed ?? true,
+-    extraOffenseMultiplier: move ? statusedAttackBoost(status, move.category, attacker.ability ? getAbility(attacker.ability)?.physicalAttackMultiplierWhenStatused : undefined) : 1,
++    extraAttackStatMultiplier: move ? statusedAttackBoost(status, move.category, attacker.ability ? getAbility(attacker.ability)?.physicalAttackMultiplierWhenStatused : undefined) : 1,
+     finalOffenseMultiplier: move ? burnDamageMultiplier(status, move.category, ignoresBurnAttackPenalty(attacker.ability ?? undefined, move.id)) : 1,
+   };
+ }
+--- a/src/lib/attackInference.ts
++++ b/src/lib/attackInference.ts
+@@ -278,7 +278,7 @@
+       defenderItemConsumed: itemConsumed,
+       attackerStatus: attackerStatus ?? null,
+       // 근성류 상승은 위력 단계, 화상 ×0.5는 최종 단계(2.4 B3) — 방어 역산과 같은 처리
+-      extraOffenseMultiplier: statusedAttackBoost(
++      extraAttackStatMultiplier: statusedAttackBoost(
+         attackerStatus ?? null,
+         obs.move.category,
+         attackerAtHit.ability ? getAbility(attackerAtHit.ability)?.physicalAttackMultiplierWhenStatused : undefined,
+@@ -305,7 +305,7 @@
+       const asCategory = (category: "physical" | "special"): Move => ({ ...obs.move, category, makesContact: category === "physical", dynamicCategoryByHigherDamage: undefined });
+       const optionsFor = (move: Move) => ({
+         ...options,
+-        extraOffenseMultiplier: statusedAttackBoost(attackerStatus ?? null, move.category, attackerAtHit.ability ? getAbility(attackerAtHit.ability)?.physicalAttackMultiplierWhenStatused : undefined),
++        extraAttackStatMultiplier: statusedAttackBoost(attackerStatus ?? null, move.category, attackerAtHit.ability ? getAbility(attackerAtHit.ability)?.physicalAttackMultiplierWhenStatused : undefined),
+         finalOffenseMultiplier: burnDamageMultiplier(attackerStatus ?? null, move.category, ignoresBurnAttackPenalty(attackerAtHit.ability ?? undefined, move.id)),
+         skipVerdict: true,
+       });
+--- a/src/lib/defenseInference.ts
++++ b/src/lib/defenseInference.ts
+@@ -468,7 +468,7 @@
+     }
+     // 근성류 상승은 위력 단계, 화상 ×0.5는 최종 단계(2.4 B3) — 물리/특수에 따라 달라서 셸암즈는 분류마다 다시 구한다
+     const statusMultipliers = (move: Move) => ({
+-      extraOffenseMultiplier: statusedAttackBoost(
++      extraAttackStatMultiplier: statusedAttackBoost(
+         attackerStatus ?? null,
+         move.category,
+         attacker.ability ? getAbility(attacker.ability)?.physicalAttackMultiplierWhenStatused : undefined,
+--- a/src/lib/battle/ai/moveDamage.ts
++++ b/src/lib/battle/ai/moveDamage.ts
+@@ -12,7 +12,7 @@
+ import { type Item } from "@/types/item";
+ import { resolveMoveContext } from "@/lib/moveContext";
+ import { isOpponentTargetingMove, isPriorityMoveBlockedByField } from "@/lib/fieldEffects";
+-import { computeStatusAttackMultiplier, ignoresBurnAttackPenalty } from "@/lib/statusConditions";
++import { burnDamageMultiplier, statusedAttackBoost, ignoresBurnAttackPenalty } from "@/lib/statusConditions";
+ import { faintedAllyPowerValue, supremeOverlordMultiplier } from "@/lib/battlePower";
+ import { abilityOf, activeWeather, hasSheerForceSecondaryEffect, fighterWeightKg, isFainted, type BattleFighterState, type BattleSide, type BattleState } from "../state";
+ import { computeBattleHitChance } from "../hitChance";
+@@ -336,12 +336,7 @@
+ 
+   const ownTypeBoost = move.type ? (attacker.ownMoveTypeBoosts[move.type] ?? 1) : 1;
+   const electroBoost = attacker.electroChargedForElectric && move.type === "전기" ? 2 : 1;
+-  const burnMultiplier = computeStatusAttackMultiplier(
+-    attacker.status.condition,
+-    move.category,
+-    ignoresBurnAttackPenalty(attackerAbility?.id, move.id),
+-    attackerAbility?.physicalAttackMultiplierWhenStatused,
+-  );
++  const burnMultiplier = burnDamageMultiplier(attacker.status.condition, move.category, ignoresBurnAttackPenalty(attackerAbility?.id, move.id));
+   // 총대장: 엔진(hitResolution)과 같은 배율. 나와 있는 포켓몬은 등장 때 센 값, 대기 포켓몬(교체 후보·파티 대면표)은
+   // "지금 나온다면" 셀 값 — 같은 편 기절 수 — 으로 본다.
+   const overlordMultiplier = supremeOverlordMultiplier(attackerAbility, supremeOverlordCountFor(state, attacker));
+@@ -382,7 +377,8 @@
+     defenderItemConsumed: !!defender.itemConsumed,
+     attackerRuntime: runtimeOf(attacker, ctx.attackerTypes, state),
+     defenderRuntime: runtimeOf(defender, defenderTypes, state),
+-    extraOffenseMultiplier: ownTypeBoost * electroBoost * burnMultiplier * overlordMultiplier * avalancheMultiplier * echoMultiplier * analyticMultiplier,
++    extraAttackStatMultiplier: ownTypeBoost * statusedAttackBoost(attacker.status.condition, move.category, attackerAbility?.physicalAttackMultiplierWhenStatused),
++    extraOffenseMultiplier: electroBoost * burnMultiplier * overlordMultiplier * avalancheMultiplier * echoMultiplier * analyticMultiplier,
+     skipVerdict: true,
+   };
+   const result = evaluateSlotMatchup(attacker.slot, move, defender.slot, matchupOptions);

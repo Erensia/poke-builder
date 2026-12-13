@@ -35,7 +35,7 @@ export interface Item {
   /** 포커스렌즈: 상대보다 행동 순서가 늦게 움직인 턴에 한해 자신이 사용하는 기술의 명중률에 곱하는 배율(1.2) */
   accuracyMultiplierWhenMovingSecond?: number;
   /**
-   * 먹다남은음식: 턴 종료 시(생존해 있으면 항상) 최대 HP를 이 값으로 나눈(내림) 만큼 회복(1/6 → 6).
+   * 먹다남은음식: 턴 종료 시(생존해 있으면 항상) 최대 HP를 이 값으로 나눈(내림) 만큼 회복(1/16 → 16).
    * 1/6·1/8·1/4처럼 딱 안 떨어지는 분수를 부동소수점 배율로 저장하면 floor 계산에서 오차가
    * 날 수 있어, 분수 계열 회복량은 전부 "나눌 값(분모)"으로 저장하고 Math.floor(maxHp / n)로 계산한다.
    */
@@ -156,6 +156,8 @@ export interface Item {
    * (critStageBonus의 종족 한정 버전 — 파오리류 전용, +2).
    */
   critStageBonusForSpecies?: { speciesIds: string[]; bonus: number };
+  /** 전기구슬: 이 종족이 지니면 공격 스탯 단계(물리 → 공격, 특수 → 특공)에 배율을 곱한다(Showdown onModifyAtk/SpA) */
+  attackStatMultiplierForSpecies?: { speciesIds: string[]; stats: ("atk" | "spa")[]; multiplier: number };
   /**
    * 그라운드코트: 이 도구를 지닌 쪽이 필드를 깔면(기술·특성 무관) 지속시간이 이 값만큼 늘어난다
    * (weatherDurationBonus·screenDurationBonus와 같은 축의 필드 버전. 기본 5턴 + 3 = 8턴).

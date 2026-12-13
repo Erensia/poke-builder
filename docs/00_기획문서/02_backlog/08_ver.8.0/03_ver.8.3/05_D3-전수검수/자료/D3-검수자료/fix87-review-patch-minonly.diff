@@ -1,0 +1,189 @@
+diff --git a/scripts/battle-ai-scenarios/10-ver19-engine.mjs b/scripts/battle-ai-scenarios/10-ver19-engine.mjs
+index 266f1fb8..7758c45b 100644
+--- a/scripts/battle-ai-scenarios/10-ver19-engine.mjs
++++ b/scripts/battle-ai-scenarios/10-ver19-engine.mjs
+@@ -248,10 +248,10 @@ export default async function ({ server, data, ev, dec, pts, mon, battle, opt, c
+     // 작아지기 보너스(누르기 데이터 수정): 대상이 작아지기를 썼으면 2배 — 엔진·AI 계산 모두
+     const minimize = (used) => {
+       const st = battle([mon("잠만보", ["누르기"])], [tank(["칼춤"])]);
+-      if (used) st.b.usedMoveIds = { ...(st.b.usedMoveIds ?? {}), 작아지기: true };
++      if (used) st.b.minimized = true;
+       const engine = own(run(st, "누르기", "칼춤"), "a")?.damage ?? 0;
+       const fresh = battle([mon("잠만보", ["누르기"])], [tank(["칼춤"])]);
+-      if (used) fresh.b.usedMoveIds = { ...(fresh.b.usedMoveIds ?? {}), 작아지기: true };
++      if (used) fresh.b.minimized = true;
+       const ai = md.estimateMoveHits({ state: fresh, attacker: fresh.a, defender: fresh.b, defenderSide: fresh.sideB, attackerMovesSecond: false }, data.getMove("누르기"))?.damageFraction ?? 0;
+       return { engine, ai };
+     };
+diff --git a/scripts/battle-ai-scenarios/32-ver83-d3fix1.mjs b/scripts/battle-ai-scenarios/32-ver83-d3fix1.mjs
+index 1523c6d1..cf1fa871 100644
+--- a/scripts/battle-ai-scenarios/32-ver83-d3fix1.mjs
++++ b/scripts/battle-ai-scenarios/32-ver83-d3fix1.mjs
+@@ -79,7 +79,7 @@ export default async function ({ server, data, mon, battle, pts, check }) {
+     check("D3-fix1 썬더다이브: 매직가드는 빗나가도 자해 없음", guard.lossA === 0, json({ loss: guard.lossA }));
+     const base = slam({ aAbility: null }).dealt, reck = slam({ aAbility: "이판사판" }).dealt;
+     check("D3-fix1 썬더다이브: 이판사판 보정 ×1.2(4915/4096)", base > 0 && Math.abs(reck / base - 4915 / 4096) < 0.03, `${base} → ${reck}`);
+-    const min = (st) => { st.b.usedMoveIds = { ...(st.b.usedMoveIds ?? {}), 작아지기: true }; };
++    const min = (st) => { st.b.minimized = true; };
+     const mini = slam({ tweak: min }), miniMiss = slam({ tweak: min, rand: () => 0.99 });
+     check("D3-fix1 썬더다이브: 작아지기를 쓴 상대에게 위력 2배", mini.dealt > 0 && Math.abs(mini.dealt / hit.dealt - 2) < 0.1, `${hit.dealt} → ${mini.dealt}`);
+     check("D3-fix1 썬더다이브: 작아지기를 쓴 상대에게 필중(빗나갈 난수에도 적중)", miniMiss.dealt > 0 && miniMiss.lossA === 0, json({ dealt: miniMiss.dealt, loss: miniMiss.lossA }));
+diff --git a/src/data/moves.json b/src/data/moves.json
+index 6232c199..e46927ed 100644
+--- a/src/data/moves.json
++++ b/src/data/moves.json
+@@ -6214,7 +6214,8 @@
+       "압박"
+     ],
+     "weightRatioPower": true,
+-    "makesContact": true
++    "makesContact": true,
++    "bonusVsMinimize": true
+   },
+   {
+     "id": "고속스핀",
+@@ -6831,7 +6832,8 @@
+       "압박"
+     ],
+     "weightRatioPower": true,
+-    "makesContact": true
++    "makesContact": true,
++    "bonusVsMinimize": true
+   },
+   {
+     "id": "게으름피우기",
+diff --git a/src/lib/battle/ai/moveDamage.ts b/src/lib/battle/ai/moveDamage.ts
+index f30846c6..7a30dad2 100644
+--- a/src/lib/battle/ai/moveDamage.ts
++++ b/src/lib/battle/ai/moveDamage.ts
+@@ -378,7 +378,7 @@ function estimateMoveHitsCore(ctx: MoveHitContext, baseMove: Move): MoveHitEstim
+     attackerMovesLast: move.conditionalDoublePower === "moves-after-target" && attackerMovesSecond,
+     // 분풀이(이번 턴 능력 하락)·승부굳히기(이번 턴 대상이 이미 데미지)는 결정 시점(턴 시작 전)엔 알 수 없어 기본 위력으로 본다
+     // 누르기 등 작아지기 보너스: 대상이 이번 배틀에서 작아지기를 썼으면(엔진과 같은 기록)
+-    defenderMinimized: !!defender.usedMoveIds?.["작아지기"],
++    defenderMinimized: !!defender.minimized,
+     defenderItemConsumed: !!defender.itemConsumed,
+     attackerRuntime: runtimeOf(attacker, ctx.attackerTypes, state),
+     defenderRuntime: runtimeOf(defender, defenderTypes, state),
+diff --git a/src/lib/battle/hitChance.ts b/src/lib/battle/hitChance.ts
+index 9344bb3b..8ecd2c31 100644
+--- a/src/lib/battle/hitChance.ts
++++ b/src/lib/battle/hitChance.ts
+@@ -71,7 +71,7 @@ export function computeBattleHitChance(input: BattleHitChanceInput): number | nu
+       ? 0
+       : defender.accuracyStages.evasion;
+   const effectiveAttackerAccuracy = defenderAbility?.ignoresOpponentStatStagesInDamage ? 0 : attacker.accuracyStages.accuracy;
+-  const minimizeBonusActive = !!(move.bonusVsMinimize && defender.usedMoveIds?.["작아지기"]);
++  const minimizeBonusActive = !!(move.bonusVsMinimize && defender.minimized);
+   if (attackerAbility?.alwaysHits || defenderAbility?.alwaysHits || minimizeBonusActive || toxicNeverMisses(attacker, move)) return null;
+   // 눈보라(눈)·번개·폭풍(비): 해당 날씨면 필중. 날씨 무효 특성이면 activeWeather가 undefined라 적용되지 않는다.
+   if (move.alwaysHitsInWeather && move.alwaysHitsInWeather === activeWeather(state)) return null;
+diff --git a/src/lib/battle/hitResolution.ts b/src/lib/battle/hitResolution.ts
+index 485bb310..a21e734d 100644
+--- a/src/lib/battle/hitResolution.ts
++++ b/src/lib/battle/hitResolution.ts
+@@ -153,6 +153,7 @@ interface HitCtx {
+   seedSowerField: FieldKind | undefined;
+   terrainSeedMessages: string[];
+   hidingBypassMultiplier: number;
++  hitHiddenDefender: boolean;
+   resolveHit: (hitMove: Move, hpFullEffectLost?: boolean, followUp?: boolean) => { damage: number; isCritical: boolean; };
+   enduredItemName: string | undefined;
+   enduredAbilityName: string | undefined;
+@@ -310,7 +311,7 @@ function defineResolveHit(c: HitCtx) {
+       isGrounded(c.state, c.attacker, c.attackerAbility),
+       isGrounded(c.state, c.defender, c.defenderAbility),
+       c.effectiveMove.weakenedByGrassyTerrain,
+-      c.hidingBypassMultiplier !== 1, // 땅속 등에 숨은 대상을 뚫고 맞힌 경우 = 반무적
++      c.hitHiddenDefender, // 땅속 등에 숨은 대상을 뚫고 맞힌 경우 = 반무적
+     );
+     const itemMultiplier = getItemBasePowerMultiplier(c.attackerItem, c.effectiveMove);
+     const itemFinalMultiplier = getItemFinalMultiplier(c.attackerItem, c.typeEffectiveness, c.attacker.lastMoveStreak ?? 1);
+@@ -400,6 +401,7 @@ function defineResolveHit(c: HitCtx) {
+         1 / berryResult.bulkMultiplier,
+         1 / screenMultiplier,
+         c.defender.glaiveRushVulnerable ? 2 : 1,
++        c.effectiveMove.bonusVsMinimize && c.defender.minimized ? 2 : 1,
+       ),
+       isCritical: critical,
+       // 난수는 본가처럼 85~100% 정수 16단계
+@@ -1295,7 +1297,8 @@ export function resolveHitAndApplyDamage(input: HitResolutionInput) {
+ 
+   // 지진이 땅속의 구멍파기를, 파도타기가 물속의 다이빙을 실제로 맞혔을 때의 위력 배가.
+   // evadedByCharge가 false인데 defenderHideType이 있다는 건 bypassesHiding 예외로 명중했다는 뜻.
+-  c.hidingBypassMultiplier = defenderHideType && !evadedByCharge ? (c.effectiveMove.hidingBypassMultiplier ?? 1) : 1;
++  c.hitHiddenDefender = !!defenderHideType && !evadedByCharge;
++  c.hidingBypassMultiplier = c.hitHiddenDefender ? (c.effectiveMove.hidingBypassMultiplier ?? 1) : 1;
+   defineResolveHit(c);
+   defineEnduranceHelpers(c);
+   defineDamageHelpers(c);
+diff --git a/src/lib/battle/preHitEffects.ts b/src/lib/battle/preHitEffects.ts
+index 9ea00a0d..b8538df5 100644
+--- a/src/lib/battle/preHitEffects.ts
++++ b/src/lib/battle/preHitEffects.ts
+@@ -1103,10 +1103,6 @@ function applyConditionalPower(c: PreHitCtx) {
+     c.effectiveMove = { ...c.effectiveMove, power: Math.floor(c.effectiveMove.power / 2) };
+   }
+ 
+-  // 플라잉프레스: 상대가 이번 배틀에서 작아지기를 쓴 적이 있으면 위력 2배(필중은 아래 hitChance에서).
+-  if (c.effectiveMove.bonusVsMinimize && c.effectiveMove.power !== null && c.defender.usedMoveIds?.["작아지기"]) {
+-    c.effectiveMove = { ...c.effectiveMove, power: c.effectiveMove.power * 2 };
+-  }
+ 
+   // 분노의주먹(Rage Fist): 위력 = min(350, 50 + 50 × 이번 배틀에서 기술로 데미지를 받은 횟수).
+   if (c.effectiveMove.rageFistPower && c.effectiveMove.power !== null) {
+@@ -1179,6 +1175,7 @@ function recordMoveUse(c: PreHitCtx, move: Move) {
+ 
+   // 비장의무기 사용 조건용 — "이 기술로 행동을 개시했다"를 여기서 기록(명중 여부 무관).
+   (c.attacker.usedMoveIds ??= {})[move.id] = true;
++  if (move.id === "작아지기") c.attacker.minimized = true;
+ }
+ 
+ function recordUsageEffects(c: PreHitCtx) {
+diff --git a/src/lib/battle/state.ts b/src/lib/battle/state.ts
+index c4927707..a5a1f75d 100644
+--- a/src/lib/battle/state.ts
++++ b/src/lib/battle/state.ts
+@@ -136,6 +136,8 @@ export interface BattleFighterState {
+    * (usageCondition: "all-other-moves-used") 사용 가능 판정에 쓴다.
+    */
+   usedMoveIds?: Record<string, true>;
++  /** 8.3 D3-fix-87: 작아지기 휘발성(Showdown minimize) — 교체로 나가면 지운다. 누르기 등(bonusVsMinimize) 최종 피해 ×2·필중 */
++  minimized?: boolean;
+   /**
+    * 이번 턴에 실제 HP로 받은 데미지를 카테고리별로 누적한다(미러코트/카운터용, F-1). 매 턴 시작 시
+    * runTurn이 0으로 초기화한다. 대타로 흡수된 데미지는 포함하지 않는다.
+diff --git a/src/lib/battle/switching.ts b/src/lib/battle/switching.ts
+index 838a33c6..7050fb52 100644
+--- a/src/lib/battle/switching.ts
++++ b/src/lib/battle/switching.ts
+@@ -558,6 +558,7 @@ export function performSwitch(
+   outgoing.perishCount = undefined;
+   outgoing.destinyBondArmed = undefined;
+   outgoing.glaiveRushVulnerable = undefined;
++  outgoing.minimized = undefined;
+   outgoing.substituteHp = undefined;
+   outgoing.activeProtect = undefined;
+   outgoing.protectStreak = undefined;
+diff --git a/src/lib/matchupEvaluator.ts b/src/lib/matchupEvaluator.ts
+index f84a6b33..44057b7b 100644
+--- a/src/lib/matchupEvaluator.ts
++++ b/src/lib/matchupEvaluator.ts
+@@ -474,9 +474,6 @@ function resolveVariablePowerMove(c: SlotMatchupCtx) {
+     variablePowerMove = { ...variablePowerMove, power: variablePowerMove.power * 2 };
+   }
+   // 누르기·드래곤다이브·플라잉프레스(ver.1.9): 대상이 작아지기를 썼으면 위력 2배(엔진 preHitEffects와 같게)
+-  if (variablePowerMove.power !== null && variablePowerMove.bonusVsMinimize && c.defenderMinimized) {
+-    variablePowerMove = { ...variablePowerMove, power: variablePowerMove.power * 2 };
+-  }
+ 
+   // 솔라빔·솔라블레이드: 비·모래바람·눈에서만 위력 절반(8.3 D3-fix-22). 선택한 날씨를 정확히 알고 있어(§1-7 성장과 같은 근거) 항상 정확히 판정한다.
+   if (variablePowerMove.power !== null && solarPowerHalved(variablePowerMove, c.effectiveWeather, c.attackerAbility?.treatsOwnWeatherAsSun)) {
+@@ -732,6 +729,7 @@ function buildDamageParts(c: SlotMatchupCtx) {
+             1 / c.screenMultiplier,
+             useAutoDefense ? 1 / c.finalDefenseMultiplier : 1,
+             useAutoDefense ? 1 / hpLost.finalMultiplier : 1,
++            c.effectiveMove.bonusVsMinimize && c.defenderMinimized ? 2 : 1,
+           ),
+           firstHitFinalMultiplier: useAutoDefense ? hpLost.finalMultiplier / c.berryResult.bulkMultiplier : 1,
+         }

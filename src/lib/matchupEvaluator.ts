@@ -7,33 +7,35 @@ import type { FieldKind } from "../types/field";
 import type { PokemonType } from "../types/pokemon-type";
 import type { BaseStats } from "../types/stats";
 import { getPokemon, getAbility, getItem } from "./data";
-import { getBerryDefenseResult, getItemBasePowerMultiplier, getItemFinalMultiplier, getItemOffenseMultiplier, getItemSpeedMultiplier } from "./itemEffects";
+import { getBerryDefenseResult, getKnockOffPowerMultiplier, getItemBasePowerMultiplier, getItemFinalMultiplier, getItemOffenseMultiplier } from "./itemEffects";
 import { getEffectiveForm, getEffectiveGender, type FormSource } from "./pokemonForm";
 import { computeRealStats } from "./statCalculator";
-import { computeStatusSpeedMultiplier } from "./statusConditions";
-import { getWeatherDamageMultiplier, getWeatherDefenseMultiplier, applyWeatherBall } from "./weatherEffects";
+import { computeSpeedWithEffects } from "./speedStat";
+import { getWeatherDamageMultiplier, getWeatherDefenseMultiplier, applyWeatherBall, solarPowerHalved } from "./weatherEffects";
 import { applyFieldPulse, getFieldPowerMultiplier, getFieldDamageMultiplier } from "./fieldEffects";
 import { resolveMoveContext } from "./moveContext";
-import { koChanceByUses, DAMAGE_ROLL_STEP_COUNT, type DamageParts } from "./damageFormula";
-import { defenseChangeWhenHpNotFull, resolveEffectiveDefenderAbility } from "./abilityModifiers";
+import { koChanceByUses, chain4096, modify4096, DAMAGE_ROLL_STEP_COUNT, type DamageParts } from "./damageFormula";
+import { defenseChangeWhenHpNotFull, powerConditionedOffenseMultiplier, resolveEffectiveDefenderAbility, resolveAbilityDefense } from "./abilityModifiers";
 import { NEUTRAL_STAGES, type StatStages } from "../types/battleStats";
 import {
   computeOffensePower,
   CRITICAL_DAMAGE_MULTIPLIER,
   computeBulkPower,
   computeAttackTerm,
-  computeEffectiveSpeed,
   rankStageMultiplier,
+  damageStages,
   reversalPowerFromHp,
   gyroBallPowerFromSpeeds,
   electroBallPowerFromSpeeds,
   positiveStagesPowerValue,
+  targetHpRatioPowerValue,
   weightRatioPowerValue,
   userHpScaledPowerValue,
   absoluteWeightPowerValue,
   WEIGHT_MOVE_FALLBACK_POWER,
   rivalryDamageMultiplier,
   hustleDamageMultiplier,
+  shellSideArmCategory,
   screenMultiplierFromFlags,
   type MatchupChance,
   type MatchupVerdict,
@@ -109,6 +111,14 @@ export interface SlotMatchupOptions {
   attackerStatus?: StatusCondition | null;
   defenderStatus?: StatusCondition | null;
   /**
+   * 자이로볼·일렉트릭볼 위력의 스피드 입력용 가정(8.3 D3-fix-12, 엔진 computeTurnOrderSpeed와 같은 배율) — 순풍이 불고 있다 / 곡예 발동 후(도구 없음).
+   * 매치업 화면은 곡예 토글(unburdenAssumed)을 넘기고, 배틀 AI는 실제 state의 순풍·곡예를 넘긴다. 생략하면 꺼짐(현행과 같음).
+   */
+  attackerTailwind?: boolean;
+  defenderTailwind?: boolean;
+  attackerUnburden?: boolean;
+  defenderUnburden?: boolean;
+  /**
    * ver.1.9 매치업 페이지 — 특성 HP 조건(맹화류 1/3 이하)에만 쓰는 HP 비율. 생략하면 attackerHpFraction과 같다
    * (배틀 AI는 둘이 같음). 페이지는 HP 슬라이더(위력)와 "HP 1/3 이하 가정"(특성)을 따로 둔다.
    */
@@ -139,8 +149,10 @@ export interface SlotMatchupOptions {
    */
   attackerRuntime?: RuntimeCombatant;
   defenderRuntime?: RuntimeCombatant;
-  /** 배틀 AI용 — 화상·타오르는불꽃 등 실전 전용 공격 배율(자동 계산 배율에 추가로 곱한다) */
+  /** 배틀 AI용 — 화상·충전·총대장 등 실전 전용 공격 배율(자동 계산 배율에 추가로 곱한다) */
   extraOffenseMultiplier?: number;
+  /** 공격 스탯 단계 공격측 배율(근성·타오르는불꽃 — Showdown onModifyAtk/SpA). 결정력에는 똑같이 곱하고 정수 공식에서는 공격 스탯 체인에 넣는다 */
+  extraAttackStatMultiplier?: number;
   /**
    * 최종 보정 단계(상성 뒤)에 곱하는 공격측 배율 — 화상(물리 ×0.5). 결정력에는 extraOffenseMultiplier와 똑같이 곱하고, 정수 데미지 공식
    * (damageParts)에서는 위력 단계가 아니라 최종 단계로 들어간다(2.4 B3 사례 ⑧).
@@ -155,6 +167,8 @@ export interface RuntimeCombatant {
   abilityId: string | null;
   /** null이면 도구 없음(소모·강탈·서투름 포함) */
   itemId: string | null;
+  /** 탁쳐서떨구기 배율용 — 서투름·매직룸과 무관하게 실제로 지닌 도구(fix-79). 생략하면 itemId */
+  heldItemId?: string | null;
   weightKg?: number;
   /** 트랙 M4: 지금 땅에 있는지(배틀 접지 판정). 생략하면 기존 판정(땅 기술 면역은 타입·특성·도구, 필드는 모두 땅) */
   grounded?: boolean;
@@ -211,6 +225,8 @@ interface SlotMatchupCtx {
   defenderPokemon: Pokemon;
   attackerStages: StatStages;
   defenderStages: StatStages;
+  /** 데미지에 쓰는 랭크(천진·랭크 무시 기술 반영, 8.3 F12). 위력·스피드·셸암즈 분류는 위의 원래 랭크를 쓴다 */
+  stagesForDamage: ReturnType<typeof damageStages>;
   weather: WeatherKind | undefined;
   field: FieldKind | undefined;
   manualAbilityMultiplier: number | undefined;
@@ -240,6 +256,7 @@ interface SlotMatchupCtx {
   attackerRuntime: RuntimeCombatant | undefined;
   defenderRuntime: RuntimeCombatant | undefined;
   extraOffenseMultiplier: number;
+  extraAttackStatMultiplier: number;
   finalOffenseMultiplier: number;
   attackerForm: EffectiveForm;
   defenderForm: EffectiveForm;
@@ -254,6 +271,8 @@ interface SlotMatchupCtx {
   defenderItem: Item | undefined;
   resolvedCategory: "physical" | "special";
   fieldAdjustedMove: Move;
+  /** 솔라빔 반감 직전 위력 — 테크니션은 반감보다 먼저 판정한다(Showdown onBasePower 순서, 8.3 D3-fix-65) */
+  preSolarPower?: number;
   effectiveMove: Move;
   abilityOffenseMultiplier: number;
   statOffenseMultiplier: number;
@@ -336,11 +355,37 @@ function resolveFormsAndAbilities(c: SlotMatchupCtx) {
   c.defenderItem = defenderItemId ? getItem(defenderItemId) : undefined;
 }
 
+/**
+ * 자이로볼·일렉트릭볼 위력 입력용 양측 실효 스피드(공격측, 방어측) — 엔진 computeTurnOrderSpeed와 같은 공용 함수(speedStat.computeSpeedWithEffects).
+ * 특성은 틀깨기 영향을 받지 않는 원본(스피드 특성은 breakable이 아니다), 도구는 서투름이면 무효, 날씨는 날씨부정 반영(c.effectiveWeather).
+ */
+function powerSpeeds(c: SlotMatchupCtx): [number, number] {
+  const side = (who: "attacker" | "defender"): number => {
+    const att = who === "attacker";
+    const runtime = att ? c.attackerRuntime : c.defenderRuntime;
+    const abilityId = runtime ? runtime.abilityId : (att ? c.attackerSlot : c.defenderSlot).ability;
+    const ability = abilityId ? getAbility(abilityId) : undefined;
+    const item = ability?.disablesOwnItemEffects ? undefined : att ? c.attackerItem : c.defenderItem;
+    return computeSpeedWithEffects({
+      realSpe: (att ? c.attackerRealStats : c.defenderRealStats).spe,
+      stage: (att ? c.attackerStages : c.defenderStages).spe,
+      ability,
+      item,
+      status: (att ? c.attackerStatus : c.defenderStatus) ?? null,
+      weather: c.effectiveWeather,
+      field: c.field,
+      unburdenActive: !!(att ? c.options.attackerUnburden : c.options.defenderUnburden),
+      tailwind: !!(att ? c.options.attackerTailwind : c.options.defenderTailwind),
+    });
+  };
+  return [side("attacker"), side("defender")];
+}
+
 /** 가변 위력·레이징불·셸암즈·분화·누르기·솔라빔·웨더볼·필드 위력으로 이번 기술 조정 */
 function resolveVariablePowerMove(c: SlotMatchupCtx) {
 
   // 가변 위력 기술(§3 증분 B-2·B-3·B-3몸무게): computeOffensePower 전에 위력을 먼저 확정한다.
-  //  - reversalPower(기사회생·바둥바둥): 매치업은 HP 개념이 없어 풀피(=최소 위력 20) 가정
+  //  - reversalPower(기사회생·바둥바둥): HP 비율(attackerHpFraction, 생략하면 풀피)로 위력을 정한다(HP 48분할 표, 8.3 D3-fix-85)
   //  - gyroBallPower(자이로볼): 양측 실효 스피드(실능 × 스피드 랭크 × 도구 배율)로 산출. 마비는
   //    매치업에 상태 개념이 없어 미반영(evaluateSpeedMatchup의 가정 토글과 동일 정책).
   //  - powerFromPositiveStages(기어오르기·어시스트파워): 넘겨받은 attackerStages 기준
@@ -351,16 +396,13 @@ function resolveVariablePowerMove(c: SlotMatchupCtx) {
   const speciesTypedType = c.move.typeByUserSpecies?.[c.attackerSlot.pokemonId];
   if (speciesTypedType) variablePowerMove = { ...variablePowerMove, type: speciesTypedType };
 
-  // 셸암즈(dynamicCategoryByHigherDamage): 물리·특수 결정력을 둘 다 내보고 큰 쪽 판정으로 고정한다.
-  // 매치업 페이지는 1턴 스냅샷이라 "동점 시 무작위"를 표현할 수 없어 동점이면 물리로 확정(결정적).
+  // 셸암즈(dynamicCategoryByHigherDamage): 물리·특수 정수 데미지를 비교해 큰 쪽 판정으로 고정한다.
+  // 매치업 페이지는 1턴 스냅샷이라 "동점 시 무작위"를 표현할 수 없어 동점이면 물리로 확정(결정적). 비교는 방어측을 보는 엔진 규칙(8.3 B4).
   c.resolvedCategory = c.move.category as "physical" | "special"; // 상태 기술·null은 앞에서 이미 걸렀다
   if (c.move.dynamicCategoryByHigherDamage) {
-    const dmgOpts = { attackerStages: c.attackerStages, defenderRealStats: c.defenderRealStats, defenderStages: c.defenderStages, stabMultiplier: 1.5 };
-    const phys =
-      computeOffensePower(c.attackerRealStats, c.attackerForm.types, { ...variablePowerMove, category: "physical" }, dmgOpts) ?? 0;
-    const spec =
-      computeOffensePower(c.attackerRealStats, c.attackerForm.types, { ...variablePowerMove, category: "special" }, dmgOpts) ?? 0;
-    c.resolvedCategory = phys >= spec ? "physical" : "special";
+    // 엔진과 같은 규칙(battlePower.shellSideArmCategory — 정수 데미지 비교, 랭크만 반영). 랭크는 호출자가 넘긴 값 그대로(천진 반영 전).
+    const picked = shellSideArmCategory(c.attackerRealStats, c.defenderRealStats, c.attackerForm.types, variablePowerMove, { attackerStages: c.attackerStages, defenderStages: c.defenderStages });
+    c.resolvedCategory = picked === "special" ? "special" : "physical";
     variablePowerMove = {
       ...variablePowerMove,
       category: c.resolvedCategory,
@@ -372,35 +414,19 @@ function resolveVariablePowerMove(c: SlotMatchupCtx) {
     // 공격측 HP 비율(배틀 AI의 현재 HP·페이지의 HP 슬라이더), 생략하면 풀피(최소 위력 20)
     variablePowerMove = { ...variablePowerMove, power: reversalPowerFromHp(c.attackerHpFraction ?? 1, 1) };
   } else if (c.move.gyroBallPower) {
-    const effSpeed = (
-      spe: number,
-      stages: StatStages,
-      item: Parameters<typeof getItemSpeedMultiplier>[0],
-    ) => spe * rankStageMultiplier(stages.spe) * getItemSpeedMultiplier(item);
-    variablePowerMove = {
-      ...variablePowerMove,
-      power: gyroBallPowerFromSpeeds(
-        effSpeed(c.attackerRealStats.spe, c.attackerStages, c.attackerItem),
-        effSpeed(c.defenderRealStats.spe, c.defenderStages, c.defenderItem),
-      ),
-    };
+    // 자이로볼: 양측 실효 스피드(엔진과 같은 정수 파이프라인 — 랭크·상태이상·도구·날씨 특성·서핑테일·곡예·순풍, 8.3 D3-fix-12)로 산출
+    const [attackerSpeed, defenderSpeed] = powerSpeeds(c);
+    variablePowerMove = { ...variablePowerMove, power: gyroBallPowerFromSpeeds(attackerSpeed, defenderSpeed) };
   } else if (c.move.flingsHeldItem) {
     // 내던지기(트랙 M5): 지닌 도구의 flingPower. 던질 도구가 없으면 위력 없음(데미지 0)
     variablePowerMove = { ...variablePowerMove, power: c.attackerItem?.flingPower ?? null };
   } else if (c.move.electroBallPower) {
     // 일렉트릭볼(트랙 M5): 자이로볼과 같은 실효 스피드, 본가 비율표
-    const effSpeed = (spe: number, stages: StatStages, item: Parameters<typeof getItemSpeedMultiplier>[0]) =>
-      spe * rankStageMultiplier(stages.spe) * getItemSpeedMultiplier(item);
-    variablePowerMove = {
-      ...variablePowerMove,
-      power: electroBallPowerFromSpeeds(
-        effSpeed(c.attackerRealStats.spe, c.attackerStages, c.attackerItem),
-        effSpeed(c.defenderRealStats.spe, c.defenderStages, c.defenderItem),
-      ),
-    };
+    const [attackerSpeed, defenderSpeed] = powerSpeeds(c);
+    variablePowerMove = { ...variablePowerMove, power: electroBallPowerFromSpeeds(attackerSpeed, defenderSpeed) };
   } else if (c.move.targetHpRatioPower) {
-    // 하드프레스(트랙 M5): 상대 남은 HP 비율(매치업 페이지는 풀피)
-    variablePowerMove = { ...variablePowerMove, power: Math.max(1, Math.floor(c.move.targetHpRatioPower * c.defenderHpFraction)) };
+    // 하드프레스(트랙 M5): 상대 남은 HP 비율(매치업 페이지는 풀피) — 엔진과 같은 Showdown 4096 고정소수점 식(비율을 분모 1로 넘긴다, 8.3 D3-fix-86)
+    variablePowerMove = { ...variablePowerMove, power: targetHpRatioPowerValue(c.move.targetHpRatioPower, c.defenderHpFraction, 1) };
   } else if (c.move.powerFromPositiveStages) {
     const { base, perStage } = c.move.powerFromPositiveStages;
     variablePowerMove = { ...variablePowerMove, power: positiveStagesPowerValue(c.attackerStages, base, perStage) };
@@ -425,6 +451,12 @@ function resolveVariablePowerMove(c: SlotMatchupCtx) {
           : WEIGHT_MOVE_FALLBACK_POWER,
     };
   }
+  // 탁쳐서떨구기(8.3 D3-fix-79): 엔진 preHitEffects와 같은 판정
+  if (variablePowerMove.power !== null) {
+    const held = c.defenderRuntime?.heldItemId;
+    const ko = getKnockOffPowerMultiplier(c.move, held !== undefined ? (held ? getItem(held) : undefined) : c.defenderItem, !!c.defenderItemConsumed, c.defenderPokemon.id);
+    if (ko !== 1) variablePowerMove = { ...variablePowerMove, powerChainMultiplier: ko };
+  }
   // 분화·해수스파우팅(ver.1.9): 위력 = 최대 위력 × 공격측 HP 비율(생략하면 풀피)
   if (variablePowerMove.userHpScaledPower) {
     variablePowerMove = {
@@ -448,20 +480,12 @@ function resolveVariablePowerMove(c: SlotMatchupCtx) {
   ) {
     variablePowerMove = { ...variablePowerMove, power: variablePowerMove.power * 2 };
   }
-  // 누르기·드래곤다이브·플라잉프레스(ver.1.9): 대상이 작아지기를 썼으면 위력 2배(엔진 preHitEffects와 같게)
-  if (variablePowerMove.power !== null && variablePowerMove.bonusVsMinimize && c.defenderMinimized) {
-    variablePowerMove = { ...variablePowerMove, power: variablePowerMove.power * 2 };
-  }
+  // 작아지기 보너스(누르기 등)는 위력이 아니라 최종 피해 ×2라 여기서 위력을 바꾸지 않는다 — 결정력(computeOffense)·최종 체인(buildDamageParts)에서 곱한다(8.3 D3-fix-87).
 
-  // 솔라빔(§1-10): chargeSkipWeather(쾌청)가 아닌 날씨에서는 위력 절반. matchupEvaluator는
-  // 선택한 날씨를 정확히 알고 있어(§1-7 성장과 같은 근거) 항상 정확히 판정한다.
-  if (
-    variablePowerMove.halvesPowerOutsideChargeSkipWeather &&
-    variablePowerMove.power !== null &&
-    variablePowerMove.chargeSkipWeather !== undefined &&
-    c.effectiveWeather !== variablePowerMove.chargeSkipWeather
-  ) {
-    variablePowerMove = { ...variablePowerMove, power: Math.floor(variablePowerMove.power / 2) };
+  // 솔라빔·솔라블레이드: 비·모래바람·눈에서만 위력 절반(8.3 D3-fix-22). 선택한 날씨를 정확히 알고 있어(§1-7 성장과 같은 근거) 항상 정확히 판정한다.
+  if (variablePowerMove.power !== null && solarPowerHalved(variablePowerMove, c.effectiveWeather, c.attackerAbility?.treatsOwnWeatherAsSun)) {
+    c.preSolarPower = variablePowerMove.power;
+    variablePowerMove = { ...variablePowerMove, powerChainMultiplier: 0.5 };
   }
 
   // 웨더볼(날씨판 대지의파동): 타입·위력 변경을 fieldPulse보다 먼저.
@@ -494,9 +518,15 @@ function computeOffense(c: SlotMatchupCtx) {
     defenderHasStatusCondition: c.defenderHasStatusCondition,
     field: c.field,
     defenderGrounded: c.defenderRuntime?.grounded,
+    attackerItem: c.attackerItem,
+    attackerSpeciesId: c.attackerSlot.pokemonId ?? undefined,
   });
   c.effectiveMove = _d0.effectiveMove;
   c.abilityOffenseMultiplier = _d0.abilityOffenseMultiplier;
+  if (c.preSolarPower !== undefined) {
+    c.abilityOffenseMultiplier *=
+      powerConditionedOffenseMultiplier(c.attackerAbility, c.preSolarPower) / powerConditionedOffenseMultiplier(c.attackerAbility, c.fieldAdjustedMove.power);
+  }
   c.statOffenseMultiplier = _d0.statOffenseMultiplier;
   c.abilityDefense = _d0.abilityDefenseMultiplier;
   c.finalDefenseMultiplier = _d0.finalDefenseMultiplier;
@@ -567,7 +597,7 @@ function computeOffense(c: SlotMatchupCtx) {
 
   // 날씨/필드 데미지 배율은 (타입 변경까지 끝난) effectiveMove.type 기준으로 구한다 — 배틀 엔진과 동일.
   c.autoWeatherDamageMultiplier = getWeatherDamageMultiplier(c.effectiveWeather, c.effectiveMove.type);
-  c.autoFieldDamageMultiplier = getFieldDamageMultiplier(c.field, c.effectiveMove.type, c.attackerRuntime?.grounded, c.defenderRuntime?.grounded);
+  c.autoFieldDamageMultiplier = getFieldDamageMultiplier(c.field, c.effectiveMove.type, c.attackerRuntime?.grounded, c.defenderRuntime?.grounded, c.effectiveMove.weakenedByGrassyTerrain);
 
   // 투쟁심: 양쪽 슬롯 성별로 ×1.25(동성)/×0.75(이성)/×1.0(불명). battlePower.rivalryDamageMultiplier 공유(§5).
   c.rivalryMultiplier = rivalryDamageMultiplier(
@@ -584,19 +614,19 @@ function computeOffense(c: SlotMatchupCtx) {
   // 매번 다시 계산하는 대신 이 값에 typeEffectiveness를 곱해서 구한다.
   // 급소(ver.1.9 6-2): 공격 쪽 랭크는 음수를 0으로(속임수는 방어자 공격 랭크가 공격 랭크라 같은 쪽), 방어 랭크는 양수를 0으로
   c.criticalApplies = c.critical && !c.defenderAbility?.preventsCritsAgainstSelf;
-  c.critMultiplier = c.criticalApplies ? (c.attackerAbility?.critDamageMultiplier ?? CRITICAL_DAMAGE_MULTIPLIER) : 1;
+  c.critMultiplier = c.criticalApplies ? CRITICAL_DAMAGE_MULTIPLIER * (c.attackerAbility?.critFinalMultiplier ?? 1) : 1;
   c.attackTypesForStab = offenseTypes(c.attackerForm.types, c.attackerAbility, c.effectiveMoveFinal, c.attackerTypeToMoveType);
   const rawOffensePower = computeOffensePower(c.attackerRealStats, c.attackTypesForStab, c.effectiveMoveFinal, {
     abilityMultiplier:
-      (c.manualAbilityMultiplier ?? c.abilityOffenseMultiplier) * c.rivalryMultiplier * c.hustleMultiplier * c.extraOffenseMultiplier * c.finalOffenseMultiplier * c.critMultiplier,
+      (c.manualAbilityMultiplier ?? c.abilityOffenseMultiplier) * c.rivalryMultiplier * c.hustleMultiplier * c.extraOffenseMultiplier * c.extraAttackStatMultiplier * c.finalOffenseMultiplier * c.critMultiplier * (c.effectiveMove.bonusVsMinimize && c.defenderMinimized ? 2 : 1),
     itemMultiplier: c.itemMultiplier ?? autoItemMultiplier,
     weatherMultiplier: c.manualWeatherMultiplier ?? c.autoWeatherDamageMultiplier,
     fieldMultiplier: c.manualFieldMultiplier ?? c.autoFieldDamageMultiplier,
-    attackerStages: c.criticalApplies ? clampStages(c.attackerStages, "positive") : c.attackerStages,
+    attackerStages: c.criticalApplies ? clampStages(c.stagesForDamage.attackerStages, "positive") : c.stagesForDamage.attackerStages,
     stabMultiplier: c.stabMultiplier,
     // 속임수(usesTargetAttackStat): 방어자의 공격 실능·랭크로 결정력을 낸다
     defenderRealStats: c.defenderRealStats,
-    defenderStages: c.criticalApplies ? clampStages(c.defenderStages, "positive") : c.defenderStages,
+    defenderStages: c.criticalApplies ? clampStages(c.stagesForDamage.defenderStages, "positive") : c.stagesForDamage.defenderStages,
   });
   if (rawOffensePower === null) return { value: null };
   c.rawOffensePower = rawOffensePower;
@@ -627,7 +657,7 @@ function computeBulk(c: SlotMatchupCtx) {
   c.berryHitsMultiplier = c.berryResult.bulkMultiplier === 1 ? 1 : 1 / (c.firstHitShare / c.berryResult.bulkMultiplier + (1 - c.firstHitShare));
   const finalBulkMultiplier =
     (c.manualBulkMultiplier ?? c.abilityDefense * c.berryHitsMultiplier * c.weatherDefenseMultiplier) * c.screenMultiplier;
-  c.bulkDefenderStages = c.criticalApplies ? clampStages(c.defenderStages, "negative") : c.defenderStages;
+  c.bulkDefenderStages = c.criticalApplies ? clampStages(c.stagesForDamage.defenderStages, "negative") : c.stagesForDamage.defenderStages;
   c.bulkPower = computeBulkPower(c.defenderRealStats, c.resolvedCategory, {
     defenderStages: c.bulkDefenderStages,
     bulkMultiplier: finalBulkMultiplier,
@@ -650,15 +680,16 @@ function buildDamageParts(c: SlotMatchupCtx) {
     if (c.move.minHits !== undefined && c.move.maxHits !== undefined && c.multiHitCount) {
       return Array<number>(Math.max(c.move.minHits, Math.min(c.move.maxHits, c.multiHitCount))).fill(unitPower);
     }
-    if (c.effectiveMoveFinal.power !== c.effectiveMoveWithHits.power) return [unitPower, c.effectiveMoveFinal.power! - unitPower];
+    if (c.effectiveMoveFinal.power !== c.effectiveMoveWithHits.power) return [unitPower, unitPower]; // 부자유친: 둘째 타 위력은 그대로, ×0.25는 기본 피해 단계(hitBondMultipliers)
     return [unitPower];
   })();
+  const followUpHit = hitPowers.length === 2 && c.effectiveMoveFinal.power !== c.effectiveMoveWithHits.power;
   const attackTerm = computeAttackTerm(
     c.attackerRealStats,
     c.effectiveMoveFinal,
-    c.criticalApplies ? clampStages(c.attackerStages, "positive") : c.attackerStages,
+    c.criticalApplies ? clampStages(c.stagesForDamage.attackerStages, "positive") : c.stagesForDamage.attackerStages,
     c.defenderRealStats,
-    c.criticalApplies ? clampStages(c.defenderStages, "positive") : c.defenderStages,
+    c.criticalApplies ? clampStages(c.stagesForDamage.defenderStages, "positive") : c.stagesForDamage.defenderStages,
   );
   const useAutoDefense = c.manualBulkMultiplier === undefined;
   // 멀티스케일류(풀피일 때만 듣는 방어 특성)는 첫 타만 듣는다. 풀피 가정이면 finalMultiplier는 HP가 깎인 상태(둘째 타 이후) 기준으로 두고,
@@ -670,24 +701,44 @@ function buildDamageParts(c: SlotMatchupCtx) {
       : { multiplier: 1, finalMultiplier: 1 };
   // 맹화류·선파워는 공격 스탯 단계 — 직접 지정한 특성 배율이 있으면 그 값 전체를 위력 단계로 본다
   const abilityStatMultiplier = c.manualAbilityMultiplier === undefined ? c.statOffenseMultiplier : 1;
+  // 방어 특성의 계산 단계 몫(8.3 D3-fix-70): 두꺼운지방류는 상대 공격 스탯 ×0.5, 건조피부는 상대 위력 ×1.25 — 방어 스탯이 아니라 그 단계에서 곱한다
+  const defenseShares = useAutoDefense ? resolveAbilityDefense(c.defenderAbility, c.effectiveMove, c.defenderHpIsFull !== false, !!c.defenderHasStatusCondition, c.field) : { attackStatShare: 1, powerShare: 1 };
   const itemBaseMultiplier = c.itemMultiplier ?? getItemBasePowerMultiplier(c.attackerItem, c.effectiveMove);
   const itemFinalMultiplier = c.itemMultiplier !== undefined ? 1 : getItemFinalMultiplier(c.attackerItem, c.typeEffectiveness, 1);
   c.damageParts = hitPowers.length > 0 && attackTerm > 0
       ? {
           hitPowers,
-          attackTerm: Math.floor(attackTerm + 1e-9) * abilityStatMultiplier,
+          // 의욕은 스탯에 바로 곱하고(Showdown hustle), 그 뒤 공격 스탯 체인(맹화류·근성·타오르는불꽃·방어측 몫)을 한 번 곱한다(8.3 D3-fix-97)
+          attackTerm: modify4096(modify4096(Math.floor(attackTerm + 1e-9), c.hustleMultiplier), chain4096("other", abilityStatMultiplier, c.extraAttackStatMultiplier, 1 / defenseShares.attackStatShare)),
+          ...(followUpHit ? { hitBondMultipliers: [1, c.attackerAbility!.followUpHitPowerMultiplier!] } : {}),
           defenseKey: c.defenseKey,
           defenseRankMultiplier: rankStageMultiplier(c.bulkDefenderStages[c.defenseKey]),
-          baseMultiplier:
-            ((c.manualAbilityMultiplier ?? c.abilityOffenseMultiplier) / abilityStatMultiplier) * c.rivalryMultiplier * c.hustleMultiplier * c.extraOffenseMultiplier *
-            itemBaseMultiplier * (c.manualFieldMultiplier ?? c.autoFieldDamageMultiplier),
-          bulkMultiplier: c.manualBulkMultiplier ?? (c.abilityDefense / c.finalDefenseMultiplier) * c.weatherDefenseMultiplier,
+          baseMultiplier: chain4096(
+            "power",
+            (c.manualAbilityMultiplier ?? c.abilityOffenseMultiplier) / abilityStatMultiplier,
+            c.rivalryMultiplier,
+            c.extraOffenseMultiplier,
+            itemBaseMultiplier,
+            c.manualFieldMultiplier ?? c.autoFieldDamageMultiplier,
+            1 / defenseShares.powerShare,
+            c.effectiveMoveFinal.powerChainMultiplier ?? 1,
+          ),
+          bulkMultiplier: c.manualBulkMultiplier ?? (c.abilityDefense / c.finalDefenseMultiplier / defenseShares.attackStatShare / defenseShares.powerShare) * c.weatherDefenseMultiplier,
           weatherMultiplier: c.manualWeatherMultiplier ?? c.autoWeatherDamageMultiplier,
-          critMultiplier: c.critMultiplier,
+          critMultiplier: c.criticalApplies ? CRITICAL_DAMAGE_MULTIPLIER : 1,
           stabMultiplier: c.effectiveMoveFinal.type && c.attackTypesForStab.includes(c.effectiveMoveFinal.type) ? c.stabMultiplier : 1,
           typeEffectiveness: c.typeEffectiveness,
-          finalMultiplier:
-            (itemFinalMultiplier * c.finalOffenseMultiplier) / (c.screenMultiplier * (useAutoDefense ? c.finalDefenseMultiplier * hpLost.finalMultiplier : 1)),
+          // 화상(finalOffenseMultiplier)은 상성 직후 별도 단계, 나머지는 최종 보정 체인 한 번(8.3 D3-fix-6)
+          burnMultiplier: c.finalOffenseMultiplier,
+          finalMultiplier: chain4096(
+            "final",
+            itemFinalMultiplier,
+            c.criticalApplies ? (c.attackerAbility?.critFinalMultiplier ?? 1) : 1,
+            1 / c.screenMultiplier,
+            useAutoDefense ? 1 / c.finalDefenseMultiplier : 1,
+            useAutoDefense ? 1 / hpLost.finalMultiplier : 1,
+            c.effectiveMove.bonusVsMinimize && c.defenderMinimized ? 2 : 1,
+          ),
           firstHitFinalMultiplier: useAutoDefense ? hpLost.finalMultiplier / c.berryResult.bulkMultiplier : 1,
         }
       : undefined;
@@ -772,9 +823,11 @@ export function evaluateSlotMatchup(
   c.attackerRuntime = c.options.attackerRuntime;
   c.defenderRuntime = c.options.defenderRuntime;
   c.extraOffenseMultiplier = c.options.extraOffenseMultiplier === undefined ? 1 : c.options.extraOffenseMultiplier;
+  c.extraAttackStatMultiplier = c.options.extraAttackStatMultiplier ?? 1;
   c.finalOffenseMultiplier = c.options.finalOffenseMultiplier === undefined ? 1 : c.options.finalOffenseMultiplier;
   resolveFormsAndAbilities(c);
   resolveVariablePowerMove(c);
+  c.stagesForDamage = damageStages(c.attackerAbility, c.defenderAbility, c.move, c.attackerStages, c.defenderStages);
   {
     const r = computeOffense(c);
     if (r) return r.value;
@@ -867,6 +920,7 @@ interface SoloOffensePowerOptions {
   /** 2.2 F1 — evaluateSlotMatchup의 attackerTypeToMoveType과 같은 뜻 */
   attackerTypeToMoveType?: boolean;
   extraOffenseMultiplier?: number;
+  extraAttackStatMultiplier?: number;
   /** 최종 보정 단계 공격측 배율(화상) — SlotMatchupOptions.finalOffenseMultiplier와 같은 뜻 */
   finalOffenseMultiplier?: number;
 }
@@ -906,12 +960,13 @@ export function computeSoloOffensePower(
     critical = false,
     attackerTypeToMoveType,
     extraOffenseMultiplier = 1,
+    extraAttackStatMultiplier = 1,
     finalOffenseMultiplier = 1,
   } = options;
 
   const attackerForm = getEffectiveForm(attackerPokemon, attackerSlot);
   const attackerAbility = attackerSlot.ability ? getAbility(attackerSlot.ability) : undefined;
-  const critMultiplier = critical ? (attackerAbility?.critDamageMultiplier ?? CRITICAL_DAMAGE_MULTIPLIER) : 1;
+  const critMultiplier = critical ? CRITICAL_DAMAGE_MULTIPLIER * (attackerAbility?.critFinalMultiplier ?? 1) : 1;
 
   const effectiveWeather = attackerAbility?.negatesWeather ? undefined : weather;
 
@@ -975,14 +1030,11 @@ export function computeSoloOffensePower(
     variablePowerMove = { ...variablePowerMove, power: variablePowerMove.power * 2 };
   }
 
-  // 솔라빔(§1-10): chargeSkipWeather(쾌청)가 아닌 날씨에서는 위력 절반 — evaluateSlotMatchup과 동일.
-  if (
-    variablePowerMove.halvesPowerOutsideChargeSkipWeather &&
-    variablePowerMove.power !== null &&
-    variablePowerMove.chargeSkipWeather !== undefined &&
-    effectiveWeather !== variablePowerMove.chargeSkipWeather
-  ) {
-    variablePowerMove = { ...variablePowerMove, power: Math.floor(variablePowerMove.power / 2) };
+  // 솔라빔·솔라블레이드: 비·모래바람·눈에서만 위력 절반 — evaluateSlotMatchup과 동일(8.3 D3-fix-22).
+  let preSolarPower: number | undefined;
+  if (variablePowerMove.power !== null && solarPowerHalved(variablePowerMove, effectiveWeather, attackerAbility?.treatsOwnWeatherAsSun)) {
+    preSolarPower = variablePowerMove.power;
+    variablePowerMove = { ...variablePowerMove, powerChainMultiplier: 0.5 };
   }
 
   const weatherBall = applyWeatherBall(variablePowerMove, effectiveWeather);
@@ -998,13 +1050,18 @@ export function computeSoloOffensePower(
 
   // 상대 정보(타입/특성/도구)가 없으니 전부 "없음"으로 넘긴다 — abilityOffenseMultiplier·stabMultiplier는
   // 공격측 정보만으로 정해지니 그대로 유효하다.
-  const { effectiveMove, abilityOffenseMultiplier, stabMultiplier } = resolveMoveContext(
+  const { effectiveMove, abilityOffenseMultiplier: contextAbilityOffense, stabMultiplier } = resolveMoveContext(
     attackerAbility,
     fieldAdjustedMove,
     [],
     undefined,
-    { weather: effectiveWeather, field, attackerHpFraction: abilityHpFraction ?? attackerHpFraction },
+    { weather: effectiveWeather, field, attackerHpFraction: abilityHpFraction ?? attackerHpFraction, attackerItem, attackerSpeciesId: attackerSlot.pokemonId ?? undefined },
   );
+  // 테크니션은 솔라빔 반감보다 먼저 판정(evaluateSlotMatchup과 같게, 8.3 D3-fix-65)
+  const abilityOffenseMultiplier =
+    preSolarPower === undefined
+      ? contextAbilityOffense
+      : contextAbilityOffense * (powerConditionedOffenseMultiplier(attackerAbility, preSolarPower) / powerConditionedOffenseMultiplier(attackerAbility, fieldAdjustedMove.power));
 
   const effectiveMoveWithHits = (() => {
     if (move.multiHitPowers && multiHitCount) {
@@ -1044,7 +1101,7 @@ export function computeSoloOffensePower(
   // (익스퍼트벨트 등)는 여기선 보너스가 안 붙는다(정확한 정보가 없으니 과대평가하지 않는 쪽).
   const autoItemMultiplier = getItemOffenseMultiplier(attackerItem, effectiveMove, 1, 1);
   const autoWeatherDamageMultiplier = getWeatherDamageMultiplier(effectiveWeather, effectiveMove.type);
-  const autoFieldDamageMultiplier = getFieldDamageMultiplier(field, effectiveMove.type);
+  const autoFieldDamageMultiplier = getFieldDamageMultiplier(field, effectiveMove.type, undefined, undefined, effectiveMove.weakenedByGrassyTerrain);
 
   const hustleMultiplier =
     effectiveMoveFinal.category === "physical" && attackerAbility?.hustleAttackMultiplier !== undefined
@@ -1052,7 +1109,7 @@ export function computeSoloOffensePower(
       : 1;
 
   return computeOffensePower(attackerRealStats, offenseTypes(attackerForm.types, attackerAbility, effectiveMoveFinal, attackerTypeToMoveType), effectiveMoveFinal, {
-    abilityMultiplier: abilityOffenseMultiplier * hustleMultiplier * extraOffenseMultiplier * finalOffenseMultiplier * critMultiplier,
+    abilityMultiplier: abilityOffenseMultiplier * hustleMultiplier * extraOffenseMultiplier * extraAttackStatMultiplier * finalOffenseMultiplier * critMultiplier,
     itemMultiplier: autoItemMultiplier,
     weatherMultiplier: autoWeatherDamageMultiplier,
     fieldMultiplier: autoFieldDamageMultiplier,
@@ -1076,7 +1133,7 @@ interface SpeedMatchupOptions {
   /** 곡예(Unburden) 발동 후라고 가정 — 해당 측 스피드 2배 */
   attackerUnburden?: boolean;
   defenderUnburden?: boolean;
-  /** 상태이상이라고 가정 — 마비면 해당 측 스피드 0.5배, 속보 특성이면 어떤 상태이상이든 ×1.5(엔진 statusSpeedMultiplierOf 미러) */
+  /** 상태이상이라고 가정 — 마비면 해당 측 스피드 0.5배, 속보 특성이면 어떤 상태이상이든 ×1.5(엔진 computeTurnOrderSpeed와 같은 speedStat 공용 함수) */
   attackerStatus?: StatusCondition | null;
   defenderStatus?: StatusCondition | null;
   /** 순풍이 불고 있다고 가정 — 해당 측 스피드 2배(엔진 computeTurnOrderSpeed 미러, 3.1 C2-c 스피드 역산용) */
@@ -1140,20 +1197,8 @@ export function evaluateSpeedMatchup(
     const realStats = computeRealStats(form.baseStats, slot.points, slot.nature);
     const item = slot.item ? getItem(slot.item) : undefined;
     const ability = slot.ability ? getAbility(slot.ability) : undefined;
-    const weatherBoost = ability?.weatherSpeedMultiplier;
-    const weatherSpeedMultiplier =
-      weatherBoost && weatherBoost.weather === weatherForSpeed ? weatherBoost.multiplier : 1;
-    const fieldBoost = ability?.fieldSpeedMultiplier;
-    const fieldSpeedMultiplier = fieldBoost && fieldBoost.field === field ? fieldBoost.multiplier : 1;
-    const base =
-      realStats.spe *
-      getItemSpeedMultiplier(item) *
-      weatherSpeedMultiplier *
-      fieldSpeedMultiplier *
-      computeStatusSpeedMultiplier(status, ability?.speedMultiplierWhenStatused) *
-      (unburden ? 2 : 1) *
-      (tailwind ? 2 : 1);
-    return computeEffectiveSpeed(base, stages);
+    // 엔진 computeTurnOrderSpeed와 같은 공용 함수(8.3 D3-fix-12): 랭크 floor → 4096 체인 → 마비 체인 뒤 floor
+    return computeSpeedWithEffects({ realSpe: realStats.spe, stage: stages.spe, ability, item, status, weather: weatherForSpeed, field, unburdenActive: unburden, tailwind });
   };
 
   const attackerSpeed = speedOf(attackerSlot, attackerPokemon, attackerStages, !!attackerUnburden, attackerStatus ?? null, !!attackerTailwind);

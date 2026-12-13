@@ -68,6 +68,7 @@ export default async function ({ server, data, ev, dec, pts, mon, battle, opt, c
       sw.a.currentHp = 10;
       sw.a.stockpileCount = 2;
       sw.a.stages = { ...sw.a.stages, def: 2, spd: 2 };
+      sw.a.stockpileStages = { def: 2, spd: 2 };
       const w1 = turn(sw, "꿀꺽", "칼춤");
       const empty = battle([mon("잠만보", ["꿀꺽"])], [mon("팬텀", ["칼춤"])]);
       const wAct = rt.runTurn(empty, act("꿀꺽"), act("칼춤"), () => 0.5).result.actions.find((x) => x.actor === "a");
@@ -77,7 +78,7 @@ export default async function ({ server, data, ev, dec, pts, mon, battle, opt, c
       const r1 = turn(rc, "리사이클", "칼춤");
       check(
         "M1: 생명의물방울·꿀꺽·리사이클",
-        d1.a.currentHp - dew.a.currentHp === Math.floor(dew.a.maxHp / 4) &&
+        d1.a.currentHp - dew.a.currentHp === Math.round(dew.a.maxHp / 4) &&
           w1.a.currentHp === 10 + Math.floor(w1.a.maxHp / 2) && w1.a.stockpileCount === 0 && w1.a.stages.def === 0 &&
           wAct?.stockpileHealFailed === true && r1.a.currentItemId === "자뭉열매",
         `물방울+${d1.a.currentHp - dew.a.currentHp} 꿀꺽HP=${w1.a.currentHp} 비축=${w1.a.stockpileCount} 리사이클=${r1.a.currentItemId}`,

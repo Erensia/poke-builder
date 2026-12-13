@@ -1,8 +1,8 @@
 import { type Move } from "@/types/move";
+import { getKnockOffPowerMultiplier } from "@/lib/itemEffects";
 import type { DamageParts } from "@/lib/damageFormula";
 import { type PokemonType } from "@/types/pokemon-type";
-import { getPokemon } from "@/lib/data";
-import { getEffectiveForm } from "@/lib/pokemonForm";
+import { getItem, getPokemon } from "@/lib/data";
 import { resolveEffectiveDefenderAbility } from "@/lib/abilityModifiers";
 import { evaluateSlotMatchup, type RuntimeCombatant, type SlotMatchupOptions } from "@/lib/matchupEvaluator";
 import { critChance } from "@/lib/accuracyCrit";
@@ -12,14 +12,14 @@ import { type Ability } from "@/types/ability";
 import { type Item } from "@/types/item";
 import { resolveMoveContext } from "@/lib/moveContext";
 import { isOpponentTargetingMove, isPriorityMoveBlockedByField } from "@/lib/fieldEffects";
-import { computeStatusAttackMultiplier, ignoresBurnAttackPenalty } from "@/lib/statusConditions";
+import { burnDamageMultiplier, ignoresBurnAttackPenalty, statusedAttackBoost } from "@/lib/statusConditions";
 import { faintedAllyPowerValue, supremeOverlordMultiplier } from "@/lib/battlePower";
-import { abilityOf, activeWeather, hasSheerForceSecondaryEffect, isFainted, type BattleFighterState, type BattleSide, type BattleState } from "../state";
+import { abilityOf, activeWeather, hasSheerForceSecondaryEffect, fighterWeightKg, isFainted, type BattleFighterState, type BattleSide, type BattleState } from "../state";
 import { computeBattleHitChance } from "../hitChance";
-import { computeTurnOrderPriority, effectiveHeldItem } from "../turnOrderInputs";
+import { computeTurnOrderPriority, effectiveHeldItem, tailwindActiveFor } from "../turnOrderInputs";
 import { isGrounded } from "../grounding";
 import { estimateKills, hitCountDistribution, meanUseDamage, type KillModel } from "./hitsToKill";
-import { attackChanceOf, requiresTargetAttack } from "./opponentMoveModel";
+import { attackChanceOf, echoChanceOf, requiresTargetAttack } from "./opponentMoveModel";
 import { applySurvivalGuard } from "./survivalGuard";
 import type { HitsEstimate } from "./types";
 
@@ -59,9 +59,8 @@ interface MoveHitContext {
 
 /** 실전 파이터의 현재 값을 evaluateSlotMatchup 런타임 입력으로 옮긴다. */
 function runtimeOf(fighter: BattleFighterState, types?: PokemonType[], state?: BattleState): RuntimeCombatant {
-  const pokemon = getPokemon(fighter.slot.pokemonId);
-  // 슬롯에 메가스톤이 있으면 getEffectiveForm이 메가폼으로 계산하므로, 아직 메가진화 전이면 무시한다.
-  const weightKg = pokemon ? getEffectiveForm(pokemon, fighter.slot, { ignoreMega: !fighter.hasMegaEvolved }).weightKg : undefined;
+  // 슬롯에 메가스톤이 있으면 getEffectiveForm이 메가폼으로 계산하므로, 아직 메가진화 전이면 무시한다(히어로폼 몸무게 포함 — fix-71).
+  const weightKg = fighterWeightKg(fighter);
   const stats = fighter.realStats;
   return {
     types: types ?? fighter.types,
@@ -69,6 +68,7 @@ function runtimeOf(fighter: BattleFighterState, types?: PokemonType[], state?: B
     realStats: state?.wonderRoomTurnsRemaining !== undefined ? { ...stats, def: stats.spd, spd: stats.def } : stats,
     abilityId: fighter.effectiveAbilityId,
     itemId: effectiveHeldItem(fighter, state)?.id ?? null,
+    heldItemId: fighter.currentItemId,
     weightKg,
     grounded: state ? isGrounded(state, types ? { ...fighter, types } : fighter) : undefined,
   };
@@ -228,7 +228,7 @@ function selfHpRateOf(ctx: MoveHitContext, move: Move, estimate: MoveHitEstimate
   const lifeOrb = attackerItem?.selfRecoilFractionOfMaxHp;
   const sheerForce = !!attackerAbility?.tradesSecondaryEffectForPower && hasSheerForceSecondaryEffect(move);
   if (lifeOrb && !magicGuard && !sheerForce) loss += hit * maxHp * lifeOrb;
-  if ((move.makesContact ?? false) && !magicGuard) {
+  if ((move.makesContact ?? false) && !magicGuard && !attackerAbility?.movesIgnoreContact) {
     let perHit = 0;
     if (defenderItem?.contactAttackerDamageDenominator) perHit += maxHp / defenderItem.contactAttackerDamageDenominator;
     const trigger = defenderAbility?.hitTrigger;
@@ -238,10 +238,12 @@ function selfHpRateOf(ctx: MoveHitContext, move: Move, estimate: MoveHitEstimate
     loss += hit * hitsPerUse(move, attackerAbility) * perHit;
   }
   if (move.drainFraction !== undefined) {
-    const drained = dealt * move.drainFraction * getDrainHealMultiplier(attackerItem);
-    loss += defenderAbility?.reverseDrainHealsToDamage ? drained : -drained;
+    // 해감액 피해는 큰뿌리 보정 전 값(8.3 D3-fix-81, Showdown liquidooze.onSourceTryHeal은 보정 전 damage를 쓴다)
+    const drained = dealt * move.drainFraction;
+    // 매직가드는 해감액 피해를 받지 않는다(회복도 없음 — 엔진 applyDrainHeal과 같게)
+    loss += defenderAbility?.reverseDrainHealsToDamage ? (magicGuard ? 0 : drained) : -drained * getDrainHealMultiplier(attackerItem);
   }
-  if (attackerItem?.damageDealtHealDenominator) loss -= dealt / attackerItem.damageDealtHealDenominator;
+  if (attackerItem?.damageDealtHealDenominator && !sheerForce) loss -= dealt / attackerItem.damageDealtHealDenominator;
   return loss / maxHp;
 }
 
@@ -335,12 +337,9 @@ function estimateMoveHitsCore(ctx: MoveHitContext, baseMove: Move): MoveHitEstim
 
   const ownTypeBoost = move.type ? (attacker.ownMoveTypeBoosts[move.type] ?? 1) : 1;
   const electroBoost = attacker.electroChargedForElectric && move.type === "전기" ? 2 : 1;
-  const burnMultiplier = computeStatusAttackMultiplier(
-    attacker.status.condition,
-    move.category,
-    ignoresBurnAttackPenalty(attackerAbility?.id, move.id),
-    attackerAbility?.physicalAttackMultiplierWhenStatused,
-  );
+  // 근성(공격 스탯 단계)과 화상(지금 자리)을 나눈다(8.3 D3-fix-97)
+  const gutsMultiplier = statusedAttackBoost(attacker.status.condition, move.category, attackerAbility?.physicalAttackMultiplierWhenStatused);
+  const burnMultiplier = burnDamageMultiplier(attacker.status.condition, move.category, ignoresBurnAttackPenalty(attackerAbility?.id, move.id));
   // 총대장: 엔진(hitResolution)과 같은 배율. 나와 있는 포켓몬은 등장 때 센 값, 대기 포켓몬(교체 후보·파티 대면표)은
   // "지금 나온다면" 셀 값 — 같은 편 기절 수 — 으로 본다.
   const overlordMultiplier = supremeOverlordMultiplier(attackerAbility, supremeOverlordCountFor(state, attacker));
@@ -348,6 +347,9 @@ function estimateMoveHitsCore(ctx: MoveHitContext, baseMove: Move): MoveHitEstim
   // 늦게 행동하면 2배)은 후공 여부 그대로(ver.1.9 6-1 — 이전엔 AI가 항상 기본 위력으로 봤다).
   const avalancheMultiplier =
     move.conditionalDoublePower === "took-damage-this-turn" && attackerMovesSecond ? 1 + targetAttackChance : 1;
+  // 돌림노래(8.3 A2): 후공이면 상대가 이번 턴 돌림노래를 고를 확률만큼 2배를 기대 위력으로 섞는다(눈사태와 같은 방식). 선공이면 상대가 뒤에 쓰므로 영향 없다.
+  // (AI가 선공일 때 상대 돌림노래가 2배가 되는 위협 증가는 평가하지 않는다 — 8.3 백로그 후속 후보)
+  const echoMultiplier = move.doublesPowerAfterEchoThisTurn && attackerMovesSecond ? 1 + echoChanceOf(state, defender, attacker) : 1;
   // 애널라이즈(ver.1.9 A5): 후공이면 위력 ×1.3 — 엔진과 같은 판정(대상보다 늦게 행동)
   const analyticMultiplier = attackerMovesSecond ? (attackerAbility?.powerMultiplierWhenMovingLast ?? 1) : 1;
 
@@ -356,7 +358,8 @@ function estimateMoveHitsCore(ctx: MoveHitContext, baseMove: Move): MoveHitEstim
     defenderStages: defender.stages,
     weather: state.weather,
     field: state.field,
-    screen: attackerAbility?.bypassesScreensAndSubstitute ? undefined : screenFor(defenderSide, move.category),
+    // 벽 깨기 기술(깨트리기·사이코팽·레이징불)은 데미지 계산 전에 벽을 지우므로 자기 피해가 벽에 줄지 않는다(8.3 D3-fix-25)
+    screen: attackerAbility?.bypassesScreensAndSubstitute || move.breaksScreensOnHit ? undefined : screenFor(defenderSide, move.category),
     multiHitCount: move.multiHitPowers ? move.multiHitPowers.length : move.minHits !== undefined && move.maxHits !== undefined ? move.maxHits : undefined,
     stockpileCount: attacker.stockpileCount ?? 0,
     attackerHpFraction: attacker.currentHp / attacker.maxHp,
@@ -365,14 +368,20 @@ function estimateMoveHitsCore(ctx: MoveHitContext, baseMove: Move): MoveHitEstim
     defenderHasStatusCondition: !!defender.status.condition,
     attackerStatus: attacker.status.condition,
     defenderStatus: defender.status.condition,
+    // 자이로볼·일렉트릭볼 위력의 스피드 입력(8.3 D3-fix-12): 실제 state의 순풍·곡예(상태 ∧ 도구 없음)를 넘긴다 — 기존 AI 정책(실제 state를 읽음) 그대로
+    attackerTailwind: tailwindActiveFor(state, attacker),
+    defenderTailwind: tailwindActiveFor(state, defender),
+    attackerUnburden: !!attacker.unburdenActive && !attacker.currentItemId,
+    defenderUnburden: !!defender.unburdenActive && !defender.currentItemId,
     attackerMovesLast: move.conditionalDoublePower === "moves-after-target" && attackerMovesSecond,
     // 분풀이(이번 턴 능력 하락)·승부굳히기(이번 턴 대상이 이미 데미지)는 결정 시점(턴 시작 전)엔 알 수 없어 기본 위력으로 본다
     // 누르기 등 작아지기 보너스: 대상이 이번 배틀에서 작아지기를 썼으면(엔진과 같은 기록)
-    defenderMinimized: !!defender.usedMoveIds?.["작아지기"],
+    defenderMinimized: !!defender.minimized,
     defenderItemConsumed: !!defender.itemConsumed,
     attackerRuntime: runtimeOf(attacker, ctx.attackerTypes, state),
     defenderRuntime: runtimeOf(defender, defenderTypes, state),
-    extraOffenseMultiplier: ownTypeBoost * electroBoost * burnMultiplier * overlordMultiplier * avalancheMultiplier * analyticMultiplier,
+    extraAttackStatMultiplier: ownTypeBoost * gutsMultiplier,
+    extraOffenseMultiplier: electroBoost * burnMultiplier * overlordMultiplier * avalancheMultiplier * echoMultiplier * analyticMultiplier,
     skipVerdict: true,
   };
   const result = evaluateSlotMatchup(attacker.slot, move, defender.slot, matchupOptions);
@@ -398,11 +407,16 @@ function estimateMoveHitsCore(ctx: MoveHitContext, baseMove: Move): MoveHitEstim
   const bonusParts = failedBonus ? variant({ attackerMoveFailedLastTurn: true }) : undefined;
   const bonusCrit = failedBonus && critParts ? variant({ critical: true, attackerMoveFailedLastTurn: true }) : undefined;
   const afterFirst = (p: DamageParts | undefined) => (p ? { ...p, firstHitFinalMultiplier: undefined } : undefined);
+  // 탁쳐서떨구기(fix-79): 첫 사용에 도구를 떨어뜨리면(점착 제외 — 틀깨기는 defenderAbility에서 이미 지워짐) 둘째 사용부터 ×1.5가 없다
+  const knocksOff = !!move.targetItemPowerMultiplier && !defenderAbility?.preventsItemLoss &&
+    getKnockOffPowerMultiplier(move, defender.currentItemId ? getItem(defender.currentItemId) : undefined, false, defender.slot.pokemonId) !== 1;
+  const restParts = knocksOff ? (variant({ defenderItemConsumed: true }) ?? parts) : parts;
+  const restCritParts = knocksOff && critParts ? variant({ critical: true, defenderItemConsumed: true }) : critParts;
   const model: KillModel = {
     first: bonusParts ?? parts,
-    rest: afterFirst(parts)!,
+    rest: afterFirst(restParts)!,
     firstCrit: bonusCrit ?? critParts,
-    restCrit: afterFirst(critParts),
+    restCrit: afterFirst(restCritParts),
     critChance: critParts ? Math.min(1, critP) : 0,
     defenseStat: result.defenseStat,
     hitCounts,

@@ -1,0 +1,48 @@
+diff --git a/src/lib/battle/hitResolution.ts b/src/lib/battle/hitResolution.ts
+index cf2a69bf..5822092f 100644
+--- a/src/lib/battle/hitResolution.ts
++++ b/src/lib/battle/hitResolution.ts
+@@ -991,6 +991,14 @@ function resolveMainHit(c: HitCtx) {
+   }
+ }
+ 
++/** 반격 피해를 일반 데미지와 같은 대타·탈 경로(applyDamageToDefender)로 넣는다 — 대타를 맞히면 대타가 깎인 양이 피해다(Showdown 대타 onTryPrimaryHit, 8.3 D3-fix-94·E10-17) */
++function applyCounterDamage(c: HitCtx, amount: number) {
++  c.applyDamageToDefender(amount);
++  c.counterDamage = c.actualDamageDealt;
++  c.damage = c.counterDamage;
++  c.damagePercent = c.counterDamage / c.defender.maxHp;
++}
++
+ /** 떨어뜨리기·미러코트/카운터·앙갚음·부자유친 같은 후속 데미지 */
+ function resolveCountersAndFollowUp(c: HitCtx) {
+ 
+@@ -1012,11 +1020,7 @@ function resolveCountersAndFollowUp(c: HitCtx) {
+     if (taken <= 0 || c.defender.types.includes(immuneType)) {
+       c.counterFailed = true;
+     } else {
+-      c.counterDamage = Math.min(c.defender.currentHp, taken * 2);
+-      c.defender.currentHp -= c.counterDamage;
+-      c.damage = c.counterDamage;
+-      c.actualDamageDealt = c.counterDamage;
+-      c.damagePercent = c.counterDamage / c.defender.maxHp;
++      applyCounterDamage(c, taken * 2);
+     }
+   }
+ 
+@@ -1028,14 +1032,7 @@ function resolveCountersAndFollowUp(c: HitCtx) {
+     if (taken <= 0) {
+       c.counterFailed = true;
+     } else {
+-      c.counterDamage = Math.min(
+-        c.defender.currentHp,
+-        Math.floor(taken * c.effectiveMove.countersAllCategories.multiplier),
+-      );
+-      c.defender.currentHp -= c.counterDamage;
+-      c.damage = c.counterDamage;
+-      c.actualDamageDealt = c.counterDamage;
+-      c.damagePercent = c.counterDamage / c.defender.maxHp;
++      applyCounterDamage(c, Math.floor(taken * c.effectiveMove.countersAllCategories.multiplier));
+     }
+   }
+ 

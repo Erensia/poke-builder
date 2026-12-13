@@ -1,5 +1,7 @@
 # Phase 5 기획 — 특성 전투 로직 확장 & 1v1 범위 내 잔여 메커니즘 (완료)
 
+> **정정(8.3 B9, 2026-11-13)**: 이 문서의 관통드릴 설명("방어 랭크 상승분 무시 + 최소 1/4 보장")은 틀린 해석이었다. 관통드릴은 접촉기가 방어류를 뚫고 데미지 ×0.25인 특성이다(`8.3-B9-관통드릴정정설계.md`). 아래 본문은 이력으로 남긴다.
+
 > 이어서 읽기: [Phase 4.5 기획](phase4.5-plan.md)
 > Phase 4.5에서 로스터 확장(§1)·사이드 메뉴 활성화(§2)·필드 개별 기술 상호작용(§3)·도구 개별 효과(§4)를 마쳤다. 남은 건 외부 확인만 하면 되는 항목(§5)뿐이라 그건 Phase 4.5 안에서 마저 처리하기로 했고, 이 문서는 그 대신 "확인"이 아니라 "새 엔진 인프라를 여러 개 새로 만들어야 하는" 대규모 항목들을 모아서 분리한 것이다(사용자 지시).
 
@@ -75,7 +77,7 @@ abilities.json은 처음 발견 당시(라이츄 추가 시점) 54개였지만 �
 **"날씨 조건부 스탯 배율/회복" — 완료.** 여섯 특성이 실제로는 세 가지 다른 훅으로 갈렸다:
 - **엽록소(쾌청)·쓱쓱(비)·모래헤치기(모래바람)**: `Ability.weatherSpeedMultiplier`(`{ weather, multiplier }`) 신설. `runTurn`의 스피드 계산(구애스카프·상태이상 배율과 같은 줄)에 `getWeatherSpeedMultiplier` 헬퍼로 곱해 넣었다. 이상해꽃·리자몽(대조군)으로 쾌청에서 순서가 뒤집히는 것까지 확인.
 - **젖은접시(비, 매턴 1/16 회복)**: `Ability.weatherEndOfTurnHealDenominator` 신설, 턴 종료 처리에 먹다남은음식과 같은 자리(별개 축이라 같은 턴에 중복 발동 가능)에 새 블록 추가. `EndOfTurnLogEntry`에 `abilityWeatherHeal`/`abilityWeatherHealAbilityName` 필드와 로그 문구도 같이 넣었다.
-- **선파워(쾌청, 특수공격 1.5배)**: 원문 설명에 본가의 "매턴 HP 1/8 소모" 페널티가 없어서 그 부분은 구현하지 않고, 기존 `modifiers`(offense)에 `weatherIs: "쾌청"`과 새로 만든 `moveCategoryIn: ["special"]`(물리기엔 영향 없어야 해서 이상한비늘 때 만든 필드를 offense에도 재사용)만 얹어 끝냈다. 리자몽으로 특수기 158 vs 무날씨 105(≈1.5배), 물리기는 13 vs 13(무관)으로 확인.
+- **선파워(쾌청, 특수공격 1.5배)**: 원문 설명에 본가의 "매턴 HP 1/8 소모" 페널티가 없어서 그 부분은 구현하지 않고, 기존 `modifiers`(offense)에 `weatherIs: "쾌청"`과 새로 만든 `moveCategoryIn: ["special"]`(물리기엔 영향 없어야 해서 이상한비늘 때 만든 필드를 offense에도 재사용)만 얹어 끝냈다. 리자몽으로 특수기 158 vs 무날씨 105(≈1.5배), 물리기는 13 vs 13(무관)으로 확인. **→ 8.3 D3-fix-73에서 사용자 확인(2026-12-01, 포챔스는 실제로 HP를 잃는다)으로 `weatherEndOfTurnDamageDenominator`(쾌청, 1/8)를 구현했다.**
 - **모래숨기(모래바람, 회피율 20%)**: `battleSimulator.ts`에 그대로 남아있던 "모래숨기 같은 특성 쪽 배율은 아직 없음" TODO 주석이 바로 이 항목이었다. `Ability.weatherOpponentAccuracyMultiplier`(`{ weather, multiplier: 0.8 }`) 신설, 기존 `computeHitChance`의 `extraMultiplier`(반짝가루·광각렌즈·포커스렌즈와 같은 자리)에 곱해 넣었다 — 그 함수 doc 주석에 이미 "모래숨기(0.8)"이 예시로 적혀 있었을 만큼 처음부터 이 확장을 염두에 두고 설계돼 있었다. 한카리아스로 80% 명중 경계값(roll 0.75 명중/0.85 빗나감) 확인.
 
 **"자신 랭크 하락/풀죽음 시 발동" — 완료.**
@@ -183,9 +185,9 @@ abilities.json은 처음 발견 당시(라이츄 추가 시점) 54개였지만 �
 - **흑안개**: `Move.resetsAllStages` 신설. 명중 시 양쪽의 5스탯 랭크 + 명중률/회피율 랭크를 `NEUTRAL_STAGES`/`NEUTRAL_ACCURACY_STAGES`로 리셋(급소율은 별개 축이라 제외). `ActionLogEntry.resetAllStages` + 로그 문구 추가. 임의로 세팅한 양쪽 랭크(공격+3/방어-2/스피드+4/회피+2)가 한 방에 전부 0으로 돌아가는 것 확인.
 - **대타출동**: 예상보다 손이 많이 갔다 — 이 시뮬레이터에 "공격을 대신 맞아주는 자기 전용 HP 풀" 축 자체가 없었다.
   - `Move.setsSubstitute` 신설. 사용 시 `Math.floor(maxHp / 4)`만큼 HP를 깎아 `BattleFighterState.substituteHp`로 세운다. 이미 대타가 있거나(중복 실패), 그 비용보다 현재 HP가 많지 않으면(자신이 기절하거나 대타 HP가 0 이하가 되는 경우) 실패.
-  - **데미지 흡수**: `blockedBySubstitute`(대타가 있고 소리 계열이 아님) 상태면 `resolveHit`의 세 데미지 경로(고정데미지/다단히트/단일타) 전부 `applyDamageToDefender`를 거쳐 실제 HP 대신 `substituteHp`에서 깎인다. 초과분은 사라지고(본가 규칙), 다단히트 도중 대타가 깨지면(`substituteBroke`) 남은 타수는 진행하지 않는다(기절과 같은 축).
+  - **데미지 흡수**: `blockedBySubstitute`(대타가 있고 소리 계열이 아님) 상태면 `resolveHit`의 세 데미지 경로(고정데미지/다단히트/단일타) 전부 `applyDamageToDefender`를 거쳐 실제 HP 대신 `substituteHp`에서 깎인다. 초과분은 사라지고(본가 규칙), 다단히트 도중 대타가 깨져도 남은 타는 본체를 친다(8.3 D3-fix-84에서 정정 — 당시에는 `substituteBroke`로 남은 타수를 멈췄다)(기절과 같은 축).
   - **부가효과 완전 무산**: 황금몸(`blockedByGoodAsGold`)과 정확히 같은 5개 지점(상태이상 부여·랭크/명중회피/급소 변화·행동방해)에 `blockedBySubstitute`를 합친 `opponentEffectsBlocked` 플래그를 재사용해서, 데미지기든 변화기든 상대를 겨냥한 부가효과가 전부 무산되도록 확장했다. 소리 계열(`classification: ["소리"]`) 기술은 대타를 무시하고 본체에 직접 적중 — 데미지·부가효과 둘 다 정상 적용.
-  - **특성 트리거 차단**: 대타를 맞힌 건 인형에 닿은 것이지 실제 상대에게 닿은 게 아니라는 본가 규칙대로, `triggerAbilityHitEffect`(정전기·까칠한피부 등)는 `blockedBySubstitute`면 아예 판정하지 않는다. `absorbsType`(타오르는불꽃·피뢰침, 타입 면역이 대타보다 먼저 걸리는 축)은 대타와 무관하게 그대로 작동.
+  - **특성 트리거 차단**: 대타를 맞힌 건 인형에 닿은 것이지 실제 상대에게 닿은 게 아니라는 본가 규칙대로, `triggerAbilityHitEffect`(정전기·까칠한피부 등)는 이번 타가 대타에 흡수됐으면(`subAbsorbedThisHit`, 8.3 D3-fix-84에서 정정 — 당시에는 행동 전체 `blockedBySubstitute`) 판정하지 않는다. `absorbsType`(타오르는불꽃·피뢰침, 타입 면역이 대타보다 먼저 걸리는 축)은 대타와 무관하게 그대로 작동.
   - UI: 상태 태그에 "대타 HP N" 칩 추가, 로그에 "대타를 세웠다!"/"이미 대타가 있거나 HP가 부족해 실패!"/"대타가 대신 맞았다!"/"대타가 깨졌다!" 문구 추가.
   - 스모크 테스트 5케이스(HP 소모량, 데미지 흡수+깨짐+본체 무사, 상태이상 완전 무산, 소리 기술 관통, 접촉 특성 미발동)로 전부 확인. 틈새포착(대타 무시 공격)의 선행조건이 이걸로 갖춰졌다 — 틈새포착 자체는 아직 §4-1에 남아있음.
 

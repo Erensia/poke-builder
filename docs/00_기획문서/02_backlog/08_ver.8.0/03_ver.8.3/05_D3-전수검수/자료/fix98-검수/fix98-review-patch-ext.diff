@@ -1,0 +1,124 @@
+diff --git a/src/lib/battle/ai/moveDamage.ts b/src/lib/battle/ai/moveDamage.ts
+index 979da9d..5a588b0 100644
+--- a/src/lib/battle/ai/moveDamage.ts
++++ b/src/lib/battle/ai/moveDamage.ts
+@@ -228,7 +228,7 @@ function selfHpRateOf(ctx: MoveHitContext, move: Move, estimate: MoveHitEstimate
+   const lifeOrb = attackerItem?.selfRecoilFractionOfMaxHp;
+   const sheerForce = !!attackerAbility?.tradesSecondaryEffectForPower && hasSheerForceSecondaryEffect(move);
+   if (lifeOrb && !magicGuard && !sheerForce) loss += hit * maxHp * lifeOrb;
+-  if ((move.makesContact ?? false) && !magicGuard) {
++  if ((move.makesContact ?? false) && !magicGuard && !attackerAbility?.movesIgnoreContact) {
+     let perHit = 0;
+     if (defenderItem?.contactAttackerDamageDenominator) perHit += maxHp / defenderItem.contactAttackerDamageDenominator;
+     const trigger = defenderAbility?.hitTrigger;
+@@ -240,7 +240,8 @@ function selfHpRateOf(ctx: MoveHitContext, move: Move, estimate: MoveHitEstimate
+   if (move.drainFraction !== undefined) {
+     // 해감액 피해는 큰뿌리 보정 전 값(8.3 D3-fix-81, Showdown liquidooze.onSourceTryHeal은 보정 전 damage를 쓴다)
+     const drained = dealt * move.drainFraction;
+-    loss += defenderAbility?.reverseDrainHealsToDamage ? drained : -drained * getDrainHealMultiplier(attackerItem);
++    // 매직가드는 해감액 피해를 받지 않는다(회복도 없음 — 엔진 applyDrainHeal과 같게)
++    loss += defenderAbility?.reverseDrainHealsToDamage ? (magicGuard ? 0 : drained) : -drained * getDrainHealMultiplier(attackerItem);
+   }
+   if (attackerItem?.damageDealtHealDenominator) loss -= dealt / attackerItem.damageDealtHealDenominator;
+   return loss / maxHp;
+diff --git a/src/lib/battle/ai/turnRates.ts b/src/lib/battle/ai/turnRates.ts
+index cdc2ce6..c6d2fc2 100644
+--- a/src/lib/battle/ai/turnRates.ts
++++ b/src/lib/battle/ai/turnRates.ts
+@@ -228,7 +228,8 @@ function volatileResidualFraction(fighter: BattleFighterState, hp: number, oppon
+     const opponentAbility = abilityOf(opponent);
+     if (!opponentAbility?.negatesIndirectDamage) {
+       const drained = Math.floor(opponent.maxHp / LEECH_SEED_DENOMINATOR);
+-      damage += opponentAbility?.reverseDrainHealsToDamage ? drained : -drained;
++      // 해감액 피해는 매직가드면 없다(회복도 없음 — finishTurn applyLeechSeedDamage와 같게, 8.3 D3-fix-98)
++      damage += opponentAbility?.reverseDrainHealsToDamage ? (ability?.negatesIndirectDamage ? 0 : drained) : -drained;
+     }
+   }
+   return damage / hp;
+diff --git a/src/lib/battle/finishTurn.ts b/src/lib/battle/finishTurn.ts
+index b92a599..db37e19 100644
+--- a/src/lib/battle/finishTurn.ts
++++ b/src/lib/battle/finishTurn.ts
+@@ -190,7 +190,9 @@ function applyLeechSeedDamage(ctx: EndOfTurnFighterContext): void {
+   const healer = state[opponentKey(key)];
+   if (seedDamage > 0 && !isFainted(healer) && !hasVolatile(healer.volatile, "healBlock")) {
+     if (fighterAbility?.reverseDrainHealsToDamage) {
+-      // 해감액: 씨뿌리기로 빨아들이려던 상대가 회복 대신 같은 양의 데미지를 입는다.
++      // 해감액: 씨뿌리기로 빨아들이려던 상대가 회복 대신 같은 양의 데미지를 입는다. 매직가드면 피해도 회복도 없다(Showdown magicguard.onDamage, 8.3 D3-fix-98)
++      const healerAbility = healer.effectiveAbilityId ? getAbility(healer.effectiveAbilityId) : undefined;
++      if (healerAbility?.negatesIndirectDamage) return;
+       const oozeDmg = Math.min(healer.currentHp, seedDamage);
+       healer.currentHp -= oozeDmg;
+       endOfTurn.push({
+diff --git a/src/lib/battle/preHitEffects.ts b/src/lib/battle/preHitEffects.ts
+index 8df6702..fededda 100644
+--- a/src/lib/battle/preHitEffects.ts
++++ b/src/lib/battle/preHitEffects.ts
+@@ -122,22 +122,26 @@ interface PreHitCtx {
+   protectContactInflictedStatus: StatusConditionState["condition"] | undefined;
+ }
+ 
+-/** 송전·오라휠 타입, 틀깨기·원격·긴장감·곡예 등 이번 행동에 쓸 특성 바인딩 준비 */
+-function setupAbilityBindings(c: PreHitCtx) {
+-
++/**
++ * 이번 행동의 c.move 치환(송전 타입·오라휠 모양 타입·원격 접촉 제거). 잠꼬대·흉내쟁이가 c.move를 바꾼 뒤에도 다시 부른다 —
++ * Showdown은 부른 기술도 useMove의 ModifyType·ModifyMove를 다시 거친다(8.3 D3-fix-98). 같은 치환을 두 번 해도 결과가 같다.
++ */
++function rewriteMoveForAction(c: PreHitCtx) {
+   // 송전: 지난(같은 턴 먼저 움직인) 상대가 송전을 성공시켰으면 이번 공격의 타입이 전기로 강제된다.
+   // 자속·상성 전부 새 타입 기준으로 계산되도록 여기서 move 자체를 갈아끼운다(변화기는 제외).
+   if (c.attacker.moveTypeOverrideThisTurn && c.move.category !== "status" && c.move.type !== null) {
+     c.move = { ...c.move, type: c.attacker.moveTypeOverrideThisTurn };
+   }
+-
+   // 오라휠(모르페코): 꼬르륵스위치 모양에 따라 타입을 전기/악으로 바꾼다(모양 없으면 full=전기).
+   if (c.move.hungerSwitchType) {
+-    c.move = {
+-      ...c.move,
+-      type: c.attacker.hungerMode === "hangry" ? c.move.hungerSwitchType.hangry : c.move.hungerSwitchType.full,
+-    };
++    c.move = { ...c.move, type: c.attacker.hungerMode === "hangry" ? c.move.hungerSwitchType.hangry : c.move.hungerSwitchType.full };
+   }
++  // 원격: 접촉 판정을 지운다. 접촉 조건은 대부분 effectiveMove(resolveMoveContext가 다시 지운다)를 보고, c.move는 부리캐논 화상이 본다.
++  if (c.attackerAbility?.movesIgnoreContact && c.move.makesContact) c.move = { ...c.move, makesContact: false };
++}
++
++/** 송전·오라휠 타입, 틀깨기·원격·긴장감·곡예 등 이번 행동에 쓸 특성 바인딩 준비 */
++function setupAbilityBindings(c: PreHitCtx) {
+ 
+   // 일찍기상(잠듦 해제 확률 스케줄에 필요)·습기(자폭기 차단, 아래 0번)는 상태이상 판정보다도
+   // 먼저 필요해서, attackerAbility/defenderAbility 전체를 원래보다 앞당겨 여기서 구해둔다.
+@@ -154,9 +158,7 @@ function setupAbilityBindings(c: PreHitCtx) {
+   // 원격(Long Reach): 공격측이 이 특성이면 이번 기술의 접촉 판정을 통째로 없앤다. 이후 아래
+   // 모든 접촉 조건(hitTrigger·록키헬멧·단단한발톱·킹실드 접촉 페널티·부리캐논 화상 등)이
+   // effectiveMove/move의 makesContact를 보므로, 여기서 move를 갈아끼우면 전부 자동 반영된다.
+-  if (c.attackerAbility?.movesIgnoreContact && c.move.makesContact) {
+-    c.move = { ...c.move, makesContact: false };
+-  }
++  rewriteMoveForAction(c);
+ 
+   // 긴장감: "이 특성을 가진 쪽의 상대"가 나무열매를 못 쓴다 — 방향이 헷갈리기 쉬운데, 내(공격측)
+   // 나무열매가 막히는 건 상대(방어측)가 긴장감을 가졌을 때고, 상대(방어측) 나무열매가 막히는 건
+@@ -701,6 +703,8 @@ function handleChargeAndCopyMoves(c: PreHitCtx) {
+     c.move = copied;
+   }
+ 
++  rewriteMoveForAction(c);
++
+   // 잠꼬대·흉내쟁이가 부른 기술은 위 게이트를 거치지 않았으므로 쓰러진 대상에 대해 한 번 더 판정한다(8.3 D3-fix-56 R-i). 부른 기술 이름은 로그에 남긴다.
+   if (c.sleepTalkCalledMoveName || c.copycatCalledMoveName) {
+     const r = noTargetGate(c, true, { sleepTalkCalledMoveName: c.sleepTalkCalledMoveName, copycatCalledMoveName: c.copycatCalledMoveName });
+diff --git a/src/lib/moveContext.ts b/src/lib/moveContext.ts
+index 3facb63..0498336 100644
+--- a/src/lib/moveContext.ts
++++ b/src/lib/moveContext.ts
+@@ -72,6 +72,8 @@ export function resolveMoveContext(
+   defenderAbility: Ability | undefined,
+   options: MoveContextOptions = {},
+ ): MoveContext {
++  // 원격(Showdown longreach.onModifyMove): 접촉 판정을 지운다. 엔진 피해·평가기·AI가 모두 이 함수를 지나고, 셸암즈의 물리 판정보다도 뒤다(8.3 D3-fix-98)
++  if (attackerAbility?.movesIgnoreContact && move.makesContact) move = { ...move, makesContact: false };
+   const { weather, defenderItem, attackerHpFraction, defenderHpIsFull = true, defenderHasStatusCondition = false, field, defenderGrounded, attackerItem, attackerSpeciesId } = options;
+   const abilityOffense = resolveAbilityOffense(attackerAbility, move, weather, attackerHpFraction);
+   const effectiveMove = abilityOffense.overrideMoveType ? { ...move, type: abilityOffense.overrideMoveType } : move;

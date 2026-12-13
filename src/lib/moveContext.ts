@@ -6,6 +6,8 @@ import type { WeatherKind } from "../types/weather";
 import type { FieldKind } from "../types/field";
 import { resolveAbilityOffense, resolveAbilityDefense, resolveStabMultiplier } from "./abilityModifiers";
 import { getEffectiveness } from "./typeEffectiveness";
+import { needsLivingTarget } from "./fieldEffects";
+import { getItemAttackStatMultiplier } from "./itemEffects";
 
 /**
  * 기술 하나가 공격측→방어측으로 나갈 때 항상 필요한 배율/실효 기술을 한 번에 계산한다.
@@ -58,6 +60,9 @@ interface MoveContextOptions {
    * 공중(비행·부유·풍선·전자부유)이면 면역, 땅(중력·떨어뜨리기·검은철구)이면 비행 타입이어도 맞는다. 안 넘기면 기존 판정.
    */
   defenderGrounded?: boolean;
+  /** 전기구슬(종 한정 공격 스탯 배율)용 공격측 실효 도구·종 */
+  attackerItem?: Item;
+  attackerSpeciesId?: string;
 }
 
 export function resolveMoveContext(
@@ -67,7 +72,9 @@ export function resolveMoveContext(
   defenderAbility: Ability | undefined,
   options: MoveContextOptions = {},
 ): MoveContext {
-  const { weather, defenderItem, attackerHpFraction, defenderHpIsFull = true, defenderHasStatusCondition = false, field, defenderGrounded } = options;
+  // 원격(Showdown longreach.onModifyMove): 접촉 판정을 지운다. 엔진 피해·평가기·AI가 모두 이 함수를 지나고, 셸암즈의 물리 판정보다도 뒤다(8.3 D3-fix-98)
+  if (attackerAbility?.movesIgnoreContact && move.makesContact) move = { ...move, makesContact: false };
+  const { weather, defenderItem, attackerHpFraction, defenderHpIsFull = true, defenderHasStatusCondition = false, field, defenderGrounded, attackerItem, attackerSpeciesId } = options;
   const abilityOffense = resolveAbilityOffense(attackerAbility, move, weather, attackerHpFraction);
   const effectiveMove = abilityOffense.overrideMoveType ? { ...move, type: abilityOffense.overrideMoveType } : move;
 
@@ -97,7 +104,8 @@ export function resolveMoveContext(
   // 없던 면역을 스스로 얻는다. 상성표를 거치지 않고 무조건 0배로 덮어쓴다 — 카테고리 무관(상태이상
   // 기술도 흡수). 틀깨기류(공격측이 방어측 특성 자체를 무시)는 아직 이 로스터에 없어 충돌을
   // 고려하지 않았다(Phase 5 §1 잔여 항목, 나중에 붙이면 여기서 우선순위를 다시 봐야 함).
-  const absorbedByDefenderAbility = !!(effectiveMove.type && effectiveMove.type === defenderAbility?.absorbsType?.type);
+  // 8.3 D3-fix-47 E8-22: 흡수는 "사용자 이외의 포켓몬을 겨냥한 기술"(데미지 기술 ∪ 상대 대상 변화기)에만 반응한다 — 날씨·필드·설치물·자기 대상 기술은 제외(Showdown `onTryHit`).
+  const absorbedByDefenderAbility = !!(effectiveMove.type && effectiveMove.type === defenderAbility?.absorbsType?.type && needsLivingTarget(effectiveMove));
   // 부유: 방어측이 원래 없던 면역을 스스로 얻는다(bypassImmunity와 반대 방향). bypassImmunity가
   // 이미 참이면(배짱류·검은철구) 이 면역은 뚫린 것으로 취급 — 위 두 경로가 이 필드보다 우선한다.
   // 풍선(Item.grantsGroundImmunity)도 같은 축의 땅타입 한정 버전 — 터지면(배틀 엔진이
@@ -158,10 +166,11 @@ export function resolveMoveContext(
     abilityDefenseMultiplier *= superEffectiveShare;
   }
 
+  const itemStat = getItemAttackStatMultiplier(attackerItem, attackerSpeciesId, effectiveMove.category);
   return {
     effectiveMove,
-    abilityOffenseMultiplier: abilityOffense.multiplier * auraMultiplier,
-    statOffenseMultiplier: abilityOffense.statMultiplier,
+    abilityOffenseMultiplier: abilityOffense.multiplier * auraMultiplier * itemStat,
+    statOffenseMultiplier: abilityOffense.statMultiplier * itemStat,
     abilityDefenseMultiplier,
     finalDefenseMultiplier,
     stabMultiplier,

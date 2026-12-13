@@ -3,7 +3,7 @@ import type { PokemonType } from "../types/pokemon-type";
 import type { BaseStats } from "../types/stats";
 import type { Ability } from "../types/ability";
 import type { PokemonGender } from "../types/pokemon";
-import { integerHitDamage } from "./damageFormula";
+import { chain4096, integerHitDamage, modify4096 } from "./damageFormula";
 import { BATTLE_STAT_KEYS, NEUTRAL_STAGES, type StatStages } from "../types/battleStats";
 
 /**
@@ -17,9 +17,47 @@ export function rankStageMultiplier(stage: number, k = 2): number {
   return (k + Math.max(0, clamped)) / (k - Math.min(0, clamped));
 }
 
-/** 스피드 랭크까지 반영한 실질 스피드. 턴 순서 계산에 사용 */
-export function computeEffectiveSpeed(realSpeed: number, stages: StatStages = NEUTRAL_STAGES): number {
-  return realSpeed * rankStageMultiplier(stages.spe);
+/**
+ * 랭크 적용(Showdown `getStat`): 랭크 ≥ 0이면 `floor(스탯 × (2+b)/2)`, 아니면 `floor(스탯 × 2/(2−b))`. 정수끼리의 곱·나눗셈이라 부동소수점 보정이 필요 없다.
+ * 실능치 칩 표시와 스피드 계산이 같은 절삭을 쓴다.
+ */
+export function applyRankStage(stat: number, stage: number): number {
+  const b = Math.max(-6, Math.min(6, stage));
+  return b >= 0 ? Math.floor((stat * (2 + b)) / 2) : Math.floor((stat * 2) / (2 - b));
+}
+
+/**
+ * 데미지 계산에 실제로 쓰는 랭크 — 천진·랭크 무시 기술(성스러운칼·DD래리어트). 엔진과 평가기 공용(8.3 F12).
+ * 속임수의 상대 공격 랭크는 "공격 랭크"라 공격 쪽 규칙(방어자 천진이면 무시)을 따른다. defenderAbility는 틀깨기를 거친 값.
+ * 혼란 자해에는 쓰지 않는다(공격자=방어자라 자기 랭크까지 지운다).
+ */
+export function damageStages(
+  attackerAbility: Ability | undefined,
+  defenderAbility: Ability | undefined,
+  move: Move,
+  attackerStages: StatStages,
+  defenderStages: StatStages,
+): { attackerStages: StatStages; defenderStages: StatStages } {
+  const ignoresOffense = !!defenderAbility?.ignoresOpponentStatStagesInDamage;
+  const ignoresDefense = !!attackerAbility?.ignoresOpponentStatStagesInDamage || !!move.ignoresDefenderStatStagesInDamage;
+  const defense = ignoresDefense ? NEUTRAL_STAGES : defenderStages;
+  return {
+    attackerStages: ignoresOffense ? NEUTRAL_STAGES : attackerStages,
+    defenderStages: move.usesTargetAttackStat ? { ...defense, atk: ignoresOffense ? 0 : defenderStages.atk } : defense,
+  };
+}
+
+/**
+ * 실효 스피드 — Showdown `getStat('spe')`와 같은 정수 파이프라인(8.3 D3-fix-11, 사용자 결정 "따라간다"):
+ * ① 랭크 `floor` ② 보정(구애스카프·철구·순풍·날씨 특성·서핑테일·곡예·속보)을 4096 체인으로 묶어 `modify` 한 번(0.5는 내림) ③ 마비는 체인 뒤 `floor(×50/100)`.
+ * 상한 10000은 이론상 최대 ≈ 6,048이라 도달 불가라 넣지 않는다(새 보정이 생기면 한 줄). 순서 판정·AI·매치업이 이 함수 하나를 쓴다.
+ */
+export function computeSpeedStat(p: { baseSpe: number; stage: number; multipliers: readonly number[]; halvedByParalysis: boolean }): number {
+  let s = applyRankStage(p.baseSpe, p.stage);
+  const chained = chain4096("other", ...p.multipliers);
+  if (chained !== 1) s = modify4096(s, chained);
+  if (p.halvedByParalysis) s = Math.floor((s * 50) / 100);
+  return s;
 }
 
 /**
@@ -58,45 +96,42 @@ export function hustleDamageMultiplier(category: MoveCategory | null, ability: A
 }
 
 /**
- * 리플렉터/빛의장막(카테고리 전용)·오로라베일(물리·특수 공통)이 동시에 걸려있을 수 있는 축을
- * 곱셈으로 합산한다 — 급소·틈새포착 등 "스크린을 아예 무시할지"는 호출부가 각자의 상태 모양에
- * 맞춰 미리 판정해서 두 불리언으로 넘긴다(배틀 엔진은 진영 상태 그대로, matchupEvaluator는
- * 1턴 스냅샷의 단일 screen 옵션에서 도출 — 입력 모양이 달라 이 부분만은 각자 유지).
+ * 리플렉터/빛의장막(카테고리 전용)·오로라베일(물리·특수 공통)의 경감 배수. **하나라도 걸려 있으면 ×2 한 번**이고 겹치지 않는다
+ * (8.3 D3-fix-24 — Showdown `auroraveil.onAnyModifyDamage`: 해당 분류의 벽이 이미 있으면 오로라베일은 추가 경감 없음. 옛 구현은 곱으로 ×4였다).
+ * 급소·틈새포착 등 "스크린을 아예 무시할지"는 호출부가 각자의 상태 모양에 맞춰 미리 판정해서 두 불리언으로 넘긴다(배틀 엔진은 진영 상태
+ * 그대로, matchupEvaluator는 1턴 스냅샷의 단일 screen 옵션에서 도출 — 입력 모양이 달라 이 부분만은 각자 유지).
  * 배틀 엔진(실전)·matchupEvaluator(매치업 스냅샷) 양쪽이 공유한다(ver.1.5 §5).
  */
 export function screenMultiplierFromFlags(categoryScreenActive: boolean, auroraVeilActive: boolean): number {
-  return (categoryScreenActive ? 2 : 1) * (auroraVeilActive ? 2 : 1);
+  return categoryScreenActive || auroraVeilActive ? 2 : 1;
 }
 
 /**
- * 기사회생(Reversal)·바둥바둥(Flail) 위력표 — 사용자 현재 HP 비율(%)로 갈린다(사용자 제공 수치, F-2).
- * 71~100 → 20 / 36~70 → 40 / 21~35 → 80 / 11~20 → 100 / 5~10 → 150 / 1~4 → 200.
- * (경계는 백분율 내림 기준 — 예: 35.9%는 "35 이하" 구간이 아니라 "36 이상"으로 본다.)
- * 배틀 엔진(실 HP)와 matchupEvaluator(스냅샷 HP 비율)가 공유한다.
+ * 기사회생(Reversal)·바둥바둥(Flail) 위력표 — Showdown과 같은 HP 48분할(픽셀) 구간표(8.3 D3-fix-85).
+ * ratio = max(⌊현재 HP × 48 ÷ 최대 HP⌋, 1) → 1 이하 200 / 2~4 150 / 5~9 100 / 10~16 80 / 17~32 40 / 33 이상 20.
+ * 퍼센트 구간(옛 표)은 최대 HP가 클 때 경계 근처에서 한 단계 어긋났다(예: 최대 HP 183의 HP 19·37·38·126~128).
+ * 배틀 엔진(실 HP)과 matchupEvaluator(스냅샷 HP 비율을 maxHp = 1로 넘김)가 공유한다. 정수·정수 % 입력에서는 부동소수 오차가 없어 보정을 두지 않는다.
  */
 export function reversalPowerFromHp(currentHp: number, maxHp: number): number {
-  const pct = (currentHp / maxHp) * 100;
-  if (pct > 70) return 20;
-  if (pct > 35) return 40;
-  if (pct > 20) return 80;
-  if (pct > 10) return 100;
-  if (pct > 4) return 150;
-  return 200;
+  const ratio = Math.max(Math.floor((currentHp * 48) / maxHp), 1);
+  return ratio < 2 ? 200 : ratio < 5 ? 150 : ratio < 10 ? 100 : ratio < 17 ? 80 : ratio < 33 ? 40 : 20;
 }
 
 /** 분화·해수스파우팅(ver.1.9): 위력 = max(1, ⌊최대 위력 × HP 비율⌋) */
 export function userHpScaledPowerValue(maxPower: number, hpFraction: number): number {
-  return Math.max(1, Math.floor(maxPower * Math.max(0, Math.min(1, hpFraction))));
+  // 1e-9: 150 × (97/150) = 96.999…처럼 정수 경계가 내려가지 않게(Showdown은 곱 먼저 `150 × hp / maxhp`, 8.3 D3-fix-100). 참값의 소수부는 1/최대 HP 이상이다
+  return Math.max(1, Math.floor(maxPower * Math.max(0, Math.min(1, hpFraction)) + 1e-9));
 }
 
 /**
- * 자이로볼(Gyro Ball) 위력 — 사용자 확정식: `min(150, floor(25 × (상대 실효 스피드 / 자신 실효 스피드 + 1)))`.
- * (본가의 "+1 바깥" 공식과 다르게 괄호 안에 +1.) 실효 스피드 산출(랭크·마비·도구 반영)은 호출부 몫.
- * 자신 스피드가 0 이하면(이론상) 최대 위력 150.
+ * 자이로볼(Gyro Ball) 위력 — 본가·Showdown식: `min(150, floor(25 × 상대 실효 스피드 / 자신 실효 스피드) + 1)`.
+ * 연산 순서는 소스와 같게 곱을 먼저 한다(`25 × (t/p)`로 쓰면 부동소수점 때문에 일부 쌍이 1 틀린다). 실효 스피드 산출(랭크·마비·도구 반영)은 호출부 몫.
+ * 자신 스피드가 0 이하면(이론상) Showdown처럼 위력 1.
+ * 번복 이력: 8.3 D3-fix-13(2026-11-19) 사용자 결정으로 정정. 이전 확정식 `floor(25 × (t/p + 1))`은 phase7.5-plan.md:161.
  */
 export function gyroBallPowerFromSpeeds(userEffectiveSpeed: number, targetEffectiveSpeed: number): number {
-  if (userEffectiveSpeed <= 0) return 150;
-  return Math.min(150, Math.max(1, Math.floor(25 * (targetEffectiveSpeed / userEffectiveSpeed + 1))));
+  if (userEffectiveSpeed <= 0) return 1;
+  return Math.min(150, Math.floor((25 * targetEffectiveSpeed) / userEffectiveSpeed) + 1);
 }
 
 /**
@@ -118,10 +153,15 @@ export function faintedAllyPowerValue(base: number, perAlly: number, faintedAlli
   return Math.min(300, base + perAlly * Math.max(0, faintedAllies));
 }
 
-/** 하드프레스(Hard Press, 트랙 M5) 위력 — base × 상대 남은 HP 비율(내림, 최소 1) */
+/**
+ * 하드프레스(Hard Press, 트랙 M5) 위력 — Showdown hardpress의 4096 고정소수점 식(8.3 D3-fix-86). 만피 100, 최소 1.
+ * HP 비율을 4096 단위로 내리고 위력을 곱해 반올림 근처(+2047)로 내리므로 정확한 비율 내림과 ±1 달라질 수 있다(예: 최대 HP 235의 HP 141 → 59).
+ * 엔진(실 HP)과 matchupEvaluator(HP 비율을 maxHp = 1로 넘김)가 공유한다.
+ */
 export function targetHpRatioPowerValue(base: number, currentHp: number, maxHp: number): number {
   if (maxHp <= 0) return 1;
-  return Math.max(1, Math.floor((base * currentHp) / maxHp));
+  const q = Math.floor((currentHp * 4096) / maxHp);
+  return Math.floor(Math.floor((base * (base * q) + 2047) / 4096) / base) || 1;
 }
 
 /**
@@ -278,6 +318,7 @@ export function computeOffensePower(
   return (
     attackStat *
     move.power *
+    (move.powerChainMultiplier ?? 1) *
     stab *
     typeEffectiveness *
     abilityMultiplier *
@@ -359,6 +400,8 @@ interface DamageOptions {
   abilityMultiplier?: number;
   /** 공격 스탯 단계 배율(맹화류·선파워) — 공격 스탯에 곱해 내린다. abilityMultiplier(위력 단계)에는 넣지 않는다. 생략하면 1 */
   attackStatMultiplier?: number;
+  /** 의욕: 체인이 아니라 스탯에 바로 곱한다(Showdown hustle `this.modify(atk, 1.5)`) — attackStatMultiplier 체인보다 먼저 */
+  attackStatDirectMultiplier?: number;
   itemMultiplier?: number;
   weatherMultiplier?: number;
   /** 필드(그래스/미스트/사이코/일렉트릭)로 인한 배율. 날씨와 별개 축이라 곱셈 슬롯을 따로 둔다 */
@@ -373,10 +416,12 @@ interface DamageOptions {
   finalMultiplier?: number;
   /** 급소 여부. true면 급소 배율을 곱하고, 방어측 랭크 상승/공격측 랭크 하락은 무시한다(본가 규칙) */
   isCritical?: boolean;
-  /** 급소 데미지 배율 오버라이드(스나이퍼=2.25). 생략하면 기본 CRITICAL_DAMAGE_MULTIPLIER(1.5). */
-  critDamageMultiplier?: number;
+  /** 화상 배율(0.5). 상성 직후 별도 단계로 적용한다(최종 보정 체인 앞, 8.3 D3-fix-6). 생략하면 1 */
+  burnMultiplier?: number;
   /** 0.85~1.00 사이 데미지 난수. 생략하면 1.00(최고값)으로 계산 — 최저/평균을 보고 싶으면 명시적으로 넘긴다 */
   randomRoll?: number;
+  /** 기본 피해(+2 직후) 배율 — 부자유친 둘째 타 ×0.25 */
+  bondMultiplier?: number;
 }
 
 interface DamageResult {
@@ -406,6 +451,7 @@ export function computeDamage(
     typeEffectiveness = 1,
     abilityMultiplier = 1,
     attackStatMultiplier = 1,
+    attackStatDirectMultiplier = 1,
     itemMultiplier = 1,
     weatherMultiplier = 1,
     fieldMultiplier = 1,
@@ -415,8 +461,9 @@ export function computeDamage(
     bulkMultiplier = 1,
     finalMultiplier = 1,
     isCritical = false,
-    critDamageMultiplier = CRITICAL_DAMAGE_MULTIPLIER,
+    burnMultiplier = 1,
     randomRoll = MAX_DAMAGE_ROLL,
+    bondMultiplier = 1,
   } = options;
 
   // 공격/방어 스탯 축은 카테고리 기본값 + 특수 로직 플래그(바디프레스=offensiveStatOverride,
@@ -434,7 +481,7 @@ export function computeDamage(
   const defenseMultiplier = rankStageMultiplier(isCritical ? Math.min(0, defenseStage) : defenseStage);
 
   // 공격 스탯 단계 특성(맹화류·선파워 ×1.5)은 랭크까지 내린 스탯에 곱해 다시 내린다(2.5 사용자 사례: 129×1.5=193.5 → 193)
-  const attackStat = Math.floor(rawAttackStat * attackMultiplier + 1e-9) * attackStatMultiplier;
+  const attackStat = modify4096(modify4096(Math.floor(rawAttackStat * attackMultiplier + 1e-9), attackStatDirectMultiplier), attackStatMultiplier);
 
   const stab = move.type && attackerTypes.includes(move.type) ? stabMultiplier : 1;
 
@@ -445,13 +492,16 @@ export function computeDamage(
       attackTerm: attackStat,
       defenseKey: "def",
       defenseRankMultiplier: defenseMultiplier,
-      baseMultiplier: abilityMultiplier * itemMultiplier * fieldMultiplier,
+      // 기술 자체 배율(탁쳐서떨구기)은 Showdown 우선도 0이라 체인 끝(8.3 D3-fix-100)
+      baseMultiplier: chain4096("power", abilityMultiplier, itemMultiplier, fieldMultiplier, move.powerChainMultiplier ?? 1),
       bulkMultiplier,
       weatherMultiplier,
-      critMultiplier: isCritical ? critDamageMultiplier : 1,
+      critMultiplier: isCritical ? CRITICAL_DAMAGE_MULTIPLIER : 1,
       stabMultiplier: stab,
       typeEffectiveness,
+      burnMultiplier,
       finalMultiplier,
+      bondMultiplier,
     },
     move.power,
     rawDefenseStat,
@@ -462,4 +512,24 @@ export function computeDamage(
     damage,
     damagePercent: damage / defenderRealStats.hp,
   };
+}
+
+/**
+ * 셸암즈 분류 — 물리(공격 vs 방어)·특수(특공 vs 특방) 정수 데미지(최대 난수)를 비교해 큰 쪽을 고른다. 같으면 "tie".
+ * 랭크만 반영하고 도구·특성·날씨 배율은 넣지 않는다(본가와 같음, 8.3 B5). 랭크는 천진 반영 전 원래 값을, 실능은
+ * 원더룸 맞바꿈 전 값을 넘긴다(엔진과 같음). 엔진과 평가기가 같은 규칙을 쓰도록 이 함수 한 곳에 둔다(8.3 B4).
+ * 동점은 엔진이 반반 난수로, 평가기(결정적 화면)는 물리로 정한다. 역산의 `categoryOf`는 성능 경로라 별도 구현이다.
+ */
+export function shellSideArmCategory(
+  attackerRealStats: BaseStats,
+  defenderRealStats: BaseStats,
+  attackerTypes: PokemonType[],
+  move: Move,
+  options: Pick<DamageOptions, "attackerStages" | "defenderStages"> = {},
+): "physical" | "special" | "tie" {
+  const dmg = (category: MoveCategory) =>
+    computeDamage(attackerRealStats, defenderRealStats, attackerTypes, { ...move, category }, options)?.damage ?? 0;
+  const physical = dmg("physical");
+  const special = dmg("special");
+  return physical > special ? "physical" : special > physical ? "special" : "tie";
 }

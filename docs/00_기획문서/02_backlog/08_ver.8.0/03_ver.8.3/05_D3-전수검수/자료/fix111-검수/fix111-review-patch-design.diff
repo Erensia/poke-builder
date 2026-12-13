@@ -1,0 +1,52 @@
+diff --git a/src/lib/battle/hitResolution.ts b/src/lib/battle/hitResolution.ts
+index cb36c0f3..23eef152 100644
+--- a/src/lib/battle/hitResolution.ts
++++ b/src/lib/battle/hitResolution.ts
+@@ -37,6 +37,7 @@ interface HitResolutionInput {
+   attackerAbility: Ability | undefined;
+   defenderAbility: Ability | undefined;
+   attackerItem: Item | undefined;
++  flungItem?: Item;
+   defenderItem: Item | undefined;
+   typeEffectiveness: number;
+   blockedByProtect: boolean;
+@@ -83,6 +84,7 @@ interface HitCtx {
+   attackerAbility: Ability | undefined;
+   defenderAbility: Ability | undefined;
+   attackerItem: Item | undefined;
++  flungItem?: Item;
+   defenderItem: Item | undefined;
+   typeEffectiveness: number;
+   blockedByProtect: boolean;
+@@ -324,8 +326,8 @@ function defineResolveHit(c: HitCtx) {
+       c.effectiveMove.weakenedByGrassyTerrain,
+       c.hitHiddenDefender, // 땅속 등에 숨은 대상을 뚫고 맞힌 경우 = 반무적
+     );
+-    const itemMultiplier = getItemBasePowerMultiplier(c.attackerItem, c.effectiveMove);
+-    const itemFinalMultiplier = getItemFinalMultiplier(c.attackerItem, c.typeEffectiveness, c.attacker.lastMoveStreak ?? 1);
++    const itemMultiplier = getItemBasePowerMultiplier(c.attackerItem ?? c.flungItem, c.effectiveMove);
++    const itemFinalMultiplier = getItemFinalMultiplier(c.attackerItem ?? c.flungItem, c.typeEffectiveness, c.attacker.lastMoveStreak ?? 1);
+     // 나무열매(카리열매 등): 이 피격이 조건(타입 일치 + 효과가 굉장함, 카리열매는 노말 기술이면 상성 무관)을 채우면 데미지를
+     // 절반으로 줄이고 대전 중 1회만 발동하도록 소모 처리한다. 다단히트면 첫 타에서만 소모되고,
+     // 이후 타수는 이미 소모된 상태라 다시 발동하지 않는다.
+@@ -1230,6 +1232,7 @@ export function resolveHitAndApplyDamage(input: HitResolutionInput) {
+   c.attackerAbility = input.attackerAbility;
+   c.defenderAbility = input.defenderAbility;
+   c.attackerItem = input.attackerItem;
++  c.flungItem = input.flungItem;
+   c.defenderItem = input.defenderItem;
+   c.typeEffectiveness = input.typeEffectiveness;
+   c.blockedByProtect = input.blockedByProtect;
+diff --git a/src/lib/battle/resolveAction.ts b/src/lib/battle/resolveAction.ts
+index c457b3a0..24a34ad2 100644
+--- a/src/lib/battle/resolveAction.ts
++++ b/src/lib/battle/resolveAction.ts
+@@ -1111,7 +1111,7 @@ export function resolveAction(
+   }
+ 
+   const _d0 = resolveHitAndApplyDamage({
+-    state: c.state, defenderKey: c.defenderKey, move: c.move, selectedMove: move, effectiveMove: c.effectiveMove, random: c.random, attacker: c.attacker, defender: c.defender, attackerAbility: c.attackerAbility, defenderAbility: c.defenderAbility, attackerItem: c.attackerItem, defenderItem: c.defenderItem, typeEffectiveness: c.typeEffectiveness, blockedByProtect: c.blockedByProtect, blockedBySubstitute: c.blockedBySubstitute, opponentEffectsBlocked: c.opponentEffectsBlocked, unseenFistPiercing, hitChance, perHitChance, evadedByCharge, defenderHideType, gemMultiplier, ownMoveTypeBoostMultiplier, rivalryMultiplier, sheerForceAbilityName: c.sheerForceAbilityName, defenderBerriesBlocked: c.defenderBerriesBlocked, attackerBerriesBlocked: c.attackerBerriesBlocked, defenderMove: c.defenderMove, movesSecond: c.movesSecond, abilityOffenseMultiplier, statOffenseMultiplier, abilityDefenseMultiplier, finalDefenseMultiplier, stabMultiplier
++    state: c.state, defenderKey: c.defenderKey, move: c.move, selectedMove: move, effectiveMove: c.effectiveMove, random: c.random, attacker: c.attacker, defender: c.defender, attackerAbility: c.attackerAbility, defenderAbility: c.defenderAbility, attackerItem: c.attackerItem, flungItem: c.flungItemId ? getItem(c.flungItemId) : undefined, defenderItem: c.defenderItem, typeEffectiveness: c.typeEffectiveness, blockedByProtect: c.blockedByProtect, blockedBySubstitute: c.blockedBySubstitute, opponentEffectsBlocked: c.opponentEffectsBlocked, unseenFistPiercing, hitChance, perHitChance, evadedByCharge, defenderHideType, gemMultiplier, ownMoveTypeBoostMultiplier, rivalryMultiplier, sheerForceAbilityName: c.sheerForceAbilityName, defenderBerriesBlocked: c.defenderBerriesBlocked, attackerBerriesBlocked: c.attackerBerriesBlocked, defenderMove: c.defenderMove, movesSecond: c.movesSecond, abilityOffenseMultiplier, statOffenseMultiplier, abilityDefenseMultiplier, finalDefenseMultiplier, stabMultiplier
+   });
+   c.abilityDamageAbilityName = _d0.abilityDamageAbilityName;
+   c.lostTypeAfterUse = _d0.lostTypeAfterUse;

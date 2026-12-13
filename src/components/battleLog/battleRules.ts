@@ -110,6 +110,10 @@ export function battleRules(battleState: BattleState | null, partySlots: { a: Pa
     if (fighter.volatile.active.torment && fighter.lastMoveId === moveId) {
       return `${pokemonName}${eunNeun(pokemonName)} 트집 때문에 같은 기술을 연속으로 쓸 수 없다!`;
     }
+    if (getMove(moveId)?.cannotUseConsecutively && fighter.lastMoveId === moveId) {
+      const movename = getMove(moveId)?.name ?? "그 기술";
+      return `${movename}${eunNeun(movename)} 연속으로 쓸 수 없다!`;
+    }
     const opponent = battleState[side === "a" ? "b" : "a"];
     if (opponent.volatile.active.imprison && opponent.remainingPp[moveId] !== undefined) {
       const movename = getMove(moveId)?.name ?? "그 기술";

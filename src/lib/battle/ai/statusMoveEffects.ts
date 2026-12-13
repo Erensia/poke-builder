@@ -1,16 +1,17 @@
 import { type FighterKey } from "@/types/battle";
 import { type Move } from "@/types/move";
-import { getItem, getMove } from "@/lib/data";
 import { NO_STATUS_CONDITION, type StatusCondition } from "@/types/status";
 import { applyMoveStatChanges, applyStageDelta } from "@/lib/statStages";
 import { resolveEffectiveDefenderAbility } from "@/lib/abilityModifiers";
-import { isConfusionBlockedByField, isOpponentTargetingMove, isStatusBlockedByField } from "@/lib/fieldEffects";
+import { isConfusionBlockedByField, isMagicBounceReflectable, isOpponentTargetingMove, isStatusBlockedByField, powderBlocks, substituteBlocksMove } from "@/lib/fieldEffects";
 import { inflictStatus, isImmuneToStatus } from "@/lib/statusConditions";
 import { FIELD_DURATION } from "@/lib/fieldEffects";
 import { hasVolatile, inflictVolatile } from "@/lib/volatileConditions";
-import { getConfusionCureBerryResult, getMentalHerbCureResult } from "@/lib/itemEffects";
+import { getConfusionCureBerryResult, getMentalHerbCureResult, isOwnMegaStone } from "@/lib/itemEffects";
 import { BATTLE_STAT_KEYS, NEUTRAL_ACCURACY_STAGES, NEUTRAL_STAGES, type AccuracyEvasionKey, type BattleStatKey } from "@/types/battleStats";
 import {
+  encorableMoveId,
+  lastSlotMoveId,
   SCREEN_DURATION,
   TRICK_ROOM_DURATION,
   WEATHER_DURATION,
@@ -23,8 +24,11 @@ import {
   statDropBlockStatsOf,
   statusImmunitiesOf,
   contraryDelta,
+  hasCourtChangeEffects,
   hasLivingReserve,
   applyTransform,
+  refreshMimicryTypes,
+  setEffectiveAbility,
   isForcedSwitchBlocked,
   TAILWIND_DURATION,
   WONDER_ROOM_DURATION,
@@ -34,7 +38,9 @@ import {
   type BattleFighterState,
   type BattleSide,
   type BattleState,
+  transformBlocked,
 } from "../state";
+import { restFailure } from "../statusBlock";
 import { cureConditionsBlockedByAbility, isFixedAbility, isUncopyableAbility } from "../abilityChange";
 import { calcEntryHazardDamage } from "../entryCost";
 import { isGrounded } from "../grounding";
@@ -177,9 +183,9 @@ export function acupressureOptions(fighter: BattleFighterState): (BattleStatKey 
 /** 경혈찌르기(트랙 M2): fighter의 stat을 amount만큼 올린다(+6까지) */
 export function applyAcupressure(fighter: BattleFighterState, stat: BattleStatKey | AccuracyEvasionKey, amount: number): void {
   if (stat === "accuracy" || stat === "evasion") {
-    fighter.accuracyStages = { ...fighter.accuracyStages, [stat]: Math.min(6, fighter.accuracyStages[stat] + amount) };
+    fighter.accuracyStages = { ...fighter.accuracyStages, [stat]: Math.max(-6, Math.min(6, fighter.accuracyStages[stat] + amount)) };
   } else {
-    fighter.stages = { ...fighter.stages, [stat]: Math.min(6, fighter.stages[stat] + amount) };
+    fighter.stages = { ...fighter.stages, [stat]: Math.max(-6, Math.min(6, fighter.stages[stat] + amount)) };
   }
 }
 
@@ -317,7 +323,7 @@ function statusToInflict(state: BattleState, key: FighterKey, move: Move): Statu
   const userAbility = abilityOf(state[key]);
   const targetAbility = resolveEffectiveDefenderAbility(userAbility, abilityOf(target));
   for (const effect of move.inflictsStatus ?? []) {
-    if (isImmuneToStatus(effect.status, target.types, statusImmunitiesOf(target, targetAbility), userAbility?.bypassesPoisonTypeImmunity)) continue;
+    if (isImmuneToStatus(effect.status, target.types, statusImmunitiesOf(target, targetAbility, activeWeather(state)), userAbility?.bypassesPoisonTypeImmunity)) continue;
     if (isStatusBlockedByField(state.field, effect.status, isGrounded(state, target, targetAbility))) continue;
     if (effect.status === "freeze" && activeWeather(state) === "쾌청") continue;
     return effect.status;
@@ -329,6 +335,11 @@ function statusToInflict(state: BattleState, key: FighterKey, move: Move): Statu
  * 이 변화기가 지금 실패하거나 아무 효과도 없는지 — 실전 엔진(preHitEffects·mirroredEffects·resolveAction)의
  * 실패 조건을 그대로 옮겼다. 같은 변화기를 매 턴 반복해서 고르지 않게 하는 핵심 장치.
  */
+/** 잠자기가 지금 실패하는가 — 엔진 restFailure와 같은 판정(이미 수면·풀피·수면 면역 특성·필드·소란), 8.3 D3-fix-46 */
+export function restFails(state: BattleState, key: FighterKey): boolean {
+  return !!restFailure(state, state[key], abilityOf(state[key]));
+}
+
 export function effectMoveFails(state: BattleState, key: FighterKey, move: Move): boolean {
   const me = state[key];
   const oppKey = opponentKey(key);
@@ -343,7 +354,7 @@ export function effectMoveFails(state: BattleState, key: FighterKey, move: Move)
   const userAbility = abilityOf(me);
   const targetAbility = resolveEffectiveDefenderAbility(userAbility, abilityOf(target));
   const targetsOpponent = isOpponentTargetingMove(move);
-  if (targetAbility?.reflectsOpponentStatusMoves && !move.notReflectable && (targetsOpponent || !!move.setsHazard)) return true;
+  if (targetAbility?.reflectsOpponentStatusMoves && isMagicBounceReflectable(move)) return true;
 
   if (move.setsHazard) {
     const hz = sideOf(state, oppKey).hazards;
@@ -389,12 +400,9 @@ export function effectMoveFails(state: BattleState, key: FighterKey, move: Move)
   }
   if (kind === "invertStages") return Object.values(target.stages).every((v) => v === 0);
   if (kind === "healBell") return !me.status.condition && !sideOf(state, key).party.some((f) => !isFainted(f) && !!f.status.condition);
-  if (kind === "transform") return !!me.transformed;
+  if (kind === "transform") return transformBlocked(me, target);
   if (kind === "courtChange") {
-    const hazardsEmpty = (h: BattleSide["hazards"]) => !h.stealthRock && !h.stickyWeb && h.spikesLayers === 0 && h.toxicSpikesLayers === 0;
-    const sideEmpty = (s: BattleSide) =>
-      hazardsEmpty(s.hazards) && Object.values(s.screens).every((v) => v === undefined) && s.tailwindTurnsRemaining === undefined && s.safeguardTurnsRemaining === undefined;
-    return sideEmpty(state.sideA) && sideEmpty(state.sideB);
+    return !hasCourtChangeEffects(state.sideA) && !hasCourtChangeEffects(state.sideB);
   }
   // Tier 2-B: 멸망의노래(상대가 이미 멸망 카운트·방음이면 나만 기절) · 회생의기도(쓰러진 동료 없음) · 다과회(아무도 열매 없음)
   // · 문어굳히기(이미 걸림)
@@ -424,7 +432,7 @@ export function effectMoveFails(state: BattleState, key: FighterKey, move: Move)
     return (
       state.gravityTurnsRemaining !== undefined ||
       !!me.smackedDown ||
-      !!effectiveHeldItem(me, state)?.groundsHolder ||
+      hasVolatile(me.volatile, "ingrain") ||
       (me.magnetRiseTurnsRemaining ?? 0) > 0
     );
   }
@@ -440,8 +448,8 @@ export function effectMoveFails(state: BattleState, key: FighterKey, move: Move)
   if (!targetsOpponent) return false;
   const classification = move.classification ?? [];
   if (targetAbility?.blocksOpponentStatusMoveEffects) return true;
-  if (target.substituteHp !== undefined && !classification.includes("소리") && !userAbility?.bypassesScreensAndSubstitute) return true;
-  if (classification.includes("가루") && target.types.includes("풀")) return true;
+  if (substituteBlocksMove(move, userAbility, target)) return true;
+  if (powderBlocks(move, target.types, targetAbility)) return true;
   if (targetAbility?.blocksSound && classification.includes("소리")) return true;
   if (move.inflictsStatus?.length && !statusToInflict(state, key, move)) return true;
   if (kind === "leechSeed" || kind === "confuse" || kind === "attract" || kind === "yawn") {
@@ -449,8 +457,8 @@ export function effectMoveFails(state: BattleState, key: FighterKey, move: Move)
   }
   // 트릭·바꿔치기: 둘 다 무도구·어느 쪽이든 메가스톤·상대 점착이면 실패. 아픔나누기는 공통 차단(대타 등)만.
   if (kind === "itemSwap") {
-    const isMegaStone = (id: string | null) => !!id && getItem(id)?.category === "mega-stone";
-    return (!me.currentItemId && !target.currentItemId) || isMegaStone(me.currentItemId) || isMegaStone(target.currentItemId) || !!targetAbility?.preventsItemLoss;
+    const ownByEither = (id: string | null) => isOwnMegaStone(me.slot.pokemonId, id) || isOwnMegaStone(target.slot.pokemonId, id);
+    return (!me.currentItemId && !target.currentItemId) || ownByEither(me.currentItemId) || ownByEither(target.currentItemId) || !!targetAbility?.preventsItemLoss;
   }
   // 원한(트랙 M2): 상대 직전 기술의 PP를 0으로 만들 때만 의미가 있다(그 외엔 PP 소모전이 아닌 한 무의미 — 사용자 결정)
   if (kind === "spite") {
@@ -459,7 +467,7 @@ export function effectMoveFails(state: BattleState, key: FighterKey, move: Move)
   }
   // 부식가스(트랙 M6): 도구 없음·메가스톤·점착
   if (kind === "itemRemove") {
-    return !target.currentItemId || getItem(target.currentItemId)?.category === "mega-stone" || !!targetAbility?.preventsItemLoss;
+    return !target.currentItemId || isOwnMegaStone(target.slot.pokemonId, target.currentItemId) || !!targetAbility?.preventsItemLoss;
   }
   // 트랙 M3: 특성·타입 바꾸기(엔진 mirroredEffects와 같은 조건)
   if (kind === "abilitySwap") {
@@ -491,7 +499,7 @@ export function effectMoveFails(state: BattleState, key: FighterKey, move: Move)
     if (kind === "taunt" && targetAbility?.immuneToAttractAndTaunt) return true;
     const volatile = target.volatile.active;
     if (kind === "taunt") return volatile.taunt !== undefined;
-    if (!target.lastMoveId) return true;
+    if (!(kind === "encore" ? encorableMoveId(target) : lastSlotMoveId(target))) return true;
     return kind === "encore" ? volatile.encore !== undefined : volatile.disable !== undefined;
   }
   return false;
@@ -531,9 +539,9 @@ function volatileEffectFails(state: BattleState, key: FighterKey, kind: "leechSe
       return (
         !!target.status.condition ||
         hasVolatile(target.volatile, "drowsy") ||
-        isImmuneToStatus("sleep", target.types, statusImmunitiesOf(target, targetAbility)) ||
+        isImmuneToStatus("sleep", target.types, statusImmunitiesOf(target, targetAbility, activeWeather(state))) ||
         isStatusBlockedByField(state.field, "sleep", isGrounded(state, target, targetAbility)) ||
-        sideOf(state, oppKey).safeguardTurnsRemaining !== undefined
+        (sideOf(state, oppKey).safeguardTurnsRemaining !== undefined && !abilityOf(user)?.bypassesScreensAndSubstitute)
       );
   }
 }
@@ -618,6 +626,7 @@ export function applyEffectMove(clone: BattleState, key: FighterKey, move: Move)
     case "field":
       clone.field = move.setsField;
       clone.fieldTurnsRemaining = effectDuration(clone, key, move);
+      refreshMimicryTypes(clone, []);
       return true;
     case "trickRoom":
       clone.trickRoomTurnsRemaining = TRICK_ROOM_DURATION;
@@ -831,26 +840,26 @@ export function applyEffectMove(clone: BattleState, key: FighterKey, move: Move)
     // 트랙 M3: 특성·타입을 바꾼 state로 재평가(새 특성이 면역인 상태는 엔진처럼 바로 풀린다)
     case "abilitySwap": {
       const mine = me.effectiveAbilityId;
-      me.effectiveAbilityId = target.effectiveAbilityId;
-      target.effectiveAbilityId = mine;
+      setEffectiveAbility(me, target.effectiveAbilityId);
+      setEffectiveAbility(target, mine);
       cureConditionsBlockedByAbility(me);
       cureConditionsBlockedByAbility(target);
       return true;
     }
     case "abilityGive":
-      target.effectiveAbilityId = me.effectiveAbilityId;
+      setEffectiveAbility(target, me.effectiveAbilityId);
       cureConditionsBlockedByAbility(target);
       return true;
     case "abilityCopy":
-      me.effectiveAbilityId = target.effectiveAbilityId;
+      setEffectiveAbility(me, target.effectiveAbilityId);
       cureConditionsBlockedByAbility(me);
       return true;
     case "abilitySuppress":
-      target.effectiveAbilityId = null;
+      setEffectiveAbility(target, null);
       target.abilitySuppressed = true;
       return true;
     case "abilitySet":
-      target.effectiveAbilityId = move.setsTargetAbilityId!;
+      setEffectiveAbility(target, move.setsTargetAbilityId!);
       cureConditionsBlockedByAbility(target);
       return true;
     case "typeSet":
@@ -943,7 +952,7 @@ export function hazardCarry(state: BattleState, key: FighterKey, move: Move): nu
     total += Math.min(f.currentHp, extra) / f.maxHp;
     if (move.setsHazard === "toxicSpikes" && grounded && !f.status.condition && !ability?.negatesIndirectDamage) {
       const status = after.toxicSpikesLayers >= 2 ? "badly-poisoned" : "poison";
-      if (!f.types.includes("독") && !isImmuneToStatus(status, f.types, statusImmunitiesOf(f, ability))) {
+      if (!f.types.includes("독") && !isImmuneToStatus(status, f.types, statusImmunitiesOf(f, ability, activeWeather(state)))) {
         const n = HAZARD_POISON_TURNS;
         const poisonValue = (layers: number) => (layers >= 2 ? (n * (n + 1)) / 2 / 16 : layers === 1 ? n / 8 : 0);
         total += Math.max(0, poisonValue(after.toxicSpikesLayers) - poisonValue(before.toxicSpikesLayers));
@@ -954,11 +963,4 @@ export function hazardCarry(state: BattleState, key: FighterKey, move: Move): nu
   return total;
 }
 
-/**
- * 잠꼬대로 나갈 수 있는 기술(엔진 preHitEffects와 같은 조건 — 배운 기술 중 자신·2턴 기술·사용 조건 기술·제외 기술 빼고).
- */
-export function sleepTalkCandidates(fighter: BattleFighterState, sleepTalk: Move): Move[] {
-  return Object.keys(fighter.remainingPp)
-    .map((id) => getMove(id))
-    .filter((m): m is Move => !!m && m.id !== sleepTalk.id && !m.chargeTurn && !m.usageCondition && !m.excludedFromSleepTalk);
-}
+export { sleepTalkCandidates } from "../preHitEffects";

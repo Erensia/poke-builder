@@ -1,7 +1,30 @@
+import { modify4096 } from "./damageFormula";
+import { POKEMON, getItem } from "./data";
+import { dexNumberOf } from "./dexOrder";
 import type { Item } from "../types/item";
 import type { Move } from "../types/move";
 import type { StatusCondition } from "../types/status";
-import type { StatStages } from "../types/battleStats";
+import type { AccuracyEvasionStages, StatStages } from "../types/battleStats";
+
+/**
+ * 탁쳐서떨구기 위력 배율(8.3 D3-fix-79). 엔진·평가기 공용.
+ */
+export function getKnockOffPowerMultiplier(move: Move, item: Item | undefined, consumed = false, holderPokemonId?: string): number {
+  if (!move.targetItemPowerMultiplier || !item || consumed || (holderPokemonId ? isOwnMegaStone(holderPokemonId, item.id) : item.category === "mega-stone")) return 1;
+  return move.targetItemPowerMultiplier;
+}
+
+/**
+ * 8.3 D3-fix-110(S17): 그 종의 메가스톤만 뺏기지 않는다(Showdown 메가스톤 onTakeItem: `megaStone[baseSpecies.baseSpecies]`).
+ * 종은 도감 번호로 묶는다 — 알로라라이츄의 라이츄나이트X·가라르야도란의 야도란나이트도 보호. 변신은 원래 종(slot.pokemonId)으로 본다.
+ */
+export function isOwnMegaStone(pokemonId: string, itemId: string | null | undefined): boolean {
+  if (!itemId || getItem(itemId)?.category !== "mega-stone") return false;
+  const owner = POKEMON.find((p) => p.megaEvolutions?.some((m) => m.megaStone === itemId));
+  if (!owner) return false;
+  const dex = dexNumberOf(pokemonId);
+  return owner.id === pokemonId || (dex !== undefined && dex === dexNumberOf(owner.id));
+}
 
 /** 메트로놈: 연속 같은 기술 스트릭에 따른 위력 배율. streak=1(첫 사용)이면 아직 보너스 없음(1배) */
 function consecutiveSameMoveMultiplier(item: Item | undefined, streak: number): number {
@@ -58,37 +81,40 @@ export function getItemOffenseMultiplier(
 
 /**
  * 방어측이 지닌 나무열매(카리열매 등 18종)가 이번 피격에 주는 방어 배율. 타입이 일치하고
- * 상성이 2배 이상("효과가 굉장하다")이며 아직 안 쓴 상태일 때만 데미지를 반감시킨다.
+ * 상성이 2배 이상("효과가 굉장하다")이며 아직 안 쓴 상태일 때만 데미지를 반감시킨다. 카리열매(노말)만 예외로 상성과 무관하게(면역 제외) 발동한다.
  * bulkMultiplier는 데미지 공식에서 나누는 값이라, 데미지를 반으로 줄이려면 2를 반환해야 한다.
  * 실제로 소모됐는지는 consumed로 알려준다 — 호출부가 BattleFighterState.itemConsumed를 갱신해야 한다.
  */
 /**
- * 명중률 전용 배율 배선 — 랭크(accuracyStages)와 별개로 곱하는 특성/도구 배율 중 도구 쪽.
+ * 명중률 전용 배율 배선 — 랭크(accuracyStages)와 별개로 적용하는 특성/도구 배율 중 도구 쪽(8.3 D3-fix-8부터 곱이 아니라 배율 목록).
  * 광각렌즈(공격측, 항상)·포커스렌즈(공격측, 이번 턴 상대보다 늦게 움직일 때만)·반짝가루(방어측,
- * 상대가 자신에게 쓰는 기술 한정)를 전부 곱해서 반환한다 — 한 포켓몬이 이 셋을 동시에 지닐 순
- * 없지만(도구는 1개), 공격측 도구와 방어측 도구가 같은 판정에 동시에 걸리는 경우는 있어서 곱한다.
+ * 상대가 자신에게 쓰는 기술 한정). 공격측 도구와 방어측 도구가 같은 판정에 동시에 걸리는 경우가 있어 목록으로 돌려주고,
+ * 호출부(hitChance.ts)가 4096분율 분자로 바꿔 체인으로 곱한다.
  */
-export function getItemAccuracyMultiplier(
+export function getItemAccuracyFactors(
   attackerItem: Item | undefined,
   defenderItem: Item | undefined,
   attackerMovesSecond: boolean,
-): number {
-  let multiplier = 1;
-  if (attackerItem?.accuracyMultiplier) {
-    multiplier *= attackerItem.accuracyMultiplier;
-  }
-  if (attackerItem?.accuracyMultiplierWhenMovingSecond && attackerMovesSecond) {
-    multiplier *= attackerItem.accuracyMultiplierWhenMovingSecond;
-  }
-  if (defenderItem?.opponentAccuracyMultiplier) {
-    multiplier *= defenderItem.opponentAccuracyMultiplier;
-  }
-  return multiplier;
+): number[] {
+  const factors: number[] = [];
+  if (attackerItem?.accuracyMultiplier) factors.push(attackerItem.accuracyMultiplier);
+  if (attackerItem?.accuracyMultiplierWhenMovingSecond && attackerMovesSecond) factors.push(attackerItem.accuracyMultiplierWhenMovingSecond);
+  if (defenderItem?.opponentAccuracyMultiplier) factors.push(defenderItem.opponentAccuracyMultiplier);
+  return factors;
 }
 
 /** 큰뿌리(Item.drainHealMultiplier)가 없으면 1배 그대로 */
 export function getDrainHealMultiplier(item: Item | undefined): number {
   return item?.drainHealMultiplier ?? 1;
+}
+
+/**
+ * 큰뿌리 대상 회복(흡수 기술·뿌리박기·아쿠아링·씨뿌리기·힘흡수 회복)의 최종 회복량(8.3 D3-fix-32, Showdown `heal` → `bigroot.onTryHeal`):
+ * 회복량을 먼저 `trunc`하고, 큰뿌리면 ×5324/4096(0.5 내림). AI 흡수 추정은 연속 기대값이라 이 함수 대신 `getDrainHealMultiplier`를 쓴다.
+ */
+export function healWithBigRoot(amount: number, item: Item | undefined): number {
+  const base = Math.trunc(amount);
+  return item?.drainHealMultiplier ? modify4096(base, item.drainHealMultiplier, "final") : base;
 }
 
 /**
@@ -146,21 +172,24 @@ export function getBerryDefenseResult(
   ripen = false,
 ): { bulkMultiplier: number; consumed: boolean } {
   if (!item?.resistsSuperEffectiveType || alreadyConsumed) return { bulkMultiplier: 1, consumed: false };
-  if (moveType !== item.resistsSuperEffectiveType || typeEffectiveness < 2) {
+  // 카리열매(노말)는 상성과 무관하게 발동한다(Showdown chilanberry — typeMod 조건 없음). 단 면역(상성 0)은 피해가 없으니 먹지 않는다(8.3 D3-fix-76 R3).
+  const needed = item.resistsSuperEffectiveType === "노말" ? typeEffectiveness > 0 : typeEffectiveness >= 2;
+  if (moveType !== item.resistsSuperEffectiveType || !needed) {
     return { bulkMultiplier: 1, consumed: false };
   }
   // 자바열매류는 데미지 1/2 경감(내구력 배율 2). 숙성이면 데미지 1/4로(내구력 배율 4).
   return { bulkMultiplier: ripen ? 4 : 2, consumed: true };
 }
 
-/** 하양허브: 지닌 쪽의 랭크가 하나라도 마이너스면(자신이 내렸든 상대가 내렸든) 발동 후보가 된다 */
+/** 하양허브: 지닌 쪽의 랭크(명중·회피 포함 7종)가 하나라도 마이너스면(자신이 내렸든 상대가 내렸든) 발동 후보가 된다 */
 export function shouldTriggerWhiteHerb(
   item: Item | undefined,
   stages: StatStages,
+  accuracyStages: AccuracyEvasionStages,
   alreadyConsumed: boolean,
 ): boolean {
   if (alreadyConsumed || !item?.restoresLoweredStatsOnce) return false;
-  return Object.values(stages).some((v) => v < 0);
+  return Object.values(stages).some((v) => v < 0) || accuracyStages.accuracy < 0 || accuracyStages.evasion < 0;
 }
 
 /**
@@ -184,14 +213,16 @@ export function getEnduranceResult(
   return { survives: false, consumes: false };
 }
 
-/** 왕의징표석: 데미지를 주는 데 성공하면 이 확률로 상대에게 추가 풀죽음을 건다(기술 자체 확률과 별개) */
-export function getExtraFlinchTriggered(item: Item | undefined, random: () => number): boolean {
-  return !!item?.extraFlinchChance && random() * 100 < item.extraFlinchChance;
-}
-
 /** 구애스카프(1.5)·검은철구(0.5) 등 실효 스피드 배율. 없으면 1배 */
 export function getItemSpeedMultiplier(item: Item | undefined): number {
   return item?.speedMultiplier ?? 1;
+}
+
+/** 전기구슬: 종 한정 공격 스탯 배율. 분류가 물리면 공격, 특수면 특공(바디프레스·속임수도 분류 기준 — Showdown getDamage). 종은 slot.pokemonId(변신 무관) */
+export function getItemAttackStatMultiplier(item: Item | undefined, holderSpeciesId: string | undefined, category: Move["category"]): number {
+  const b = item?.attackStatMultiplierForSpecies;
+  if (!b || !holderSpeciesId || !b.speciesIds.includes(holderSpeciesId)) return 1;
+  return b.stats.includes(category === "special" ? "spa" : "atk") ? b.multiplier : 1;
 }
 
 /**

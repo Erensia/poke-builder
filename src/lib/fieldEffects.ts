@@ -2,6 +2,7 @@ import type { PokemonType } from "../types/pokemon-type";
 import type { FieldKind } from "../types/field";
 import type { StatusCondition } from "../types/status";
 import type { Move } from "../types/move";
+import type { Ability } from "../types/ability";
 
 /** 필드는 기본 5턴 지속. 그라운드코트를 지닌 쪽이 펼치면 +3(총 8턴) — Item.fieldDurationBonus로 반영 */
 export const FIELD_DURATION = 5;
@@ -40,8 +41,13 @@ export function getFieldDamageMultiplier(
   attackerGrounded = true,
   /** 트랙 M4: 방어측이 땅에 있는지 — 미스트필드의 드래곤 반감은 땅에 있는 대상만 */
   defenderGrounded = true,
+  /** 지진·땅고르기(Move.weakenedByGrassyTerrain): 그래스필드에서 땅에 있는 대상에게 위력 ×0.5(8.3 D3-fix-23) */
+  weakenedByGrassyTerrain = false,
+  /** 방어측이 반무적(구멍파기 중 등)인지 — 그래스필드의 지진류 반감은 반무적 대상에게 적용되지 않는다 */
+  defenderSemiInvulnerable = false,
 ): number {
   if (!field || !moveType) return 1;
+  if (field === "그래스필드" && weakenedByGrassyTerrain) return defenderGrounded && !defenderSemiInvulnerable ? 0.5 : 1;
   if (field === "미스트필드") return moveType === "드래곤" && defenderGrounded ? 0.5 : 1;
   return FIELD_BOOST_TYPE[field] === moveType && attackerGrounded ? 1.3 : 1;
 }
@@ -74,6 +80,7 @@ export function isOpponentTargetingMove(move: Move): boolean {
   if (move.inflictsVolatile?.some((v) => v.target === "opponent")) return true;
   if (move.statChanges?.some((s) => s.target === "opponent")) return true;
   if (move.setsLeechSeed) return true;
+  if (move.instructsTarget) return true; // 지휘(8.3 D3-fix-117) — 방어에 막히고 짓궂은마음 악 면역 대상
   // 트랙 M1: 트릭·바꿔치기(도구 교환)·아픔나누기(HP 나눔)는 상대를 겨냥한다(방어·대타·매직미러 판정 대상)
   if (move.swapsItemsWithTarget || move.sharesHpWithTarget) return true;
   if (move.setsDisable || move.setsEncore || move.reducesTargetLastMovePp) return true;
@@ -85,6 +92,97 @@ export function isOpponentTargetingMove(move: Move): boolean {
   if (move.curesStatus?.target === "opponent") return true;
   if (move.healsTarget === "opponent") return true;
   return false;
+}
+
+/**
+ * 매직미러가 되돌릴 수 있는 변화기 — Showdown `reflectable` 플래그와 같은 집합(8.3 D3-fix-44, E8-10).
+ * 상대를 향한 효과가 있는 변화기·설치기에 더해 강제 교체(울부짖기·날려버리기)·뒤집어엎기를 포함한다. `isOpponentTargetingMove`에 이 기술들을 넣으면
+ * 사이코필드 우선도 차단·방어 판정까지 바뀌므로 반사 전용으로 따로 둔다. 엔진(preHitEffects)과 AI(statusMoveEffects·opponentMoveModel)가 같은 함수를 쓴다.
+ */
+export function isMagicBounceReflectable(move: Move): boolean {
+  return (
+    move.category === "status" &&
+    !move.notReflectable &&
+    (isOpponentTargetingMove(move) || !!move.setsHazard || !!move.forcesTargetSwitch || !!move.invertsTargetStatStages)
+  );
+}
+
+/**
+ * 대타가 이 기술의 상대 방향 효과를 막는가(8.3 D3-fix-45). Showdown은 `bypasssub` 플래그로 정한다 — 소리 기술·`bypassesSubstitute` 기술(도발·트집 등)·
+ * 틈새포착은 대타를 무시한다. 엔진(직접 사용·매직미러 반사)과 AI가 같은 판정을 쓴다.
+ */
+export function substituteBlocksMove(
+  move: Move,
+  userAbility: Ability | undefined,
+  target: { substituteHp?: number },
+): boolean {
+  return (
+    target.substituteHp !== undefined &&
+    !(move.classification ?? []).includes("소리") &&
+    !move.bypassesSubstitute &&
+    !userAbility?.bypassesScreensAndSubstitute
+  );
+}
+
+/** 상대를 겨냥하는 가루 기술인가 — 분노가루는 자기 대상이라 제외한다(Showdown: target self, 8.3 D3-fix-68 R1) */
+function powderMove(move: Move): boolean {
+  return (move.classification ?? []).includes("가루") && isOpponentTargetingMove(move);
+}
+
+/** 가루 면역(풀 타입·방진) 공용 판정 — 직접·반사·AI·상대 모델이 같은 규칙을 읽는다(8.3 D3-fix-68) */
+export function powderBlocks(move: Move, targetTypes: PokemonType[], targetAbility: Ability | undefined): boolean {
+  return powderMove(move) && (targetTypes.includes("풀") || !!targetAbility?.immuneToPowder);
+}
+
+/** `opponentEffectBlockers`의 결과 — 방어측이 이 기술의 상대 방향 효과를 막는 사유별 판정 */
+export interface OpponentEffectBlockers {
+  goldBodyAbilityName?: string;
+  substitute: boolean;
+  powder: boolean;
+  /** 풀 타입이 아니고 방진이 막았을 때만(풀 타입이면 풀 줄만 — 8.3 D3-fix-68) */
+  powderAbilityName?: string;
+  soundproofAbilityName?: string;
+  bulletproofAbilityName?: string;
+  /** 반사된 전기자석파가 원래 사용자의 타입에 상성 무효(8.3 D3-fix-95) — 호출부(반사 구간)가 채운다 */
+  typeImmune?: boolean;
+  /** 원래 사용자의 흡수 특성(축전·피뢰침·전기엔진·타오르는불꽃·저수·건조피부·초식·흙먹기)이 반사된 기술을 흡수했다(TryHit 단계) — 호출부(반사 구간)가 채운다 */
+  absorbedMoveType?: PokemonType;
+  absorbAbilityName?: string;
+  absorbHealAmount?: number;
+  /** 반사한 쪽이 회복봉인·지옥찌르기·중력으로 그 기술을 못 쓴다(Showdown ModifyMove cant, 8.3 D3-fix-99) — 호출부(반사 구간)가 채운다 */
+  bouncerRestriction?: "healBlock" | "throatChop" | "gravity";
+  /** 위 사유 중 하나라도 있는가 */
+  any: boolean;
+}
+
+/**
+ * 방어측(target)이 이 기술의 상대 방향 효과를 막는 사유 — 황금몸·대타·가루 면역(풀 타입)·방음·방탄(8.3 D3-fix-45).
+ * 직접 사용(preHitEffects)과 매직미러 반사 구간(mirroredEffects, 맞바뀐 방어측 = 원래 사용자)이 같은 규칙을 쓴다. 방어류·상성 면역은 호출부 몫이다.
+ * 방어측 특성은 호출부가 정한다(틀깨기가 무시했으면 undefined).
+ */
+export function opponentEffectBlockers(
+  move: Move,
+  userAbility: Ability | undefined,
+  target: { substituteHp?: number; types: PokemonType[] },
+  targetAbility: Ability | undefined,
+): OpponentEffectBlockers {
+  const classification = move.classification ?? [];
+  const goldBodyAbilityName = move.category === "status" && targetAbility?.blocksOpponentStatusMoveEffects ? targetAbility.name : undefined;
+  const substitute = substituteBlocksMove(move, userAbility, target);
+  const powderAbilityName = powderMove(move) && !target.types.includes("풀") && targetAbility?.immuneToPowder ? targetAbility.name : undefined;
+  const powder = powderBlocks(move, target.types, targetAbility);
+  const soundproofAbilityName = targetAbility?.blocksSound && classification.includes("소리") ? targetAbility.name : undefined;
+  const bulletproofAbilityName =
+    targetAbility?.blocksBallBomb && (move.tags ?? []).some((t) => t === "구슬" || t === "폭탄") ? targetAbility.name : undefined;
+  return {
+    goldBodyAbilityName,
+    substitute,
+    powder,
+    powderAbilityName,
+    soundproofAbilityName,
+    bulletproofAbilityName,
+    any: !!goldBodyAbilityName || substitute || powder || !!soundproofAbilityName || !!bulletproofAbilityName,
+  };
 }
 
 /**
@@ -109,6 +207,20 @@ export function needsLivingTarget(move: Move): boolean {
       move.invertsTargetStatStages ||
       move.changesTargetMoveTypeThisTurn
     )
+  );
+}
+
+/**
+ * "상대 포켓몬을 겨냥하는 기술인가" — 짓궂은마음 악 타입 면역(8.3 D3-fix-64)과 "대상 없음" 판정(fix-56 `noTargetApplies`)이 같이 쓴다.
+ * `needsLivingTarget`에 더해 고스트 저주(사용자가 고스트일 때만 상대 대상)·록온·문어굳히기를 포함한다. 설치기·필드·자기·전체 대상(멸망의노래·흑안개)은 포함하지 않는다.
+ * Showdown 대조(검수 `fix64-xcheck`): 엔진 변화기 전부에서 일치 169·과차단 0·누락은 싱글에서 실패하는 순서미루기·당신먼저뿐(지휘·데코레이션은 8.3 D3-fix-117에서 배선).
+ */
+export function targetsFoePokemon(move: Move, attacker: { types: PokemonType[] }): boolean {
+  return (
+    needsLivingTarget(move) ||
+    (!!move.setsCurse && attacker.types.includes("고스트")) ||
+    !!move.inflictsVolatile?.some((v) => v.volatile === "lockOn") ||
+    !!move.octolock
   );
 }
 

@@ -4,12 +4,13 @@ import { type HazardState } from "@/types/battle";
 import { getMove } from "@/lib/data";
 import { rankStageMultiplier } from "@/lib/battlePower";
 import { resolveEffectiveDefenderAbility } from "@/lib/abilityModifiers";
-import { isOpponentTargetingMove } from "@/lib/fieldEffects";
+import { isMagicBounceReflectable, isOpponentTargetingMove, powderBlocks, substituteBlocksMove } from "@/lib/fieldEffects";
 import { hasVolatile } from "@/lib/volatileConditions";
-import { abilityOf, choiceLockedMoveOf, type BattleFighterState, type BattleSide, type BattleState } from "../state";
+import { abilityOf, abilityStatusImmunitiesOf, activeWeather, choiceLockedMoveOf, type BattleFighterState, type BattleSide, type BattleState } from "../state";
 import { estimateMoveHits, type MoveHitEstimate } from "./moveDamage";
 import { blockedTurns, turnsToKo } from "./turnRates";
 import { isUsageBlocked } from "./usageConditions";
+import { restFailure } from "../statusBlock";
 import { acupressureOptions, effectKindOf, imprisonedMoveIds, sleepTalkCandidates } from "./statusMoveEffects";
 import type { HitsEstimate } from "./types";
 
@@ -95,11 +96,13 @@ function isWastedStatusMove(
   const userAbility = abilityOf(user);
   const targetAbility = resolveEffectiveDefenderAbility(userAbility, abilityOf(target));
   if (
-    isOpponentTargetingMove(move) &&
-    (targetAbility?.blocksOpponentStatusMoveEffects || targetAbility?.reflectsOpponentStatusMoves)
+    (isOpponentTargetingMove(move) && targetAbility?.blocksOpponentStatusMoveEffects) ||
+    (targetAbility?.reflectsOpponentStatusMoves && isMagicBounceReflectable(move))
   ) {
     return true;
   }
+  // 가루 면역(풀 타입·방진) — 기존 공백(풀 타입도 없었다), 8.3 D3-fix-68
+  if (powderBlocks(move, targetTypes, targetAbility)) return true;
   const poisonsOnly =
     !!move.inflictsStatus?.length &&
     move.inflictsStatus.every((s) => s.status === "poison" || s.status === "badly-poisoned");
@@ -109,15 +112,8 @@ function isWastedStatusMove(
   // 신비의부적이 깔린 편에는 상태이상 부여·하품이 통하지 않는다(AI-A1)
   if (targetSide.safeguardTurnsRemaining !== undefined && (move.inflictsStatus?.length || effectKindOf(move) === "yawn")) return true;
   if (move.setsLeechSeed && targetTypes.includes("풀")) return true;
-  // 대타(AI-A2): 대상이 대타를 세웠으면 상대 대상 변화기는 막힌다(소리 기술·틈새포착 제외 — effectMoveFails와 같은 축)
-  if (
-    target.substituteHp !== undefined &&
-    isOpponentTargetingMove(move) &&
-    !(move.classification ?? []).includes("소리") &&
-    !userAbility?.bypassesScreensAndSubstitute
-  ) {
-    return true;
-  }
+  // 대타(AI-A2): 대상이 대타를 세웠으면 상대 대상 변화기는 막힌다(소리 기술·bypassesSubstitute 기술·틈새포착 제외 — 엔진과 같은 substituteBlocksMove, 8.3 D3-fix-45)
+  if (isOpponentTargetingMove(move) && substituteBlocksMove(move, userAbility, target)) return true;
   return false;
 }
 
@@ -128,7 +124,9 @@ function isWastedStatusMove(
  */
 function isPointlessNow(state: BattleState, move: Move, user: BattleFighterState, target: BattleFighterState): boolean {
   const heals = (move.healsFraction && move.healsTarget !== "opponent") || move.healsWeatherDependent || move.restSleep;
-  if (heals && user.currentHp >= user.maxHp && !(move.restSleep && user.status.condition)) return true;
+  // 잠자기는 풀피면 상태이상이 있어도 실패한다(Showdown, 8.3 D3-fix-46) — 그 밖의 실패(수면 면역·필드·이미 수면)도 같은 판정으로 본다
+  if (heals && user.currentHp >= user.maxHp) return true;
+  if (move.restSleep && restFailure(state, user, abilityOf(user))) return true;
   const raises =
     move.statChanges?.filter((s) => s.target === "self" && ((s.delta ?? 0) > 0 || (s.setTo ?? 0) > 0) && s.stat in user.stages) ?? [];
   if (raises.length > 0 && raises.every((s) => user.stages[s.stat as keyof typeof user.stages] >= 6)) return true;
@@ -147,7 +145,12 @@ function isPointlessNow(state: BattleState, move: Move, user: BattleFighterState
     case "leechSeed":
       return hasVolatile(target.volatile, "leechSeed");
     case "yawn":
-      return !!target.status.condition || hasVolatile(target.volatile, "drowsy");
+      // 하품은 상태이상·졸음이거나 잠듦 면역 특성(리프가드의 쾌청 포함)이면 즉시 막힌다(엔진 yawnBlockedAtUse와 같은 축, 8.3 D3-fix-46)
+      return (
+        !!target.status.condition ||
+        hasVolatile(target.volatile, "drowsy") ||
+        !!abilityStatusImmunitiesOf(target, resolveEffectiveDefenderAbility(abilityOf(user), abilityOf(target)), { weather: activeWeather(state) })?.includes("sleep")
+      );
     case "regen":
       return hasVolatile(user.volatile, move.setsRegenVolatile!);
     case "haze":
@@ -183,7 +186,7 @@ function isPointlessNow(state: BattleState, move: Move, user: BattleFighterState
     case "gravity":
       return state.gravityTurnsRemaining !== undefined;
     case "magnetRise":
-      return state.gravityTurnsRemaining !== undefined || !!user.smackedDown || (user.magnetRiseTurnsRemaining ?? 0) > 0;
+      return state.gravityTurnsRemaining !== undefined || !!user.smackedDown || hasVolatile(user.volatile, "ingrain") || (user.magnetRiseTurnsRemaining ?? 0) > 0;
   }
   if (move.setsScreen) {
     const userSide = state.sideA.party.includes(user) ? state.sideA : state.sideB;
@@ -322,6 +325,18 @@ export function attackChanceOf(state: BattleState, user: BattleFighterState, tar
   const targetSide = [state.sideA, state.sideB].find((side) => side.party.some((m) => m.slot === target.slot)) ?? state.sideA;
   const statusCount = meaningfulStatusMoves(state, user, target, target.types, targetSide).length;
   return Math.max(0, 1 - statusCount * threatModel.statusWeight);
+}
+
+/**
+ * user가 이번 턴 돌림노래(doublesPowerAfterEchoThisTurn)를 고를 확률(8.3 A2) — 공격기 사용 확률(attackChanceOf)을 사용 가능한 공격기 수로 나눈다.
+ * 돌림노래가 없으면 0. 후공인 AI가 돌림노래의 기대 위력(상대가 먼저 쓰면 2배)을 셀 때 쓴다.
+ * ponytail: 공격기 균등 분배 — 상대 기술 사용 확률 모델의 데미지^sharpness 가중치로 바꿀 수 있으나 돌림노래 사용자가 흔치 않아 균등으로 둠. 측정에서 편향이 보이면 가중치로 교체.
+ */
+export function echoChanceOf(state: BattleState, user: BattleFighterState, target: BattleFighterState): number {
+  const attacks = allowedByVolatiles(user, usableMoves(user), target)
+    .filter((m) => !isUsageBlocked(state, user, m, target))
+    .filter((m) => m.category === "physical" || m.category === "special");
+  return attacks.some((m) => m.doublesPowerAfterEchoThisTurn) ? attackChanceOf(state, user, target) / attacks.length : 0;
 }
 
 /** 기습처럼 대상이 이번 턴 공격기를 골라야만 성공하는 기술 */

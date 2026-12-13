@@ -1,0 +1,71 @@
+diff --git a/src/components/turnLog/actionMainLineParts.tsx b/src/components/turnLog/actionMainLineParts.tsx
+index 463f254..6d1e9a9 100644
+--- a/src/components/turnLog/actionMainLineParts.tsx
++++ b/src/components/turnLog/actionMainLineParts.tsx
+@@ -81,6 +81,7 @@ export function ActionMainLineHead({ action, actorName, defenderName, headDamage
+         ` — 자기자신을 공격했다! (${actorHp(action.selfDamage)} 데미지)`}
+       {action.blockedReason === "attract" && " — 헤롱헤롱에 빠져 행동 불가"}
+       {action.blockedReason === "psychicFieldPriority" && psychicFieldBlockedLine(action.actor, defenderName)}
++      {(action.blockedReason as string) === "pranksterImmune" && (<>{" — "}{defenderName}{eunNeun(defenderName)} 악타입이라 {action.move.name}{eunNeun(action.move.name)} 통하지 않는다!</>)}
+       {action.blockedReason === "queenlyMajesty" && (
+         <>
+           {" — "}
+diff --git a/src/lib/battle/moveFailure.ts b/src/lib/battle/moveFailure.ts
+index 99a28e5..d4f8ba3 100644
+--- a/src/lib/battle/moveFailure.ts
++++ b/src/lib/battle/moveFailure.ts
+@@ -17,6 +17,7 @@ const FAILED_BLOCK_REASONS: ReadonlySet<ActionBlockReason> = new Set<ActionBlock
+   "queenlyMajesty",
+   "usageCondition",
+   "moveRestricted",
++  "pranksterImmune" as ActionBlockReason,
+ ]);
+ 
+ export function actionFailed(action: ActionLogEntry): boolean {
+diff --git a/src/lib/battle/preHitEffects.ts b/src/lib/battle/preHitEffects.ts
+index 7080a89..e17937a 100644
+--- a/src/lib/battle/preHitEffects.ts
++++ b/src/lib/battle/preHitEffects.ts
+@@ -25,6 +25,8 @@ import { CONFUSION_SELF_HIT_MOVE, STRUGGLE_MOVE, abilityOf, activeWeather, consu
+ 
+ /** resolvePreHitEffects의 단계 사이에서 공유되는 값 — 한 단계 안에서만 쓰는 변수는 각 단계 함수의 지역 변수다 */
+ interface PreHitCtx {
++  pranksterBoosted?: boolean;
++  blockedByPrankster?: boolean;
+   state: BattleState;
+   actorKey: FighterKey;
+   move: Move;
+@@ -647,6 +649,7 @@ function handleChargeAndCopyMoves(c: PreHitCtx) {
+   // (본가와 동일). 이 아래로는 move가 그 대신 나간 기술을 가리키므로, 특성 배율/자속/타입상성/
+   // 우선도 등 이후의 모든 판정이 자동으로 그 기술 기준으로 이뤄진다.
+ 
++  c.pranksterBoosted = !!c.attackerAbility?.statusMovePriorityBoost && c.move.category === "status"; // [fix64 검수 임시 v2] 호출 덮어쓰기 앞
+   if (c.move.callsRandomLearnedMove) {
+     const candidates = Object.keys(c.attacker.remainingPp)
+       .map((id) => getMove(id))
+@@ -768,6 +771,8 @@ function checkDefenderImmunities(c: PreHitCtx) {
+     blockedBySoundproof ||
+     blockedByBulletproof;
+   c.opponentEffectsBlocked = blockedOtherThanSubstitute || c.blockedBySubstitute;
++  // [fix64 검수 임시 v2] 방어류·황금몸·가루·방음·방탄(TryHit)과 매직미러 반사보다 뒤
++  c.blockedByPrankster = !!c.pranksterBoosted && !blockedOtherThanSubstitute && !(c.defenderAbility?.reflectsOpponentStatusMoves && isMagicBounceReflectable(c.move)) && (needsLivingTarget(c.move) || (!!c.move.setsCurse && c.attacker.types.includes("고스트")) || !!c.move.inflictsVolatile?.some((v) => v.volatile === "lockOn") || !!c.move.octolock) && c.defender.types.includes("악");
+ 
+   // 매직미러: 방어측이 이 특성을 지녔고(틀깨기면 위에서 defenderAbility가 이미 undefined), 이번
+   // 기술이 방어측을 겨냥하는 status 변화기이며 반사 제외(notReflectable — 고스트 저주·추억의선물·
+@@ -861,6 +866,8 @@ function resolveDynamicMoveType(c: PreHitCtx) {
+   if (c.absorbedByDefenderAbility) c.opponentEffectsBlocked = true;
+   // 8.3 B8: 타입 면역을 존중하는 변화기(전기자석파)는 상성 무효이면 효과가 막힌다(변화기는 보통 면역을 무시). opponentEffectsBlocked는 상성 배율 확정 전에 계산돼 여기서 보탠다.
+   if (c.move.respectsTypeImmunity && c.typeEffectiveness === 0) c.opponentEffectsBlocked = true;
++  // [fix64 검수 임시 v2] 타입 면역·흡수(TryHit)가 먼저
++  if (c.absorbedByDefenderAbility || (c.typeEffectiveness === 0 && (c.move.respectsTypeImmunity || c.move.category !== "status"))) c.blockedByPrankster = false;
+ }
+ 
+ /** 우격다짐·기사회생·분화·자이로볼·내던지기·성묘·집단구타·일격기 등 가변 위력 */
+@@ -1454,6 +1461,7 @@ export function resolvePreHitEffects(
+   }
+   applyConditionalPower(c);
+   recordUsageEffects(c);
++  if (c.blockedByPrankster) return c.blocked("pranksterImmune" as any, 0, { sleepTalkCalledMoveName: c.sleepTalkCalledMoveName, copycatCalledMoveName: c.copycatCalledMoveName }); // [fix64 검수 임시 v2]
+   {
+     const r = rollHit(c);
+     if (r) return r.value;

@@ -1,6 +1,7 @@
 import type { PokemonType } from "../types/pokemon-type";
 import type { WeatherKind } from "../types/weather";
 import type { Move } from "../types/move";
+import { modify4096 } from "./damageFormula";
 
 /**
  * UI에서 날씨를 시각적으로 표시할 때 쓰는 "이 날씨가 강화하는 타입". TYPE_COLORS와 조합해
@@ -66,11 +67,35 @@ export function applyWeatherBall(
 }
 
 /**
- * 광합성·달빛(Move.healsWeatherDependent) 전용 회복 비율. 본가 공식 그대로: 쾌청 2/3,
- * 날씨 없음 1/2, 그 외 날씨(비/모래바람/눈)는 1/4 — 전부 최대 HP 기준.
+ * 솔라빔·솔라블레이드(Move.halvesPowerInRainSandSnow): 위력은 비·모래바람·눈에서만 절반이다(Showdown `weakWeathers`).
+ * 날씨 없음·쾌청은 정상이고, 메가솔라 보유자는 자기 기술을 항상 쾌청 취급해 어느 날씨든 정상(8.3 D3-fix-22 — 옛 구현은 쾌청이 아니면 날씨 없음도 절반이었다).
+ * weather는 날씨부정을 반영한 유효 날씨다.
+ */
+export function solarPowerHalved(move: Move, weather: WeatherKind | undefined, treatsOwnWeatherAsSun: boolean | undefined): boolean {
+  return !!move.halvesPowerInRainSandSnow && !treatsOwnWeatherAsSun && (weather === "비" || weather === "모래바람" || weather === "눈");
+}
+
+/**
+ * 광합성·달빛·아침햇살(Move.healsWeatherDependent) 전용 회복 배율. Showdown `factor`: 쾌청 0.667(=2732/4096, 2/3이 아니다), 날씨 없음 0.5,
+ * 그 외 날씨(비/모래바람/눈) 0.25 — 전부 최대 HP 기준.
  */
 export function computeWeatherHealFraction(weather: WeatherKind | undefined): number {
-  if (weather === "쾌청") return 2 / 3;
-  if (!weather) return 1 / 2;
-  return 1 / 4;
+  if (weather === "쾌청") return 0.667;
+  if (!weather) return 0.5;
+  return 0.25;
+}
+
+/** 광합성류 회복량 = Showdown `modify(maxHp, factor)`(4096분율, 0.5는 내림) — 엔진·AI 공용(8.3 D3-fix-30. 옛 `floor(maxHp × 비율)`은 일부 최대 HP에서 1 적었다) */
+export function weatherHealAmount(maxHp: number, weather: WeatherKind | undefined): number {
+  return modify4096(maxHp, computeWeatherHealFraction(weather));
+}
+
+/** 고정 비율 회복 기술(healsFraction) 회복량 = Showdown `Math.round(baseMaxhp × 비율)`(gen 5+, 0.5는 올림). 치유파동 `ceil(×0.5)`과 같은 값 — 엔진·AI 공용(8.3 D3-fix-88) */
+export function moveHealAmount(maxHp: number, fraction: number): number {
+  return Math.round(maxHp * fraction);
+}
+
+/** 꿀꺽 회복량 = Showdown `modify(maxhp, [0.25, 0.5, 1][비축 − 1])`(4096분율, 0.5는 내림) — 엔진·AI 공용(8.3 D3-fix-88) */
+export function swallowHealAmount(maxHp: number, stockpile: number): number {
+  return modify4096(maxHp, [0.25, 0.5, 1][Math.min(stockpile, 3) - 1]);
 }

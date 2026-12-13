@@ -2,26 +2,29 @@ import { type ChargeHideType, type Move } from "@/types/move";
 import { isFixedAbility } from "./abilityChange";
 import { isGrounded } from "./grounding";
 import { type WeatherKind } from "@/types/weather";
+import { type PokemonType } from "@/types/pokemon-type";
 import { type FieldKind } from "@/types/field";
-import { type FighterKey, type HitAbilityEvent } from "@/types/battle";
-import { NEUTRAL_STAGES, type BattleStatKey } from "@/types/battleStats";
-import { type StatusConditionState, type VolatileCondition } from "@/types/status";
+import { type FighterKey, type HitAbilityEvent, type HitBerryHeal, type SynchronizeReflectLog } from "@/types/battle";
+import { type BattleStatKey } from "@/types/battleStats";
+import { type StatusCondition, type StatusConditionState, type VolatileCondition } from "@/types/status";
 import { type Ability } from "@/types/ability";
 import { type Item } from "@/types/item";
 import { getItem, getMove } from "@/lib/data";
 import { applyStageDelta } from "@/lib/statStages";
 import { hitTriggerMatchesMove } from "@/lib/abilityHitTriggers";
 import { critChance } from "@/lib/accuracyCrit";
-import { defenseChangeWhenHpNotFull } from "@/lib/abilityModifiers";
+import { defenseChangeWhenHpNotFull, resolveAbilityDefense } from "@/lib/abilityModifiers";
 import { burnDamageMultiplier, ignoresBurnAttackPenalty, statusedAttackBoost, inflictStatus, isImmuneToStatus } from "@/lib/statusConditions";
 import { hasVolatile, inflictVolatile } from "@/lib/volatileConditions";
-import { DAMAGE_ROLL_MIN_PERCENT, DAMAGE_ROLL_STEP_COUNT } from "@/lib/damageFormula";
-import { computeDamage, hustleDamageMultiplier, screenMultiplierFromFlags, supremeOverlordMultiplier } from "@/lib/battlePower";
+import { DAMAGE_ROLL_MIN_PERCENT, DAMAGE_ROLL_STEP_COUNT, chain4096, roundHalfDown } from "@/lib/damageFormula";
+import { computeDamage, damageStages, hustleDamageMultiplier, screenMultiplierFromFlags, supremeOverlordMultiplier } from "@/lib/battlePower";
 import { getWeatherDamageMultiplier, getWeatherDefenseMultiplier } from "@/lib/weatherEffects";
-import { FIELD_DURATION, getFieldDamageMultiplier } from "@/lib/fieldEffects";
-import { getBerryDefenseResult, getDrainHealMultiplier, getEnduranceResult, getItemCritStageBonus, getItemBasePowerMultiplier, getItemFinalMultiplier, getMentalHerbCureResult } from "@/lib/itemEffects";
-import { STRUGGLE_MOVE, WEATHER_DURATION, activeWeather, applyMimicryForm, consumeItem, contraryDelta, isFainted, rollMultiHitCount, sideOf, statDropBlockStatsOf, statusImmunitiesOf, type BattleFighterState, type BattleState } from "./state";
-import { triggerTerrainSeeds } from "./switching";
+import { FIELD_DURATION, getFieldDamageMultiplier, isStatusBlockedByField } from "@/lib/fieldEffects";
+import { getBerryDefenseResult, getEnduranceResult, getItemCritStageBonus, getItemBasePowerMultiplier, getItemFinalMultiplier, getMentalHerbCureResult, healWithBigRoot } from "@/lib/itemEffects";
+import { effectiveHeldItem } from "./turnOrderInputs";
+import { STRUGGLE_MOVE, WEATHER_DURATION, layHazard, weatherRockBonusOfItem, setEffectiveAbility, activeWeather, refreshMimicryTypes, consumeItem, contraryDelta, hasLivingReserve, isFainted, isForcedSwitchBlocked, isItemRemovable, rollMultiHitCount, sideOf, statDropBlockStatsOf, statusImmunitiesOf, type BattleFighterState, type BattleState } from "./state";
+import { applyAbilityGainEntry, triggerTerrainSeeds } from "./switching";
+import { cureStatusWithBerry, reflectSynchronize } from "./synchronize";
 
 interface HitResolutionInput {
   state: BattleState;
@@ -34,12 +37,16 @@ interface HitResolutionInput {
   attackerAbility: Ability | undefined;
   defenderAbility: Ability | undefined;
   attackerItem: Item | undefined;
+  flungItem?: Item;
   defenderItem: Item | undefined;
   typeEffectiveness: number;
   blockedByProtect: boolean;
   blockedBySubstitute: boolean;
+  opponentEffectsBlocked?: boolean;
   unseenFistPiercing: boolean;
   hitChance: number | null;
+  /** 연속기 2타째 이후의 적중 확률(8.3 D3-fix-8) */
+  perHitChance: number | null;
   evadedByCharge: boolean;
   defenderHideType: ChargeHideType | undefined;
   gemMultiplier: number;
@@ -54,6 +61,17 @@ interface HitResolutionInput {
   /** abilityDefenseMultiplier 중 최종 보정 단계 몫(하드록·필터) — moveContext 참고 */
   finalDefenseMultiplier: number;
   stabMultiplier: number;
+  /** 미래예지 적중(8.3 A4): 사용자 측 기술 후 효과(반동·흡수·조개껍질방울·매지션·길동무)와 저주받은바디를 끈다 — Showdown의 futuremove 예외 */
+  delayedHit?: boolean;
+  /** 호출 전에 고른 기술(잠꼬대·흉내쟁이가 부른 기술 말고 부른 쪽) — 저주받은바디가 봉인하는 대상. 생략하면 `move`(8.3 D3-fix-48) */
+  selectedMove?: Move;
+  /** 다단·부자유친의 타 사이 판정(8.3 D3-fix-114, Showdown 타마다 eachEvent('Update')) — HP 회복 열매. 생략하면 없음 */
+  afterEachHit?: (perHit: boolean) => HitBerryHeal[];
+  /** 공격측 열매 차단(긴장감 등) — 반응·부리캐논 상태이상을 공격측 열매가 치료하는지(8.3 D3-fix-58). 생략하면 false */
+  attackerBerriesBlocked?: boolean;
+  /** 방어측이 고른 기술과 공격측이 뒤에 움직이는지 — 부리캐논이 접촉 타마다 화상을 거는 데 쓴다(8.3 D3-fix-58). 생략하면 없음 */
+  defenderMove?: Move;
+  movesSecond?: boolean;
 }
 
 /** resolveHitAndApplyDamage의 단계 사이에서 공유되는 값 — 한 단계 안에서만 쓰는 변수는 각 단계 함수의 지역 변수다 */
@@ -68,12 +86,15 @@ interface HitCtx {
   attackerAbility: Ability | undefined;
   defenderAbility: Ability | undefined;
   attackerItem: Item | undefined;
+  flungItem?: Item;
   defenderItem: Item | undefined;
   typeEffectiveness: number;
   blockedByProtect: boolean;
   blockedBySubstitute: boolean;
+  opponentEffectsBlocked?: boolean;
   unseenFistPiercing: boolean;
   hitChance: number | null;
+  perHitChance: number | null;
   gemMultiplier: number;
   ownMoveTypeBoostMultiplier: number;
   rivalryMultiplier: number;
@@ -84,14 +105,29 @@ interface HitCtx {
   abilityDefenseMultiplier: number;
   finalDefenseMultiplier: number;
   stabMultiplier: number;
+  delayedHit: boolean;
+  selectedMove: Move;
+  attackerBerriesBlocked: boolean;
+  defenderMove: Move | undefined;
+  movesSecond: boolean;
+  /** 8.3 D3-fix-58: 걸린 그 타 안에서 처리한 결과 — 공격측 싱크로 복사(첫 기록)·공격측 열매 치료·부리캐논 화상 */
+  syncOnDefender: SynchronizeReflectLog | undefined;
+  reactionStatusCuredItemName: string | undefined;
+  reactionStatusCuredSource: SynchronizeReflectLog["source"] | undefined;
+  beakBlastBurnedAttacker: boolean;
   isDamaging: boolean;
   berryReducedDamageItemName: string | undefined;
   damage: number;
   damagePercent: number;
   actualDamageDealt: number;
+  /** actualDamageDealt 중 대타가 흡수한 몫(조개껍질방울은 본체 몫만 — Showdown totalDamage는 대타 피해를 세지 않는다) */
+  subDamageDealt: number;
+  lastHitTookHp: boolean;
+  /** applyDrainHeal이 이미 회복에 반영한 actualDamageDealt 누계 — 타마다 호출돼 그 타 피해만 센다(8.3 D3-fix-48 E8-28) */
+  drainAccountedDamage: number;
   isCritical: boolean;
   hitCount: number | undefined;
-  perHitLog: | { damage: number; damagePercent: number; critical: boolean; abilityEvent?: HitAbilityEvent }[]
+  perHitLog: | { damage: number; damagePercent: number; critical: boolean; abilityEvent?: HitAbilityEvent; berries?: HitBerryHeal[] }[]
     | undefined;
   abilityInflictedStatusOnAttacker: StatusConditionState["condition"] | undefined;
   abilityInflictedStatusAbilityName: string | undefined;
@@ -99,6 +135,8 @@ interface HitCtx {
   abilityInflictedVolatileAbilityName: string | undefined;
   abilityDamageToAttacker: number;
   abilityDamageAbilityName: string | undefined;
+  /** 전광쌍격(Move.losesTypeAfterUse): 이번 타격으로 실제로 사라진 사용자의 타입(8.3 D3-fix-63) */
+  lostTypeAfterUse: PokemonType | undefined;
   rockyHelmetDamage: number;
   rockyHelmetItemName: string | undefined;
   defenderHpBeforeLastHit: number;
@@ -112,6 +150,8 @@ interface HitCtx {
   abilityLoweredDefenderStats: { stat: BattleStatKey; delta: number }[];
   abilityLoweredAttackerStatsAbilityName: string | undefined;
   abilityLoweredAttackerStats: { stat: BattleStatKey; delta: number }[];
+  /** 접촉 반응으로 공격자 랭크가 실제로 내려간 **횟수**(다단 히트면 히트마다 +1 — 위 배열은 능력치별로 합산돼 횟수를 못 센다). 오기·승기 반응용(8.3 D3-fix-52) */
+  abilityLoweredAttackerDropCount: number;
   cheekPouchHeal: number;
   angerPointRaisedSpa: boolean;
   angerPointAbilityName: string | undefined;
@@ -122,13 +162,21 @@ interface HitCtx {
   seedSowerField: FieldKind | undefined;
   terrainSeedMessages: string[];
   hidingBypassMultiplier: number;
-  resolveHit: (hitMove: Move, hpFullEffectLost?: boolean) => { damage: number; isCritical: boolean; };
+  hitHiddenDefender: boolean;
+  afterEachHit: ((perHit: boolean) => HitBerryHeal[]) | undefined;
+  resolveHit: (hitMove: Move, hpFullEffectLost?: boolean, followUp?: boolean) => { damage: number; isCritical: boolean; };
   enduredItemName: string | undefined;
   enduredAbilityName: string | undefined;
   enduredProtectMoveName: string | undefined;
   applyEndurance: (preHp: number) => void;
   substituteBroke: boolean;
   hitSubstitute: boolean;
+  /** 이번 타(applyDamageToDefender 한 번)가 대타에 흡수됐는가 — 타 단위 반응 게이트(8.3 D3-fix-84) */
+  subAbsorbedThisHit: boolean;
+  /** 이번 행동에서 대타가 깨진 뒤 본체에 닿은 타가 있었는가(연속기·부자유친, 8.3 D3-fix-84) */
+  bodyHitAfterSubstitute: boolean;
+  /** 본체에 피해가 들어간 타 수(대타가 흡수한 타 제외) — 왕의징표석·악취가 타마다 굴린다(8.3 D3-fix-96 D1) */
+  bodyHitCount: number;
   statusCureBerryItemName: string | undefined;
   hitNegatedByAbilityName: string | undefined;
   disguiseRecoilDamage: number | undefined;
@@ -156,6 +204,73 @@ interface HitCtx {
   stolenItemName: string | undefined;
 }
 
+/**
+ * 8.3 D3-fix-58 (E8-49) 공격측이 접촉/피격 반응(정전기 등)으로 받을 상태이상을 필드(미스트·일렉트릭, 접지)·공격측 편 신비의부적이 막는가.
+ * Showdown: 반응은 특성 효과라 틈새포착도 신비의부적을 뚫지 못한다(우회 조건 없음). 막히면 조용히 무산.
+ */
+function attackerStatusBlockedByFieldOrSafeguard(c: HitCtx, status: StatusCondition): boolean {
+  return isStatusBlockedByField(c.state.field, status, isGrounded(c.state, c.attacker, c.attackerAbility)) || sideOf(c.state, c.defenderKey === "a" ? "b" : "a").safeguardTurnsRemaining !== undefined;
+}
+
+/**
+ * 8.3 D3-fix-58 (E8-50) 반응·부리캐논으로 공격측에 상태이상이 막 걸렸다 — 공격측이 싱크로면 방어측에 복사한 뒤, 공격측 회복 열매가 치료한다
+ * (순서는 Showdown과 같다: 반응 → 싱크로(우선도 0) → 열매). 걸린 그 타 안에서 불러 다음 타가 치료된 상태로 계산되게 한다.
+ */
+function afterAttackerStatusInflicted(c: HitCtx, status: StatusCondition, source: "hitTrigger" | "beakBlast", ev?: HitAbilityEvent) {
+  const r = reflectSynchronize(c.state, c.attackerAbility, status, { fighter: c.defender, key: c.defenderKey, ability: c.defenderAbility, item: c.defenderItem, berriesBlocked: c.defenderBerriesBlocked });
+  if (r) {
+    const sync: SynchronizeReflectLog = { status: r.status, abilityName: c.attackerAbility!.name, source, curedItemName: r.curedItemName };
+    c.syncOnDefender ??= sync;
+    if (ev) ev.sync = sync;
+  }
+  const cured = cureStatusWithBerry(c.attacker, status, c.attackerItem, c.attackerBerriesBlocked);
+  if (cured) {
+    c.reactionStatusCuredItemName = cured;
+    c.reactionStatusCuredSource = source;
+    if (ev) ev.curedItemName = cured;
+  }
+}
+
+/**
+ * 부리캐논(Beak Blast): 방어측이 이번 턴 부리캐논을 골랐고 아직 발동 전(공격측이 먼저 움직임)인데 공격측이 접촉기로 때리면, 접촉할 때마다(타마다) 공격측이 화상을 입는다.
+ * 원격이면 move.makesContact가 이미 false라 자연히 제외되고, 대타 피격은 접촉이 아니라 제외. 8.3 D3-fix-58에서 행동 끝 1회 → 타마다로 옮겼다.
+ */
+function burnAttackerForBeakBlast(c: HitCtx) {
+  if (
+    !c.defenderMove?.burnsContactAttackerBeforeResolve ||
+    c.movesSecond ||
+    !(c.move.makesContact ?? false) ||
+    c.subAbsorbedThisHit ||
+    isFainted(c.attacker) ||
+    isImmuneToStatus("burn", c.attacker.types, statusImmunitiesOf(c.attacker, c.attackerAbility, activeWeather(c.state))) ||
+    attackerStatusBlockedByFieldOrSafeguard(c, "burn")
+  ) {
+    return;
+  }
+  const before = c.attacker.status.condition;
+  c.attacker.status = inflictStatus(c.attacker.status, "burn");
+  if (c.attacker.status.condition === before) return;
+  c.beakBlastBurnedAttacker = true;
+  afterAttackerStatusInflicted(c, "burn", "beakBlast");
+}
+
+/** 한 타의 접촉/피격 반응(방어측 특성 hitTrigger + 부리캐논 화상) */
+function triggerHitReactions(c: HitCtx, hitDamage: number): HitAbilityEvent | undefined {
+  const ev = c.triggerAbilityHitEffect(hitDamage);
+  burnAttackerForBeakBlast(c);
+  return ev;
+}
+
+/** 방금 공격측에 걸린 휘발 상태를 멘탈허브가 즉시 치료하고 도구를 소모한다 — 치료했으면 true(로그 필드를 비우는 건 호출한 쪽) */
+function cureAttackerWithMentalHerb(c: HitCtx, volatile: VolatileCondition): boolean {
+  if (!getMentalHerbCureResult(c.attackerItem, c.attacker.itemConsumed ?? false)) return false;
+  c.attacker.volatile = { active: { ...c.attacker.volatile.active } };
+  delete c.attacker.volatile.active[volatile];
+  consumeItem(c.attacker);
+  c.statusCureBerryItemName = c.attackerItem!.name;
+  return true;
+}
+
 /** 타 하나의 명중·급소·데미지 판정(다단히트 타마다 호출) */
 function defineResolveHit(c: HitCtx) {
 
@@ -164,7 +279,10 @@ function defineResolveHit(c: HitCtx) {
    * 급소를 타수마다 따로 굴린다(사용자 확인) — highCritRatio/alwaysCrit는 항상 원본 기술
    * (effectiveMove) 기준으로 판정하고, hitMove는 트리플악셀처럼 타수별 위력만 다를 때 쓴다.
    */
-  c.resolveHit = function resolveHit(hitMove: Move, hpFullEffectLost = false): { damage: number; isCritical: boolean } {
+  c.resolveHit = function resolveHit(hitMove: Move, hpFullEffectLost = false, followUp = false): { damage: number; isCritical: boolean } {
+    // 방어 특성의 계산 단계 몫(8.3 D3-fix-70): 공격 스탯(두꺼운지방류 ×0.5)·위력(건조피부 ×1.25)은 방어 스탯이 아니라 그 단계에서 곱한다.
+    // 이 몫은 HP·상태 조건이 없는 특성뿐이라 기술·필드만으로 다시 구해도 행동 시작 때의 값과 같다.
+    const defenseShares = resolveAbilityDefense(c.defenderAbility, c.effectiveMove, true, c.defender.status.condition !== null, c.state.field);
     // 멀티스케일류(풀피일 때만 듣는 방어 특성)는 첫 타만 듣는다. 방어 배율은 행동 시작(풀피) 기준으로 한 번 계산돼 있으므로,
     // 풀피로 시작했는데 이번 타 전에 HP가 깎였으면(hpFullEffectLost) 그 몫을 뺀다.
     const hpLost = hpFullEffectLost
@@ -175,7 +293,7 @@ function defineResolveHit(c: HitCtx) {
     // 대운: 급소율 카운터가 상시 +raisesCritStageBy(1). 조가비갑옷/전투무장: 방어측이면 급소 자체가 안 뜬다(alwaysCrit 포함).
     const critStageForHit =
       c.attacker.critStage +
-      getItemCritStageBonus(c.attackerItem, c.attacker.slot.pokemonId) +
+      getItemCritStageBonus(c.attackerItem ?? c.flungItem, c.attacker.slot.pokemonId) +
       (c.attackerAbility?.raisesCritStageBy ?? 0);
     // 무도한행동: 방어측이 독/맹독이면 항상 급소(조가비갑옷/전투무장 등 방어측 급소 방지는 존중).
     const mercilessCrit =
@@ -208,14 +326,17 @@ function defineResolveHit(c: HitCtx) {
       c.effectiveMove.type,
       isGrounded(c.state, c.attacker, c.attackerAbility),
       isGrounded(c.state, c.defender, c.defenderAbility),
+      c.effectiveMove.weakenedByGrassyTerrain,
+      c.hitHiddenDefender, // 땅속 등에 숨은 대상을 뚫고 맞힌 경우 = 반무적
     );
-    const itemMultiplier = getItemBasePowerMultiplier(c.attackerItem, c.effectiveMove);
-    const itemFinalMultiplier = getItemFinalMultiplier(c.attackerItem, c.typeEffectiveness, c.attacker.lastMoveStreak ?? 1);
-    // 나무열매(카리열매 등): 이 피격이 조건(타입 일치 + 효과가 굉장함)을 채우면 데미지를
+    const itemMultiplier = getItemBasePowerMultiplier(c.attackerItem ?? c.flungItem, c.effectiveMove);
+    const itemFinalMultiplier = getItemFinalMultiplier(c.attackerItem ?? c.flungItem, c.typeEffectiveness, c.attacker.lastMoveStreak ?? 1);
+    // 나무열매(카리열매 등): 이 피격이 조건(타입 일치 + 효과가 굉장함, 카리열매는 노말 기술이면 상성 무관)을 채우면 데미지를
     // 절반으로 줄이고 대전 중 1회만 발동하도록 소모 처리한다. 다단히트면 첫 타에서만 소모되고,
     // 이후 타수는 이미 소모된 상태라 다시 발동하지 않는다.
     const berryResult = getBerryDefenseResult(
-      c.defenderBerriesBlocked ? undefined : c.defenderItem,
+      // 대타가 맞을 때는 본체가 맞은 게 아니라 발동하지 않는다(Showdown !substitute || bypasssub — 소리 기술·틈새포착은 blockedBySubstitute가 거짓, 8.3 D3-fix-76 R1)
+      c.defenderBerriesBlocked || (c.blockedBySubstitute && c.defender.substituteHp !== undefined) ? undefined : c.defenderItem,
       c.effectiveMove.type,
       c.typeEffectiveness,
       c.defender.itemConsumed ?? false,
@@ -229,8 +350,8 @@ function defineResolveHit(c: HitCtx) {
     // 리플렉터(물리)/빛의장막(특수)/오로라베일(물리·특수 둘 다): 방어측 편(side)에 스크린이
     // 걸려있으면 데미지 반감(§6-3 — 편 단위라 교체해도 유지). 급소는 스크린을 무시한다(본가 규칙)
     // — bulkMultiplier는 나눗셈이라 2를 곱하면 절반이 된다. 틈새포착이면 스크린 자체를 아예
-    // 무시한다(급소 판정과 별개로 항상 1배). 오로라베일은 카테고리 전용 스크린과 별개 축이라
-    // 둘 다 걸려있으면 곱으로 중첩된다. (여기까지 매직미러 반사 스왑 전이라 defenderKey가 정확.)
+    // 무시한다(급소 판정과 별개로 항상 1배). 오로라베일은 해당 분류의 벽이 이미 있으면 추가 경감이 없다 —
+    // 하나라도 걸려 있으면 ×0.5 한 번(8.3 D3-fix-24). (여기까지 매직미러 반사 스왑 전이라 defenderKey가 정확.)
     const defenderScreens = sideOf(c.state, c.defenderKey).screens;
     const screenType = c.effectiveMove.category === "physical" ? "reflect" : "lightScreen";
     const screenBypassed = !!c.attackerAbility?.bypassesScreensAndSubstitute || critical;
@@ -238,25 +359,13 @@ function defineResolveHit(c: HitCtx) {
     const auroraVeilActive = !screenBypassed && defenderScreens.auroraVeil !== undefined;
     const screenMultiplier = screenMultiplierFromFlags(categoryScreenActive, auroraVeilActive);
 
-    // 관통드릴: 접촉기일 때만 상대 방어/특방 랭크의 "상승분"을 무시한다(날카로운눈의 회피율
-    // 처리와 같은 패턴 — 마이너스 랭크는 그대로 페널티로 받는다). 천진(전부 무시)과 겹치면
-    // 천진 쪽이 이미 NEUTRAL_STAGES라 이 클램프는 자연히 아무 효과가 없다.
     // 사이코쇼크류(hitsDefensiveStat)는 실제 데미지에 쓰는 방어 스탯이 분류 기본값과 다르므로
-    // 그 축(=computeDamage가 실제로 읽는 축)에 클램프를 맞춘다.
-    const contactDefenseStat: BattleStatKey =
+    // 날씨 방어 배율(모래바람 바위 특방·눈 얼음 방어)도 그 축(=computeDamage가 실제로 읽는 축)에 맞춘다.
+    // (8.3 B9: 이 변수는 옛 관통드릴 구현 "방어 랭크 상승분 무시"와 같이 쓰이던 것 — 그 구현은 지웠고 이름만 정리했다.)
+    const defenseStat: BattleStatKey =
       c.effectiveMove.hitsDefensiveStat ?? (c.effectiveMove.category === "physical" ? "def" : "spd");
-    const contactIgnoresDefenseBoost =
-      (c.effectiveMove.makesContact ?? false) &&
-      c.attackerAbility?.contactIgnoresDefenseBoostAndGuaranteesMinDamageFraction !== undefined;
-    // 성스러운칼: 천진(특성)과 정확히 같은 축이지만 기술 단위 효과라 여기서 같이 확인한다.
-    const baseDefenderStages =
-      c.attackerAbility?.ignoresOpponentStatStagesInDamage || c.effectiveMove.ignoresDefenderStatStagesInDamage
-        ? NEUTRAL_STAGES
-        : c.defender.stages;
-    const defenderStagesForDamage =
-      contactIgnoresDefenseBoost && baseDefenderStages[contactDefenseStat] > 0
-        ? { ...baseDefenderStages, [contactDefenseStat]: 0 }
-        : baseDefenderStages;
+    // 천진·성스러운칼류의 랭크 무시 — 평가기와 공용(8.3 F12)
+    const stagesForDamage = damageStages(c.attackerAbility, c.defenderAbility, c.effectiveMove, c.attacker.stages, c.defender.stages);
 
     // 원더룸(트랙 M4): 방어·특방 실능을 맞바꿔 받는다(랭크는 그대로)
     const defenderStatsForDamage =
@@ -265,51 +374,50 @@ function defineResolveHit(c: HitCtx) {
         : c.defender.realStats;
     const result = computeDamage(c.attacker.realStats, defenderStatsForDamage, c.attacker.types, hitMove, {
       typeEffectiveness: c.typeEffectiveness,
-      abilityMultiplier:
-        (c.abilityOffenseMultiplier / c.statOffenseMultiplier) *
-        statusAttackMultiplier *
-        c.hidingBypassMultiplier *
-        c.ownMoveTypeBoostMultiplier *
-        c.rivalryMultiplier *
-        hustleMultiplier *
+      abilityMultiplier: chain4096(
+        "power",
+        c.abilityOffenseMultiplier / c.statOffenseMultiplier,
+        c.rivalryMultiplier,
         overlordMultiplier,
-      attackStatMultiplier: c.statOffenseMultiplier,
+        1 / defenseShares.powerShare,
+      ),
+      attackStatMultiplier: chain4096("other", c.statOffenseMultiplier, statusAttackMultiplier, c.ownMoveTypeBoostMultiplier, 1 / defenseShares.attackStatShare),
+      attackStatDirectMultiplier: hustleMultiplier,
+      // 부자유친 둘째 타: 위력이 아니라 기본 피해(+2 직후)에 ×0.25 (Showdown modifyDamage)
+      bondMultiplier: followUp ? c.attackerAbility?.followUpHitPowerMultiplier : undefined,
       weatherMultiplier,
       fieldMultiplier,
-      itemMultiplier: itemMultiplier * c.gemMultiplier,
+      itemMultiplier: chain4096("power", itemMultiplier, c.gemMultiplier),
       stabMultiplier: c.stabMultiplier,
-      // 천진: 자신이 이 특성이면 상대 쪽 랭크(공격측이면 상대 방어/특방, 방어측이면 상대
-      // 공격/특공)를 전부 무시(0랭크 취급) — computeDamage는 카테고리에 맞는 스탯 하나만
-      // 읽으므로 NEUTRAL_STAGES를 통째로 넘겨도 안전하다. 자신의 랭크는 그대로 반영된다.
-      attackerStages: c.defenderAbility?.ignoresOpponentStatStagesInDamage ? NEUTRAL_STAGES : c.attacker.stages,
-      defenderStages: defenderStagesForDamage,
+      ...stagesForDamage,
       // 방어 스탯 단계 배율(두꺼운지방 등). 하드록·필터는 최종 단계라 뺀다(2.4 B3).
       bulkMultiplier:
-        (abilityDefenseMultiplier / finalDefenseMultiplier) *
+        (abilityDefenseMultiplier / finalDefenseMultiplier / defenseShares.attackStatShare / defenseShares.powerShare) *
         // 모래바람 바위 특방·눈 얼음 방어 1.5배(날씨 무효 특성이면 activeWeather가 없음)
-        getWeatherDefenseMultiplier(activeWeather(c.state), c.defender.types, contactDefenseStat),
-      // 최종 보정 단계(상성 뒤): 도구(생명의구슬·달인의띠)·화상 ×데미지, 하드록·반감 열매·벽·대검돌격(방어측 약점 상태면 받는 데미지 2배)은
-      // 내구력 배율 형태라 역수로 곱한다.
-      finalMultiplier:
-        (itemFinalMultiplier * burnMultiplier) /
-        (finalDefenseMultiplier * berryResult.bulkMultiplier * screenMultiplier * (c.defender.glaiveRushVulnerable ? 0.5 : 1)),
+        getWeatherDefenseMultiplier(activeWeather(c.state), c.defender.types, defenseStat),
+      // 화상(×0.5)은 상성 직후 별도 단계다(8.3 D3-fix-6, Showdown modifyDamage).
+      burnMultiplier,
+      // 최종 보정 체인(상성·화상 뒤, 4096분율 한 번): 도구(생명의구슬·달인의띠)·스나이퍼(급소일 때 ×1.5)와 방어측 하드록·반감 열매·벽·
+      // 대검돌격(방어측 약점 상태면 받는 데미지 2배). 방어측 쪽은 내구력 배율 형태라 역수로 넣는다.
+      finalMultiplier: chain4096(
+        "final",
+        itemFinalMultiplier,
+        critical ? (c.attackerAbility?.critFinalMultiplier ?? 1) : 1,
+        1 / finalDefenseMultiplier,
+        1 / berryResult.bulkMultiplier,
+        1 / screenMultiplier,
+        c.defender.glaiveRushVulnerable ? 2 : 1,
+        c.effectiveMove.bonusVsMinimize && c.defender.minimized ? 2 : 1,
+        c.hidingBypassMultiplier,
+      ),
       isCritical: critical,
-      // 스나이퍼: 급소 데미지 배율을 2.25로 올린다(기본 1.5).
-      critDamageMultiplier: c.attackerAbility?.critDamageMultiplier,
       // 난수는 본가처럼 85~100% 정수 16단계
       randomRoll: (DAMAGE_ROLL_MIN_PERCENT + Math.floor(c.random() * DAMAGE_ROLL_STEP_COUNT)) / 100,
     });
     let hitDamage = result?.damage ?? 0;
-    // 관통드릴: 접촉기가 명중(면역 제외)했는데 데미지가 상대 최대 HP의 지정 비율보다 낮으면
-    // 그 비율만큼으로 끌어올린다(최소 데미지 보장).
-    if (contactIgnoresDefenseBoost && c.typeEffectiveness !== 0) {
-      const minDamage = Math.floor(
-        c.defender.maxHp * c.attackerAbility!.contactIgnoresDefenseBoostAndGuaranteesMinDamageFraction!,
-      );
-      if (hitDamage < minDamage) hitDamage = minDamage;
-    }
-    // 보이지않는주먹: 방어류를 뚫고 들어간 접촉기는 데미지가 1/4로 줄어든다.
-    if (c.unseenFistPiercing) hitDamage = Math.floor(hitDamage * 0.25);
+    // 보이지않는주먹·관통드릴: 방어류를 뚫고 들어간 접촉기는 데미지가 1/4로 줄어든다. 최종 배율(생명의구슬 등)·최소 1을 끝낸 뒤
+    // 4096 반올림(0.5는 버림)으로 곱하고 최소 1을 보장한다(Showdown modify(x, 0.25), 8.3 B9). 일격기·고정 데미지는 이 클로저를 거치지 않는다.
+    if (c.unseenFistPiercing && hitDamage > 0) hitDamage = Math.max(1, roundHalfDown(hitDamage * 0.25));
     return { damage: hitDamage, isCritical: critical };
   };
 }
@@ -327,6 +435,14 @@ function defineEnduranceHelpers(c: HitCtx) {
 
   c.applyEndurance = function applyEndurance(preHp: number): void {
     if (c.defender.currentHp > 0 || preHp <= 0) return;
+    endure(preHp);
+    // 버텨 남긴 HP 1은 이 타가 깎은 것이 아니다(8.3 D3-fix-94)
+    if (c.defender.currentHp !== 1 || !c.lastHitTookHp) return;
+    c.actualDamageDealt -= 1;
+    const cat = c.effectiveMove.category;
+    if ((cat === "physical" || cat === "special") && c.defender.damageTakenThisTurn) c.defender.damageTakenThisTurn[cat] -= 1;
+  };
+  const endure = (preHp: number): void => {
     const result = getEnduranceResult(c.defenderItem, preHp, c.defender.maxHp, c.defender.itemConsumed ?? false, c.random);
     if (result.survives) {
       c.defender.currentHp = 1;
@@ -351,10 +467,13 @@ function defineEnduranceHelpers(c: HitCtx) {
 
   // 대타출동: blockedBySubstitute(=대타가 있고 소리 계열이 아님)면 데미지를 실제 HP가 아니라
   // 대타 HP에서 깎는다. 대타 HP를 넘는 초과분은 그냥 사라진다(본가 규칙 — 실제 HP로 안 넘어옴).
-  // 대타가 이번 타격으로 다 깎였으면 그 즉시 사라지고, 다단히트 루프는 이 시점에서 멈춰야 한다
-  // (기절과 같은 축 — substituteBroke를 그 판정에 같이 쓴다).
+  // 대타가 이번 타격으로 다 깎였으면 그 즉시 사라진다. 다단히트 루프는 멈추지 않고 남은 타가 본체를 친다(Showdown, 8.3 D3-fix-84).
+  // 반응(특성·도구)은 타마다 subAbsorbedThisHit로 가리고, 행동 전체 플래그(hitSubstitute·substituteBroke)는 로그·결과용이다.
   c.substituteBroke = false;
   c.hitSubstitute = false;
+  c.subAbsorbedThisHit = false;
+  c.bodyHitAfterSubstitute = false;
+  c.bodyHitCount = 0;
   // 도구 발동 시 UI에 표시할 이름(상태이상/혼란/헤롱헤롱/도발/사슬묶기/앙코르 즉시치료 나무열매·
   // 멘탈허브 등) — triggerAbilityHitEffect(헤롱헤롱바디)가 이 변수를 참조하므로 그 정의보다
   // 앞에 선언해야 한다(TDZ 회피).
@@ -373,17 +492,25 @@ function defineEnduranceHelpers(c: HitCtx) {
 /** 방어측에 데미지 적용·길동무·울퉁불퉁멧 반동·분노의경혈 */
 function defineDamageHelpers(c: HitCtx) {
   c.applyDamageToDefender = function applyDamageToDefender(amount: number): void {
-    if (c.blockedBySubstitute && c.defender.substituteHp !== undefined) {
+    c.subAbsorbedThisHit = false;
+    c.lastHitTookHp = false;
+    // 상성 무효는 대타에 닿지 않는다(Showdown 타입 면역이 대타보다 앞) — "맞았을 때" 효과가 나지 않게(8.3 D3-fix-103).
+    if (c.blockedBySubstitute && c.typeEffectiveness !== 0 && c.defender.substituteHp !== undefined) {
       c.hitSubstitute = true;
+      c.subAbsorbedThisHit = true;
       const substituteHpBefore = c.defender.substituteHp;
       c.defender.substituteHp = Math.max(0, c.defender.substituteHp - amount);
       c.actualDamageDealt += substituteHpBefore - c.defender.substituteHp;
+      c.subDamageDealt += substituteHpBefore - c.defender.substituteHp;
       if (c.defender.substituteHp <= 0) {
         c.defender.substituteHp = undefined;
         c.substituteBroke = true;
       }
       return;
     }
+    // 대타가 깨진 뒤 본체에 닿은 타(탈이 벗겨지는 타 포함 — 레드카드·탈출버튼 "맞았는가" 기준, 8.3 D3-fix-84)
+    if (c.hitSubstitute) c.bodyHitAfterSubstitute = true;
+    if (amount > 0) c.bodyHitCount += 1;
     // 탈: 대타를 맞힌 게 아니라 실제로 HP를 깎으려는 순간에만 판정한다(대타가 있는 동안은
     // 애초에 위 분기에서 return하므로 여기 안 옴). 다단히트는 첫 타에서만 발동하고, 벗겨진
     // 뒤의 나머지 타수는 이 블록을 건너뛰어 정상적으로 실제 HP를 깎는다(disguiseBroken=true).
@@ -398,10 +525,11 @@ function defineDamageHelpers(c: HitCtx) {
     c.defenderHpBeforeLastHit = hpBeforeThisHit;
     c.defender.currentHp = Math.max(0, c.defender.currentHp - amount);
     c.actualDamageDealt += hpBeforeThisHit - c.defender.currentHp;
+    c.lastHitTookHp = true;
     // 미러코트/카운터용: 실제 HP로 받은 데미지를 카테고리별로 누적(대타 흡수분은 위에서 이미
     // return되어 제외). effectiveMove가 아니라 hitMove로 넘어와도 카테고리는 동일하다.
     if (amount > 0 && (c.effectiveMove.category === "physical" || c.effectiveMove.category === "special") && c.defender.damageTakenThisTurn) {
-      c.defender.damageTakenThisTurn[c.effectiveMove.category] += amount;
+      c.defender.damageTakenThisTurn = { physical: 0, special: 0, [c.effectiveMove.category]: hpBeforeThisHit - c.defender.currentHp };
     }
     // 분노의주먹(Move.rageFistPower)용: 이 포켓몬이 기술로 데미지를 받은 누적 횟수(다단히트는 타수만큼).
     if (amount > 0) {
@@ -463,7 +591,7 @@ function defineDamageHelpers(c: HitCtx) {
    * 지점마다 나란히 호출된다. 매직가드 공격자·대타로 흡수된 타는 무효.
    */
   c.applyContactItemRecoil = function applyContactItemRecoil(hitDamage: number): void {
-    if (hitDamage <= 0 || isFainted(c.attacker) || c.blockedBySubstitute) return;
+    if (hitDamage <= 0 || isFainted(c.attacker) || c.subAbsorbedThisHit) return;
     const denom = c.defenderItem?.contactAttackerDamageDenominator;
     if (!denom || !(c.effectiveMove.makesContact ?? false) || c.attackerAbility?.negatesIndirectDamage) return;
     const amount = Math.floor(c.attacker.maxHp / denom);
@@ -475,7 +603,7 @@ function defineDamageHelpers(c: HitCtx) {
 
   /** 분노의경혈(ver.1.9 A5): 급소에 맞았고 쓰러지지 않았으면(대타가 아닐 때) 공격 +6 */
   c.applyAngerPoint = function applyAngerPoint(critical: boolean): void {
-    if (!critical || c.hitSubstitute || isFainted(c.defender) || !c.defenderAbility?.maxesAttackOnCrit || c.defender.stages.atk >= 6) return;
+    if (!critical || c.typeEffectiveness === 0 || c.subAbsorbedThisHit || isFainted(c.defender) || !c.defenderAbility?.maxesAttackOnCrit || c.defender.stages.atk >= 6) return;
     c.defender.stages = { ...c.defender.stages, atk: 6 };
     c.angerPointMaxedAbilityName = c.defenderAbility.name;
   };
@@ -485,11 +613,15 @@ function defineDamageHelpers(c: HitCtx) {
 function defineAbilityHitEffect(c: HitCtx) {
 
   c.triggerAbilityHitEffect = function triggerAbilityHitEffect(hitDamage: number): HitAbilityEvent | undefined {
-    if (hitDamage <= 0 || isFainted(c.attacker) || c.blockedBySubstitute) return undefined;
+    if (hitDamage <= 0 || isFainted(c.attacker) || c.subAbsorbedThisHit) return undefined;
     const trigger = c.defenderAbility?.hitTrigger;
     if (!trigger) return undefined;
     const chance = trigger.chance !== undefined ? trigger.chance / 100 : 1;
-    if (!hitTriggerMatchesMove(trigger, c.effectiveMove) || c.random() >= chance) return undefined;
+    if (!hitTriggerMatchesMove(trigger, c.effectiveMove)) return undefined;
+    // 포자는 확률 굴림이 구간표 굴림 하나다(Showdown effectspore random(100)) — 가루 면역이면 굴리지 않는다(8.3 D3-fix-113)
+    const randomStatuses = trigger.inflictsRandomStatusOnAttacker;
+    const powderImmune = c.attacker.types.includes("풀") || !!c.attackerAbility?.immuneToPowder;
+    if (randomStatuses ? powderImmune : c.random() >= chance) return undefined;
 
     // 이번 호출(=이 한 타)에서 방어측 특성이 한 일 — 다단히트 로그를 타별로 찍는 데 쓴다.
     // 기존 집계 변수(abilityRaisedDefenderStats 등)는 그대로 두고 여기에 병렬로 담기만 한다.
@@ -498,7 +630,8 @@ function defineAbilityHitEffect(c: HitCtx) {
 
     if (
       trigger.inflictsStatusOnAttacker &&
-      !isImmuneToStatus(trigger.inflictsStatusOnAttacker, c.attacker.types, statusImmunitiesOf(c.attacker, c.attackerAbility))
+      !isImmuneToStatus(trigger.inflictsStatusOnAttacker, c.attacker.types, statusImmunitiesOf(c.attacker, c.attackerAbility, activeWeather(c.state))) &&
+      !attackerStatusBlockedByFieldOrSafeguard(c, trigger.inflictsStatusOnAttacker)
     ) {
       const before = c.attacker.status.condition;
       c.attacker.status = inflictStatus(c.attacker.status, trigger.inflictsStatusOnAttacker);
@@ -507,13 +640,17 @@ function defineAbilityHitEffect(c: HitCtx) {
         c.abilityInflictedStatusAbilityName = c.defenderAbility!.name;
         ev.statusOnAttacker = c.attacker.status.condition;
         evAny = true;
+        afterAttackerStatusInflicted(c, c.attacker.status.condition!, "hitTrigger", ev);
       }
     }
-    // 포자(ver.1.9 A5): 독·마비·잠듦 중 무작위 하나 — 풀 타입(가루 면역)은 무효
-    const randomStatuses = trigger.inflictsRandomStatusOnAttacker;
-    if (randomStatuses?.length && !c.attacker.types.includes("풀")) {
-      const pick = randomStatuses[Math.min(randomStatuses.length - 1, Math.floor(c.random() * randomStatuses.length))];
-      if (!isImmuneToStatus(pick, c.attacker.types, statusImmunitiesOf(c.attacker, c.attackerAbility))) {
+    // 포자(ver.1.9 A5): 0~99 한 번으로 잠듦 11·마비 10·독 9, 나머지 70은 없음 — 상태 면역은 굴림 뒤(trySetStatus)
+    let pick: StatusCondition | undefined;
+    if (randomStatuses) {
+      let r = Math.floor(c.random() * 100);
+      pick = randomStatuses.find(([, width]) => (r -= width) < 0)?.[0];
+    }
+    if (pick) {
+      if (!isImmuneToStatus(pick, c.attacker.types, statusImmunitiesOf(c.attacker, c.attackerAbility, activeWeather(c.state))) && !attackerStatusBlockedByFieldOrSafeguard(c, pick)) {
         const before = c.attacker.status.condition;
         c.attacker.status = inflictStatus(c.attacker.status, pick);
         if (c.attacker.status.condition !== before) {
@@ -521,6 +658,7 @@ function defineAbilityHitEffect(c: HitCtx) {
           c.abilityInflictedStatusAbilityName = c.defenderAbility!.name;
           ev.statusOnAttacker = c.attacker.status.condition;
           evAny = true;
+          afterAttackerStatusInflicted(c, c.attacker.status.condition!, "hitTrigger", ev);
         }
       }
     }
@@ -528,7 +666,9 @@ function defineAbilityHitEffect(c: HitCtx) {
     if (trigger.setsToxicSpikesOnAttackerSide) {
       const attackerSide = sideOf(c.state, c.defenderKey === "a" ? "b" : "a");
       if (attackerSide.hazards.toxicSpikesLayers < 2) {
+        const wasLaid = attackerSide.hazards.toxicSpikesLayers > 0;
         attackerSide.hazards = { ...attackerSide.hazards, toxicSpikesLayers: attackerSide.hazards.toxicSpikesLayers + 1 };
+        if (!wasLaid) layHazard(attackerSide.hazards, "toxicSpikes"); // 처음 깐 순서 기록(8.3 D3-fix-41)
         c.toxicDebrisAbilityName = c.defenderAbility!.name;
         evAny = true;
       }
@@ -551,11 +691,7 @@ function defineAbilityHitEffect(c: HitCtx) {
       ev.volatileOnAttacker = trigger.inflictsVolatileOnAttacker;
       evAny = true;
       // 멘탈허브: 헤롱헤롱바디로 걸린 헤롱헤롱도 걸리는 순간 치료하고 소모된다.
-      if (getMentalHerbCureResult(c.attackerItem, c.attacker.itemConsumed ?? false)) {
-        c.attacker.volatile = { active: { ...c.attacker.volatile.active } };
-        delete c.attacker.volatile.active[trigger.inflictsVolatileOnAttacker];
-        consumeItem(c.attacker);
-        c.statusCureBerryItemName = c.attackerItem!.name;
+      if (cureAttackerWithMentalHerb(c, trigger.inflictsVolatileOnAttacker)) {
         c.abilityInflictedVolatileOnAttacker = undefined;
         c.abilityInflictedVolatileAbilityName = undefined;
         ev.volatileOnAttacker = undefined;
@@ -598,9 +734,9 @@ function defineAbilityHitEffect(c: HitCtx) {
     // 이미 같은 필드면 아무 일도 안 하고, 다른 필드면 덮어쓴다(본가).
     if (trigger.setsFieldOnHit && c.state.field !== trigger.setsFieldOnHit) {
       c.state.field = trigger.setsFieldOnHit;
-      c.state.fieldTurnsRemaining = FIELD_DURATION;
-      applyMimicryForm(c.attacker, c.state.field);
-      applyMimicryForm(c.defender, c.state.field);
+      // 지속은 5턴 + 피격한 보유자의 유효 그라운드코트 +3(8.3 D3-fix-26)
+      c.state.fieldTurnsRemaining = FIELD_DURATION + (effectiveHeldItem(c.defender, c.state)?.fieldDurationBonus ?? 0);
+      refreshMimicryTypes(c.state, c.terrainSeedMessages);
       c.seedSowerField = trigger.setsFieldOnHit;
       ev.setFieldOnHit = trigger.setsFieldOnHit;
       evAny = true;
@@ -619,6 +755,7 @@ function defineAbilityHitEffect(c: HitCtx) {
         if (after !== before) {
           c.abilityLoweredAttackerStatsAbilityName = c.defenderAbility!.name;
           const magnitude = Math.abs(after - before);
+          c.abilityLoweredAttackerDropCount++; // 히트마다 +1 — 아래 배열은 능력치별로 합산돼 횟수를 못 센다(오기·승기, 검수 R2)
           const existing = c.abilityLoweredAttackerStats.find((s) => s.stat === change.stat);
           if (existing) existing.delta += magnitude;
           else c.abilityLoweredAttackerStats.push({ stat: change.stat, delta: magnitude });
@@ -627,12 +764,26 @@ function defineAbilityHitEffect(c: HitCtx) {
         }
       }
     }
-    if (trigger.disablesAttackerMove && c.attacker.remainingPp[c.move.id] !== undefined) {
-      c.attacker.remainingPp[c.move.id] = 0;
-      c.abilityDisabledMoveName = c.move.name;
+    // 저주받은바디(8.3 D3-fix-48 E8-27): 공격측이 방금 **고른** 기술(잠꼬대·흉내쟁이면 부른 쪽)을 사슬묶기와 같은 4턴 봉인으로 막는다.
+    // 무발동: 미래예지 등 지연 타·발버둥(PP 기록 없음)·그 슬롯의 PP가 이미 0(마지막 PP 직후)·이미 봉인 중·공격측 아로마베일(Showdown cursedbody·disable.onStart).
+    // 지속 보정은 없다 — 공격측이 지금 움직이는 중이라 기본값 4가 Showdown의 "5 − 아직 안 움직임 1"과 같다.
+    if (
+      trigger.disablesAttackerMove &&
+      !c.delayedHit &&
+      (c.attacker.remainingPp[c.selectedMove.id] ?? 0) > 0 &&
+      !hasVolatile(c.attacker.volatile, "disable") &&
+      !c.attackerAbility?.blocksMentalMoves
+    ) {
+      c.attacker.volatile = inflictVolatile(c.attacker.volatile, "disable", c.random, c.selectedMove.id);
+      c.abilityDisabledMoveName = c.selectedMove.name;
       c.abilityDisableAbilityName = c.defenderAbility!.name;
-      ev.disabledMoveName = c.move.name;
+      ev.disabledMoveName = c.selectedMove.name;
       evAny = true;
+      if (cureAttackerWithMentalHerb(c, "disable")) {
+        c.abilityDisabledMoveName = undefined;
+        c.abilityDisableAbilityName = undefined;
+        ev.disabledMoveName = undefined;
+      }
     }
     // 나쁜손버릇: 피격측(defender)이 무도구이고 공격자(attacker)가 도구를 지녔으면 그 자리에서 강탈한다.
     // 매지션과 방향만 반대고 규칙은 동일 — 대타에 맞았을 때는 함수 진입부 가드(blockedBySubstitute)에서
@@ -659,7 +810,7 @@ function defineAbilityHitEffect(c: HitCtx) {
       c.attacker.effectiveAbilityId !== trigger.setsAttackerAbilityId &&
       !isFixedAbility(c.attacker.effectiveAbilityId)
     ) {
-      c.attacker.effectiveAbilityId = trigger.setsAttackerAbilityId;
+      setEffectiveAbility(c.attacker, trigger.setsAttackerAbilityId);
       c.mummifiedAttackerAbilityName = c.defenderAbility!.name;
       ev.mummifiedAttackerAbilityName = c.defenderAbility!.name;
       evAny = true;
@@ -671,16 +822,19 @@ function defineAbilityHitEffect(c: HitCtx) {
       !isFixedAbility(c.attacker.effectiveAbilityId)
     ) {
       const tmp = c.attacker.effectiveAbilityId;
-      c.attacker.effectiveAbilityId = c.defender.effectiveAbilityId;
-      c.defender.effectiveAbilityId = tmp;
+      setEffectiveAbility(c.attacker, c.defender.effectiveAbilityId);
+      setEffectiveAbility(c.defender, tmp);
       c.wanderingSpiritSwapped = true;
       ev.wanderingSpiritSwapped = true;
+      // Showdown wanderingspirit → battle.skillSwap(공격자, 보유자): 보유자(새 특성)의 Start → 공격자(떠도는영혼, 시작 효과 없음)
+      applyAbilityGainEntry(c.state, [c.state.a === c.defender ? "a" : "b"], c.terrainSeedMessages);
       evAny = true;
     }
     // 모래뿜기(Sand Spit): 데미지를 주는 기술로 피격당하면 날씨를 5턴짜리로 바꾼다(맞을 때마다).
     if (trigger.setsWeather && c.state.weather !== trigger.setsWeather) {
       c.state.weather = trigger.setsWeather;
-      c.state.weatherTurnsRemaining = WEATHER_DURATION;
+      // 지속은 5턴 + 피격한 보유자의 유효 바위 +3(8.3 D3-fix-26)
+      c.state.weatherTurnsRemaining = WEATHER_DURATION + weatherRockBonusOfItem(trigger.setsWeather, effectiveHeldItem(c.defender, c.state));
       c.sandSpitWeather = trigger.setsWeather;
       ev.sandSpitWeather = trigger.setsWeather;
       evAny = true;
@@ -718,6 +872,32 @@ function defineAbilityHitEffect(c: HitCtx) {
   };
 }
 
+/**
+ * 흡수기 회복(기가드레인·드레인펀치·드레인키스·원념의칼 등, 해감액이면 회복 대신 피해) — 실제로 깎인 HP(actualDamageDealt)의 drainFraction 만큼.
+ * Showdown(세대 5+)은 피해를 넣는 그 순간 회복하므로 **타마다**, 그리고 **접촉 반응·울퉁불퉁멧(DamagingHit)보다 먼저** 일어난다(8.3 D3-fix-48 E8-28).
+ * 그래서 각 타의 applyDamageToDefender·applyEndurance 직후, triggerAbilityHitEffect 직전에 부른다. 호출 사이에 새로 깎인 HP만 그 타 피해로 센다(타별 ⌊피해×비율⌋의 합).
+ * 회복량은 `Math.round(피해 × 비율)`(Showdown battle.ts drain), 대타를 때린 타는 `Math.ceil`이다(8.3 D3-fix-81). 부자유친(메가캥카) 드레인펀치는 2타라
+ * 첫 타에 대타가 깨지면 둘째(본체) 타도 hitSubstitute(행동 전체 플래그)라 ceil을 쓰지만 ×0.5에서는 ceil = round라 결과가 같다.
+ * 큰뿌리는 회복에만 곱하고(bigroot.onTryHeal), 해감액 피해는 큰뿌리 보정 전 값이다. 매직가드는 해감액 피해를 받지 않는다. 회복봉인 중에는 기술 자체가 실패한다.
+ */
+function applyDrainHeal(c: HitCtx) {
+  const dealt = c.actualDamageDealt - c.drainAccountedDamage;
+  c.drainAccountedDamage = c.actualDamageDealt;
+  if (c.delayedHit || !c.isDamaging || dealt <= 0 || c.effectiveMove.drainFraction === undefined) return;
+  const base = c.hitSubstitute ? Math.ceil(dealt * c.effectiveMove.drainFraction) : Math.round(dealt * c.effectiveMove.drainFraction);
+  if (c.defenderAbility?.reverseDrainHealsToDamage) {
+    if (c.attackerAbility?.negatesIndirectDamage) return;
+    const ooze = Math.min(c.attacker.currentHp, base);
+    c.attacker.currentHp -= ooze;
+    c.liquidOozeDamage += ooze;
+    c.liquidOozeAbilityName = c.defenderAbility.name;
+  } else {
+    const heal = hasVolatile(c.attacker.volatile, "healBlock") ? 0 : healWithBigRoot(base, c.attackerItem);
+    c.drainHealAmount += heal;
+    c.attacker.currentHp = Math.min(c.attacker.maxHp, c.attacker.currentHp + heal);
+  }
+}
+
 /** 방어류·대타 등으로 막히면 건너뛰고, 아니면 타를 굴려 데미지 적용. 죽기살기·무릎차기 포함 */
 function resolveMainHit(c: HitCtx) {
 
@@ -732,7 +912,8 @@ function resolveMainHit(c: HitCtx) {
       const preHp = c.defender.currentHp;
       c.applyDamageToDefender(c.damage);
       c.applyEndurance(preHp);
-      c.triggerAbilityHitEffect(c.damage);
+      applyDrainHeal(c);
+      triggerHitReactions(c, c.damage);
       c.applyContactItemRecoil(c.damage);
     }
   } else if (c.isDamaging && !c.blockedByProtect && c.effectiveMove.minHits !== undefined && c.effectiveMove.maxHits !== undefined) {
@@ -753,7 +934,7 @@ function resolveMainHit(c: HitCtx) {
     c.perHitLog = [];
     for (let i = 0; i < totalHits; i++) {
       if (i > 0 && perHitAccuracyCheck) {
-        const stillHits = c.hitChance === null ? true : c.random() < c.hitChance;
+        const stillHits = c.perHitChance === null ? true : c.random() < c.perHitChance;
         if (!stillHits) break;
       }
       const hitPower = c.effectiveMove.multiHitPowers?.[i] ?? c.effectiveMove.power;
@@ -772,10 +953,15 @@ function resolveMainHit(c: HitCtx) {
       c.applyDamageToDefender(hitResult.damage);
       c.applyEndurance(preHp);
       c.applyAngerPoint(hitResult.isCritical);
+      applyDrainHeal(c);
       // 이 타에서 방어측 on-hit 특성이 한 일을 그 타 레코드에 붙인다(로그를 타별로 찍기 위함).
-      c.perHitLog[c.perHitLog.length - 1].abilityEvent = c.triggerAbilityHitEffect(hitResult.damage);
+      c.perHitLog[c.perHitLog.length - 1].abilityEvent = triggerHitReactions(c, hitResult.damage);
       c.applyContactItemRecoil(hitResult.damage);
-      if (isFainted(c.defender) || c.substituteBroke) break; // 상대가 쓰러지거나 대타가 깨지면 남은 타수는 진행하지 않는다
+      const berries = c.afterEachHit?.(true);
+      if (berries?.length) c.perHitLog[c.perHitLog.length - 1].berries = berries; // 화면이 이 타 뒤에 찍는다(D3)
+      // 상대가 쓰러지거나, 1타 반응(까칠한피부·울퉁불퉁멧 등)으로 공격측이 쓰러지면 남은 타수는 진행하지 않는다(8.3 D3-fix-48).
+      // 대타가 깨져도 남은 타는 본체를 친다(Showdown, 8.3 D3-fix-84).
+      if (isFainted(c.defender) || isFainted(c.attacker)) break;
     }
     c.damagePercent = c.damage / c.defender.realStats.hp;
     c.hitCount = landed;
@@ -788,7 +974,15 @@ function resolveMainHit(c: HitCtx) {
     c.applyDamageToDefender(c.damage);
     c.applyEndurance(preHp);
     c.applyAngerPoint(c.isCritical);
-    c.triggerAbilityHitEffect(c.damage);
+    applyDrainHeal(c);
+    // 전광쌍격: 피해 직후·피격 반응(정전기 등) 앞에서 타입을 뺀다(Showdown selfDrops < DamagingHit). 방어·빗나감은 이 분기에 오지 않고,
+    // 흡수·무효는 상성 0으로 들어온다. 대타·탈로 피해가 0이어도 잃는다. 단타 전용 — 다단히트·고정 피해 분기에는 넣지 않는다(8.3 D3-fix-63).
+    const loseType = c.effectiveMove.losesTypeAfterUse;
+    if (loseType && c.typeEffectiveness !== 0 && c.attacker.types.includes(loseType)) {
+      c.attacker.types = c.attacker.types.filter((t) => t !== loseType);
+      c.lostTypeAfterUse = loseType;
+    }
+    triggerHitReactions(c, c.damage);
     c.applyContactItemRecoil(c.damage);
   }
 
@@ -810,7 +1004,7 @@ function resolveMainHit(c: HitCtx) {
     c.damagePercent = c.endeavorDamage / c.defender.maxHp;
   }
 
-  // 무릎차기(crashFraction, E-2): 명중은 했지만 방어류에 막혔거나 타입 면역(격투→고스트)으로
+  // 무릎차기·썬더다이브(crashFraction, E-2): 명중은 했지만 방어류에 막혔거나 타입 면역(격투→고스트)으로
   // 무효화됐으면 사용자가 최대 HP의 절반을 잃는다. 대타에 흡수된 경우는 "맞은" 것이라 제외.
   c.crashDamage = 0;
   if (
@@ -822,6 +1016,28 @@ function resolveMainHit(c: HitCtx) {
     c.crashDamage = Math.floor(c.attacker.maxHp * c.effectiveMove.crashFraction);
     c.attacker.currentHp = Math.max(0, c.attacker.currentHp - c.crashDamage);
   }
+}
+
+/** 반격 피해를 일반 데미지 기술과 같은 경로로 넣는다(8.3 D3-fix-94·E10-17) */
+function applyCounterHit(c: HitCtx, amount: number) {
+  const preHp = c.defender.currentHp;
+  c.applyDamageToDefender(amount);
+  c.applyEndurance(preHp);
+  triggerHitReactions(c, amount); // 탈이 막아도 맞은 타다(울퉁불퉁멧)
+  c.applyContactItemRecoil(amount);
+}
+function applyCounterDamage(c: HitCtx, amount: number) {
+  c.isDamaging = true;
+  applyCounterHit(c, amount);
+  // 부자유친(§3-8): 둘째 타도 같은 값(damageCallback — 감소 없음)
+  if (c.attackerAbility?.followUpHitPowerMultiplier && !isFainted(c.defender) && !isFainted(c.attacker)) {
+    const before = c.actualDamageDealt;
+    applyCounterHit(c, amount);
+    c.followUpHitDamage = c.actualDamageDealt - before;
+  }
+  c.counterDamage = c.actualDamageDealt;
+  c.damage = c.counterDamage;
+  c.damagePercent = c.counterDamage / c.defender.maxHp;
 }
 
 /** 떨어뜨리기·미러코트/카운터·앙갚음·부자유친 같은 후속 데미지 */
@@ -839,17 +1055,14 @@ function resolveCountersAndFollowUp(c: HitCtx) {
   // 전부 무시. 받은 데미지가 없거나(0) 상대가 면역 타입(특수 카운터=악, 물리 카운터=고스트)이면 실패.
   c.counterDamage = 0;
   c.counterFailed = false;
+  c.followUpHitDamage = 0;
   if (c.effectiveMove.counters) {
     const taken = c.attacker.damageTakenThisTurn?.[c.effectiveMove.counters] ?? 0;
     const immuneType = c.effectiveMove.counters === "special" ? "악" : "고스트";
     if (taken <= 0 || c.defender.types.includes(immuneType)) {
       c.counterFailed = true;
     } else {
-      c.counterDamage = Math.min(c.defender.currentHp, taken * 2);
-      c.defender.currentHp -= c.counterDamage;
-      c.damage = c.counterDamage;
-      c.actualDamageDealt = c.counterDamage;
-      c.damagePercent = c.counterDamage / c.defender.maxHp;
+      applyCounterDamage(c, taken * 2);
     }
   }
 
@@ -861,33 +1074,28 @@ function resolveCountersAndFollowUp(c: HitCtx) {
     if (taken <= 0) {
       c.counterFailed = true;
     } else {
-      c.counterDamage = Math.min(
-        c.defender.currentHp,
-        Math.floor(taken * c.effectiveMove.countersAllCategories.multiplier),
-      );
-      c.defender.currentHp -= c.counterDamage;
-      c.damage = c.counterDamage;
-      c.actualDamageDealt = c.counterDamage;
-      c.damagePercent = c.counterDamage / c.defender.maxHp;
+      applyCounterDamage(c, Math.floor(taken * c.effectiveMove.countersAllCategories.multiplier));
     }
   }
 
   // 부자유친: 단일타 기술이 실제로 데미지를 준 뒤(다단히트/고정데미지는 제외 — 본가에서도 이미
   // 여러 번 때리는 기술과는 안 겹침), 같은 컨텍스트로 위력만 배율만큼 줄인 추가타를 한 번 더
   // 날린다. 첫 타로 이미 상대가 쓰러졌으면 추가타는 나가지 않는다.
-  c.followUpHitDamage = 0;
   if (
     c.isDamaging &&
     !c.blockedByProtect &&
     c.damage > 0 &&
     !isFainted(c.defender) &&
+    !isFainted(c.attacker) && // 첫 타 반응으로 공격측이 쓰러졌으면 후속 타도 없다(8.3 D3-fix-48)
     c.effectiveMove.fixedDamage === undefined &&
     c.effectiveMove.minHits === undefined &&
     c.effectiveMove.power !== null &&
     c.attackerAbility?.followUpHitPowerMultiplier
   ) {
-    const followUpMove = { ...c.effectiveMove, power: Math.round(c.effectiveMove.power * c.attackerAbility.followUpHitPowerMultiplier) };
-    const followUpResult = c.resolveHit(followUpMove);
+    // 둘째 타 위력은 그대로(×0.25는 기본 피해 단계). 풀피 조건 방어 특성(멀티스케일)은 첫 타로 HP가 깎이면 듣지 않는다(R3).
+    const startedAtFullHp = c.defender.currentHp + c.damage >= c.defender.maxHp;
+    c.afterEachHit?.(false); // 타별 줄이 없어 행동 끝 줄로 표시. 첫 타 뒤 열매(Showdown 부자유친도 hitStepMoveHitLoop 2타, 8.3 D3-fix-114)
+    const followUpResult = c.resolveHit(c.effectiveMove, startedAtFullHp && c.defender.currentHp < c.defender.maxHp, true);
     c.followUpHitDamage = followUpResult.damage;
     c.damage += c.followUpHitDamage;
     c.damagePercent = c.damage / c.defender.realStats.hp;
@@ -895,12 +1103,24 @@ function resolveCountersAndFollowUp(c: HitCtx) {
     const preHp = c.defender.currentHp;
     c.applyDamageToDefender(c.followUpHitDamage);
     c.applyEndurance(preHp);
+    applyDrainHeal(c);
     c.triggerAbilityHitEffect(c.followUpHitDamage);
     c.applyContactItemRecoil(c.followUpHitDamage);
   }
 }
 
 /** 발버둥·반동·돌머리·생명의구슬·흡수기·해감액·조개껍질방울 */
+/**
+ * 레드카드가 이 행동에서 공격자를 끌어낼 것인가(8.3 A4-b, Showdown lifeorb `!source.forceSwitchFlag`) — 끌려 나가면 생명의구슬 반동이 없다.
+ * runTurn.applyRedCard의 발동 조건과 같다(본체에 닿았고 홀더가 살아 있고 공격자 편에 예비가 있고 공격자가 뿌리박기·흡반이 아님).
+ * ponytail: 조건 중복 — 반동이 resolveAction 안에서 먼저 적용되는 구조라 applyRedCard가 되돌릴 수 없다. 레드카드 조건을 고치면 둘 다 고친다.
+ */
+function redCardDragsAttacker(c: HitCtx): boolean {
+  if (!c.defenderItem?.forcesAttackerSwitchOnHit || !c.isDamaging || (c.hitSubstitute && !c.bodyHitAfterSubstitute) || c.typeEffectiveness === 0 || isFainted(c.defender)) return false;
+  const attackerKey: FighterKey = c.defenderKey === "a" ? "b" : "a";
+  return hasLivingReserve(sideOf(c.state, attackerKey)) && !isForcedSwitchBlocked(c.attacker);
+}
+
 function applyRecoilAndDrain(c: HitCtx) {
 
   // 발버둥 반동: 필중이라 항상 이 지점까지 오고, 명중/기절 여부와 무관하게 사용자가
@@ -920,7 +1140,8 @@ function applyRecoilAndDrain(c: HitCtx) {
   c.recoilDamage = 0;
   // 돌머리(ver.1.9 A5): 반동기의 반동을 받지 않는다
   if (c.effectiveMove.recoilFraction !== undefined && c.actualDamageDealt > 0 && !c.attackerAbility?.negatesIndirectDamage && !c.attackerAbility?.negatesRecoil) {
-    c.recoilDamage = Math.floor(c.actualDamageDealt * c.effectiveMove.recoilFraction);
+    // Showdown: clampIntRange(Math.round(피해 × 비율), 1) — 반올림·최소 1(8.3 D3-fix-1, 이전엔 내림)
+    c.recoilDamage = Math.max(1, Math.round(c.actualDamageDealt * c.effectiveMove.recoilFraction));
     c.attacker.currentHp = Math.max(0, c.attacker.currentHp - c.recoilDamage);
   }
 
@@ -936,43 +1157,26 @@ function applyRecoilAndDrain(c: HitCtx) {
   // 매직가드: 생명의구슬 반동도 무효화한다(위력·데미지 보너스는 그대로 — 우격다짐과 같은 결).
   if (
     c.isDamaging &&
-    c.actualDamageDealt > 0 &&
+    (c.actualDamageDealt > 0 || c.enduredProtectMoveName !== undefined) &&
     c.attackerItem?.selfRecoilFractionOfMaxHp &&
+    c.attacker.currentItemId === c.attackerItem.id && // 나쁜손버릇이 가져갔으면 반동 없음(8.3 D3-fix-78 R7)
     !c.sheerForceAbilityName &&
-    !c.attackerAbility?.negatesIndirectDamage
+    !c.attackerAbility?.negatesIndirectDamage &&
+    !redCardDragsAttacker(c)
   ) {
     c.itemRecoilDamage = Math.floor(c.attacker.maxHp * c.attackerItem.selfRecoilFractionOfMaxHp);
     c.attacker.currentHp = Math.max(0, c.attacker.currentHp - c.itemRecoilDamage);
     c.itemRecoilItemName = c.attackerItem.name;
   }
 
-  // 흡수기(기가드레인·드레인펀치·드레인키스·원념의칼): 실제로 깎인 HP(actualDamageDealt)의
-  // 일정 비율만큼 회복 — recoil과 같은 이유로 이론상 데미지(damage)가 아니라 실제 HP 감소분을
-  // 기준으로 써야 오버킬 시 회복량이 부풀려지지 않는다. 큰뿌리를 지녔으면 회복량이 1.3배.
-  // recoil의 정반대 축이라 recoilDamage와 별도로 관리한다.
-  c.drainHealAmount = 0;
-  // 해감액: 방어측이 이 특성이면 흡수분만큼 공격측이 회복 대신 데미지를 입는다.
-  c.liquidOozeDamage = 0;
-
-  if (c.isDamaging && c.actualDamageDealt > 0 && c.effectiveMove.drainFraction !== undefined) {
-    const rawDrain = Math.floor(
-      c.actualDamageDealt * c.effectiveMove.drainFraction * getDrainHealMultiplier(c.attackerItem),
-    );
-    if (c.defenderAbility?.reverseDrainHealsToDamage) {
-      c.liquidOozeDamage = Math.min(c.attacker.currentHp, rawDrain);
-      c.attacker.currentHp -= c.liquidOozeDamage;
-      c.liquidOozeAbilityName = c.defenderAbility.name;
-    } else {
-      c.drainHealAmount = hasVolatile(c.attacker.volatile, "healBlock") ? 0 : rawDrain;
-      c.attacker.currentHp = Math.min(c.attacker.maxHp, c.attacker.currentHp + c.drainHealAmount);
-    }
-  }
+  // 흡수기 회복·해감액은 타마다 접촉 반응보다 먼저 처리한다 — applyDrainHeal(8.3 D3-fix-48 E8-28).
 
   // 조개껍질방울: 실제로 깎인 HP(actualDamageDealt)의 1/8만큼 회복(오버킬 시 부풀려지지 않게).
   // 흡수기와는 별개 축이라 같은 행동에서 동시에 발동할 수 있다.
   c.shellBellHealAmount = 0;
-  if (c.isDamaging && c.actualDamageDealt > 0 && c.attackerItem?.damageDealtHealDenominator) {
-    c.shellBellHealAmount = hasVolatile(c.attacker.volatile, "healBlock") ? 0 : Math.floor(c.actualDamageDealt / c.attackerItem.damageDealtHealDenominator);
+  const bodyDamageDealt = c.actualDamageDealt - c.subDamageDealt;
+  if (c.isDamaging && bodyDamageDealt > 0 && c.attacker.currentHp > 0 && c.attackerItem?.damageDealtHealDenominator && !c.sheerForceAbilityName && !redCardDragsAttacker(c)) { // (8.3 D3-fix-83) 쓰러진 사용자는 회복하지 않는다(Showdown heal: !target.hp → false)
+    c.shellBellHealAmount = hasVolatile(c.attacker.volatile, "healBlock") ? 0 : Math.floor(bodyDamageDealt / c.attackerItem.damageDealtHealDenominator);
     c.attacker.currentHp = Math.min(c.attacker.maxHp, c.attacker.currentHp + c.shellBellHealAmount);
   }
 }
@@ -984,19 +1188,19 @@ function applyThiefAndSelfDestruct(c: HitCtx) {
   // (currentItemId 없음)면 그 자리에서 상대가 지닌 도구를 빼앗는다. damage(이론상 수치)를
   // 쓰면 탈(Disguise)처럼 데미지가 전부 무효화된 히트도 "명중"으로 잘못 취급된다. 자신이
   // 이미 도구를 지녔으면 발동하지 않고(본가 규칙), 상대도 무도구면 훔칠 게 없어 조용히 아무
-  // 일도 안 일어난다. 대타가 대신 맞았을 때는 상대의 "실제 소지품"과 무관한 인형에 닿은
-  // 것이므로 훔치지 않는다.
+  // 일도 안 일어난다. Showdown `magician`은 `move.hitTargets`(맞힌 대상)를 본다 — 대타가 대신 맞아도, 탈이 막아도 훔친다(8.3 D3-fix-100).
+  // 내던지기는 제외, 매지션 쪽이 쓰러졌으면 `setItem` 실패로 못 훔친다. 메가스톤·점착은 isItemRemovable(지닌 쪽만 — Showdown magician은 도둑질과 달리 받는 쪽 종을 보지 않는다, 8.3 D3-fix-110).
 
   if (
     c.isDamaging &&
-    c.actualDamageDealt > 0 &&
-    !c.hitSubstitute &&
+    (c.actualDamageDealt > 0 || c.enduredProtectMoveName !== undefined || c.hitNegatedByAbilityName !== undefined) &&
+    !c.effectiveMove.flingsHeldItem &&
     c.attackerAbility?.stealsItemOnDamagingHit &&
+    !isFainted(c.attacker) &&
     !c.attacker.currentItemId &&
-    c.defender.currentItemId &&
-    !c.defenderAbility?.preventsItemLoss // 점착: 이 특성이면 매지션에게 도구를 빼앗기지 않는다
+    isItemRemovable(c.defender, c.defenderAbility)
   ) {
-    const stolenItem = getItem(c.defender.currentItemId);
+    const stolenItem = getItem(c.defender.currentItemId!);
     c.stolenItemName = stolenItem?.name;
     c.attacker.currentItemId = c.defender.currentItemId;
     c.attacker.itemConsumed = false; // 새로 얻은 도구라 이전 소모 이력과 무관하게 다시 쓸 수 있다
@@ -1006,7 +1210,7 @@ function applyThiefAndSelfDestruct(c: HitCtx) {
   // 자폭류(대폭발 등): 명중했으면 반드시 데미지를 먼저 입힌 "다음" 사용자가 기절한다.
   // 순서가 중요하다 — 이 데미지로 상대가 이미 쓰러졌다면, 실제 게임처럼 "상대를 먼저 쓰러뜨린 뒤
   // 반동으로 자신도 쓰러진 것"으로 취급되어야 승자 판정(runTurn)이 이 행동의 주체를 승자로 잡는다.
-  if (c.effectiveMove.selfFaints) {
+  if (c.effectiveMove.selfFaints && !(c.effectiveMove.selfFaintsOnlyIfHit && c.opponentEffectsBlocked)) {
     c.attacker.currentHp = 0;
   }
   // 목숨걸기(트랙 M5): 데미지를 줬을 때만 기절(빗나감·면역·방어로 막힘이면 그대로)
@@ -1024,13 +1228,14 @@ function applyThiefAndSelfDestruct(c: HitCtx) {
 
 /** 결과를 모아 돌려준다 */
 function collectResult(c: HitCtx) {
-  return { abilityDamageAbilityName: c.abilityDamageAbilityName, abilityDamageToAttacker: c.abilityDamageToAttacker, abilityDisableAbilityName: c.abilityDisableAbilityName, abilityDisabledMoveName: c.abilityDisabledMoveName, abilityInflictedStatusAbilityName: c.abilityInflictedStatusAbilityName, abilityInflictedStatusOnAttacker: c.abilityInflictedStatusOnAttacker, abilityInflictedVolatileAbilityName: c.abilityInflictedVolatileAbilityName, abilityInflictedVolatileOnAttacker: c.abilityInflictedVolatileOnAttacker, abilityLoweredAttackerStats: c.abilityLoweredAttackerStats, abilityLoweredAttackerStatsAbilityName: c.abilityLoweredAttackerStatsAbilityName, abilityLoweredDefenderStats: c.abilityLoweredDefenderStats, abilityRaisedDefenderStats: c.abilityRaisedDefenderStats, abilityRaisedDefenderStatsAbilityName: c.abilityRaisedDefenderStatsAbilityName, angerPointAbilityName: c.angerPointAbilityName, angerPointMaxedAbilityName: c.angerPointMaxedAbilityName, angerPointRaisedSpa: c.angerPointRaisedSpa, berryReducedDamageItemName: c.berryReducedDamageItemName, canceledTargetChargeMoveName: c.canceledTargetChargeMoveName, cheekPouchHeal: c.cheekPouchHeal, counterDamage: c.counterDamage, counterFailed: c.counterFailed, crashDamage: c.crashDamage, damage: c.damage, damagePercent: c.damagePercent, destinyBondTriggered: c.destinyBondTriggered, disguiseRecoilDamage: c.disguiseRecoilDamage, drainHealAmount: c.drainHealAmount, endeavorDamage: c.endeavorDamage, enduredAbilityName: c.enduredAbilityName, enduredItemName: c.enduredItemName, enduredProtectMoveName: c.enduredProtectMoveName, followUpHitDamage: c.followUpHitDamage, hitCount: c.hitCount, hitNegatedByAbilityName: c.hitNegatedByAbilityName, hitSubstitute: c.hitSubstitute, illusionBrokenSpeciesId: c.illusionBrokenSpeciesId, isCritical: c.isCritical, isDamaging: c.isDamaging, itemRecoilDamage: c.itemRecoilDamage, itemRecoilItemName: c.itemRecoilItemName, liquidOozeAbilityName: c.liquidOozeAbilityName, liquidOozeDamage: c.liquidOozeDamage, mummifiedAttackerAbilityName: c.mummifiedAttackerAbilityName, perHitLog: c.perHitLog, pickpocketAbilityName: c.pickpocketAbilityName, pickpocketStolenItemName: c.pickpocketStolenItemName, recoilDamage: c.recoilDamage, rockyHelmetDamage: c.rockyHelmetDamage, rockyHelmetItemName: c.rockyHelmetItemName, sandSpitWeather: c.sandSpitWeather, seedSowerField: c.seedSowerField, selfDamage: c.selfDamage, shellBellHealAmount: c.shellBellHealAmount, statusCureBerryItemName: c.statusCureBerryItemName, stolenItemName: c.stolenItemName, substituteBroke: c.substituteBroke, terrainSeedMessages: c.terrainSeedMessages, toxicDebrisAbilityName: c.toxicDebrisAbilityName, wanderingSpiritSwapped: c.wanderingSpiritSwapped };
+  return { abilityDamageAbilityName: c.abilityDamageAbilityName, lostTypeAfterUse: c.lostTypeAfterUse, abilityDamageToAttacker: c.abilityDamageToAttacker, abilityDisableAbilityName: c.abilityDisableAbilityName, abilityDisabledMoveName: c.abilityDisabledMoveName, abilityInflictedStatusAbilityName: c.abilityInflictedStatusAbilityName, abilityInflictedStatusOnAttacker: c.abilityInflictedStatusOnAttacker, abilityInflictedVolatileAbilityName: c.abilityInflictedVolatileAbilityName, abilityInflictedVolatileOnAttacker: c.abilityInflictedVolatileOnAttacker, abilityLoweredAttackerStats: c.abilityLoweredAttackerStats, abilityLoweredAttackerDropCount: c.abilityLoweredAttackerDropCount, abilityLoweredAttackerStatsAbilityName: c.abilityLoweredAttackerStatsAbilityName, abilityLoweredDefenderStats: c.abilityLoweredDefenderStats, abilityRaisedDefenderStats: c.abilityRaisedDefenderStats, abilityRaisedDefenderStatsAbilityName: c.abilityRaisedDefenderStatsAbilityName, angerPointAbilityName: c.angerPointAbilityName, angerPointMaxedAbilityName: c.angerPointMaxedAbilityName, angerPointRaisedSpa: c.angerPointRaisedSpa, berryReducedDamageItemName: c.berryReducedDamageItemName, canceledTargetChargeMoveName: c.canceledTargetChargeMoveName, cheekPouchHeal: c.cheekPouchHeal, counterDamage: c.counterDamage, counterFailed: c.counterFailed, crashDamage: c.crashDamage, damage: c.damage, damagePercent: c.damagePercent, destinyBondTriggered: c.destinyBondTriggered, disguiseRecoilDamage: c.disguiseRecoilDamage, drainHealAmount: c.drainHealAmount, endeavorDamage: c.endeavorDamage, enduredAbilityName: c.enduredAbilityName, enduredItemName: c.enduredItemName, enduredProtectMoveName: c.enduredProtectMoveName, followUpHitDamage: c.followUpHitDamage, hitCount: c.hitCount, hitNegatedByAbilityName: c.hitNegatedByAbilityName, hitSubstitute: c.hitSubstitute, bodyHitAfterSubstitute: c.bodyHitAfterSubstitute, bodyHitCount: c.bodyHitCount, illusionBrokenSpeciesId: c.illusionBrokenSpeciesId, isCritical: c.isCritical, isDamaging: c.isDamaging, itemRecoilDamage: c.itemRecoilDamage, itemRecoilItemName: c.itemRecoilItemName, liquidOozeAbilityName: c.liquidOozeAbilityName, liquidOozeDamage: c.liquidOozeDamage, mummifiedAttackerAbilityName: c.mummifiedAttackerAbilityName, perHitLog: c.perHitLog, pickpocketAbilityName: c.pickpocketAbilityName, pickpocketStolenItemName: c.pickpocketStolenItemName, recoilDamage: c.recoilDamage, rockyHelmetDamage: c.rockyHelmetDamage, rockyHelmetItemName: c.rockyHelmetItemName, sandSpitWeather: c.sandSpitWeather, seedSowerField: c.seedSowerField, selfDamage: c.selfDamage, shellBellHealAmount: c.shellBellHealAmount, statusCureBerryItemName: c.statusCureBerryItemName, stolenItemName: c.stolenItemName, substituteBroke: c.substituteBroke, terrainSeedMessages: c.terrainSeedMessages, toxicDebrisAbilityName: c.toxicDebrisAbilityName, wanderingSpiritSwapped: c.wanderingSpiritSwapped, syncOnDefender: c.syncOnDefender, reactionStatusCuredItemName: c.reactionStatusCuredItemName, reactionStatusCuredSource: c.reactionStatusCuredSource, beakBlastBurnedAttacker: c.beakBlastBurnedAttacker };
 }
 
 export function resolveHitAndApplyDamage(input: HitResolutionInput) {
   const c = {} as HitCtx;
 
   c.state = input.state;
+  c.afterEachHit = input.afterEachHit;
   c.defenderKey = input.defenderKey;
   c.move = input.move;
   c.effectiveMove = input.effectiveMove;
@@ -1040,12 +1245,15 @@ export function resolveHitAndApplyDamage(input: HitResolutionInput) {
   c.attackerAbility = input.attackerAbility;
   c.defenderAbility = input.defenderAbility;
   c.attackerItem = input.attackerItem;
+  c.flungItem = input.flungItem;
   c.defenderItem = input.defenderItem;
   c.typeEffectiveness = input.typeEffectiveness;
   c.blockedByProtect = input.blockedByProtect;
   c.blockedBySubstitute = input.blockedBySubstitute;
+  c.opponentEffectsBlocked = input.opponentEffectsBlocked;
   c.unseenFistPiercing = input.unseenFistPiercing;
   c.hitChance = input.hitChance;
+  c.perHitChance = input.perHitChance;
   c.gemMultiplier = input.gemMultiplier;
   c.ownMoveTypeBoostMultiplier = input.ownMoveTypeBoostMultiplier;
   c.rivalryMultiplier = input.rivalryMultiplier;
@@ -1056,6 +1264,15 @@ export function resolveHitAndApplyDamage(input: HitResolutionInput) {
   c.abilityDefenseMultiplier = input.abilityDefenseMultiplier;
   c.finalDefenseMultiplier = input.finalDefenseMultiplier;
   c.stabMultiplier = input.stabMultiplier;
+  c.delayedHit = !!input.delayedHit;
+  c.selectedMove = input.selectedMove ?? input.move;
+  c.attackerBerriesBlocked = !!input.attackerBerriesBlocked;
+  c.defenderMove = input.defenderMove;
+  c.movesSecond = !!input.movesSecond;
+  c.syncOnDefender = undefined;
+  c.reactionStatusCuredItemName = undefined;
+  c.reactionStatusCuredSource = undefined;
+  c.beakBlastBurnedAttacker = false;
   const { evadedByCharge, defenderHideType } = input;
   // status 기술(도깨비불·최면술 등 위력 없는 변화기)은 데미지 계산을 건너뛴다.
   // 예전엔 여기서 바로 return 해버려서 이런 기술들의 랭크변화/상태이상 부여가 전혀 발동하지 않는
@@ -1074,6 +1291,10 @@ export function resolveHitAndApplyDamage(input: HitResolutionInput) {
   // applyDamageToDefender(대타 포함)와 카운터류처럼 defender.currentHp를 직접 건드리는
   // 모든 지점에서 이 값을 같이 채운다.
   c.actualDamageDealt = 0;
+  c.subDamageDealt = 0;
+  c.drainAccountedDamage = 0;
+  c.drainHealAmount = 0;
+  c.liquidOozeDamage = 0;
   c.isCritical = false;
   // 트리플악셀처럼 여러 타로 나뉘는 기술만 채운다 — 실제로 명중해서 데미지를 낸 타수.
 
@@ -1110,6 +1331,7 @@ export function resolveHitAndApplyDamage(input: HitResolutionInput) {
   // 미끈미끈·점착: 방어측 특성이 접촉한 공격자의 랭크를 내렸을 때(다단히트면 타수만큼 누적).
 
   c.abilityLoweredAttackerStats = [];
+  c.abilityLoweredAttackerDropCount = 0;
   // 볼주머니: 이번 행동에서 나무열매를 먹어 발동한 추가 회복량 누적.
   c.cheekPouchHeal = 0;
   // 발끈: 상대 기술 데미지로 HP가 절반 이하가 되어 방어측 특수공격이 올랐을 때.
@@ -1130,15 +1352,18 @@ export function resolveHitAndApplyDamage(input: HitResolutionInput) {
 
   // 지진이 땅속의 구멍파기를, 파도타기가 물속의 다이빙을 실제로 맞혔을 때의 위력 배가.
   // evadedByCharge가 false인데 defenderHideType이 있다는 건 bypassesHiding 예외로 명중했다는 뜻.
-  c.hidingBypassMultiplier = defenderHideType && !evadedByCharge ? (c.effectiveMove.hidingBypassMultiplier ?? 1) : 1;
+  c.hitHiddenDefender = !!defenderHideType && !evadedByCharge;
+  c.hidingBypassMultiplier = c.hitHiddenDefender ? (c.effectiveMove.hidingBypassMultiplier ?? 1) : 1;
   defineResolveHit(c);
   defineEnduranceHelpers(c);
   defineDamageHelpers(c);
   defineAbilityHitEffect(c);
   resolveMainHit(c);
   resolveCountersAndFollowUp(c);
-  applyRecoilAndDrain(c);
-  applyThiefAndSelfDestruct(c);
+  if (!c.delayedHit) {
+    applyRecoilAndDrain(c);
+    applyThiefAndSelfDestruct(c);
+  }
   return collectResult(c);
 }
 

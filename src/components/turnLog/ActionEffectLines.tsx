@@ -4,11 +4,11 @@ import type { ActionLogEntry } from "../../types/battle";
 import { STAT_LABELS, statOrAccuracyLabel } from "../../lib/statLabels";
 import { typeLabel } from "../../types/pokemon-type";
 import { eunNeun, iGa, eulReul, roEuro } from "../../lib/josa";
-import { VOLATILE_LABELS } from "../../lib/battleLogLabels";
-import { stageRiseAdverb, STATUS_ONSET_TEXT, STATUS_TRIGGER_TEXT, STATUS_CURE_TEXT } from "../../lib/battleLogText";
+import { STATUS_LABELS, VOLATILE_LABELS } from "../../lib/battleLogLabels";
+import { dropReactionText, stageRiseAdverb, SPIN_CLEARED_HAZARD_NAMES, SPIN_CLEARED_LINES, STATUS_ONSET_TEXT, STATUS_TRIGGER_TEXT, STATUS_CURE_TEXT } from "../../lib/battleLogText";
 import { useActionHp } from "./hpFormat";
 import { MultiHitLines } from "./MultiHitLines";
-import { abilityDamageLine, abilityDefenderStatsLines, abilityDisabledMoveLine, abilityLoweredAttackerStatsLine, abilityPickpocketLine, abilityStatusLine, abilityVolatileLine, sandSpitWeatherLine, setFieldOnHitLine, wanderingSpiritLine } from "./abilityLines";
+import { abilityDamageLine, abilityDefenderStatsLines, abilityDisabledMoveLine, abilityLoweredAttackerStatsLine, abilityPickpocketLine, abilityStatusLine, abilityVolatileLine, sandSpitWeatherLine, setFieldOnHitLine, syncCureLine, synchronizeLines, wanderingSpiritLine } from "./abilityLines";
 
 /**
  * 행동 한 건의 타입변화·방어·상태·스탯변화·도구·특성반응 계열 — ActionMainLine(메인 라인)
@@ -28,6 +28,7 @@ export function ActionEffectLines({
   percentOnly?: boolean;
 }) {
   const { actorHp, defHp } = useActionHp(action);
+  const restrictionKind = action.bouncerRestrictionKind ?? action.moveRestrictionKind;
   return (
     <>
       {/* PR-C1: 전광쌍격 — 사용 후 자기 타입 소실(빗나가도 표시) */}
@@ -47,6 +48,9 @@ export function ActionEffectLines({
       {/* PR-C1: 코트체인지 — 양쪽 진영 설치물·스크린 교체 */}
       {!action.blockedReason && action.hit && action.courtChangeDone && (
         <div className="battle-turn-line is-muted">서로의 필드 효과를 뒤바꿨다!</div>
+      )}
+      {!action.blockedReason && action.hit && action.courtChangeFailed && (
+        <div className="battle-turn-line is-muted">그러나 실패했다!</div>
       )}
       {/* 2.3 B3: 안개제거 — 양쪽 진영 설치물·스크린·신비의부적·필드 제거 (날씨 제외) */}
       {!action.blockedReason && action.hit && action.defogFieldCleared && (
@@ -99,6 +103,7 @@ export function ActionEffectLines({
           defenderName={defenderName}
           percentOnly={percentOnly}
           actorHp={actorHp}
+          defHp={defHp}
         />
       )}
       {/* C-4 급소 — 데미지 줄 인라인에서 분리 (다단히트는 "(급소 포함)" 인라인 유지) */}
@@ -139,35 +144,30 @@ export function ActionEffectLines({
           {actorName}의 {action.move.name}{eunNeun(action.move.name)} 실패했다!
         </div>
       )}
-      {/* 도발/사슬묶기/앙코르로 이번 선택 자체가 막혔을 때 — 어떤 제약 때문인지 구분해서 보여준다 */}
-      {action.blockedReason === "moveRestricted" && (
+      {/* 도발/사슬묶기/앙코르로 이번 선택 자체가 막혔을 때 — 어떤 제약 때문인지 구분해서 보여준다. 매직미러로 되받은 쪽이 못 쓴 경우(반사 뷰라 actorName = 되받은 쪽)도 같은 줄 */}
+      {(action.blockedReason === "moveRestricted" || action.bouncerRestrictionKind) && (
         <div className="battle-turn-line is-muted">
-          {action.moveRestrictionKind === "taunt" &&
+          {restrictionKind === "taunt" &&
             `${actorName}${eunNeun(actorName)} 도발에 걸려 변화기를 쓸 수 없다!`}
-          {action.moveRestrictionKind === "disable" &&
+          {restrictionKind === "disable" &&
             `${actorName}의 ${action.move.name}${eunNeun(action.move.name)} 사슬묶기에 봉인돼있다!`}
-          {action.moveRestrictionKind === "encore" &&
+          {restrictionKind === "encore" &&
             `${actorName}${eunNeun(actorName)} 앙코르 때문에 이 기술을 쓸 수 없다!`}
-          {action.moveRestrictionKind === "torment" &&
+          {restrictionKind === "torment" &&
             `${actorName}${eunNeun(actorName)} 트집 때문에 같은 기술을 연속으로 쓸 수 없다!`}
-          {action.moveRestrictionKind === "imprison" &&
+          {restrictionKind === "imprison" &&
             `${actorName}${eunNeun(actorName)} 봉인 때문에 ${action.move.name}${eulReul(action.move.name)} 사용하지 못한다!`}
-          {action.moveRestrictionKind === "healBlock" &&
+          {restrictionKind === "healBlock" &&
             `${actorName}${eunNeun(actorName)} 회복봉인 때문에 ${action.move.name}${eulReul(action.move.name)} 사용하지 못한다!`}
-          {action.moveRestrictionKind === "throatChop" &&
+          {restrictionKind === "throatChop" &&
             `${actorName}${eunNeun(actorName)} 소리 봉인 때문에 ${action.move.name}${eulReul(action.move.name)} 사용하지 못한다!`}
-          {action.moveRestrictionKind === "gravity" &&
+          {restrictionKind === "gravity" &&
             `${actorName}${eunNeun(actorName)} 중력 때문에 ${action.move.name}${eulReul(action.move.name)} 사용하지 못한다!`}
         </div>
       )}
-      {/* 상태이상에 새로 걸렸을 때(onset) — 보통 상대가 대상이지만, 매직미러로 되돌아온
-          경우(bouncedMoveName)엔 시전자(actor) 자신에게 걸린 것이다 */}
+      {/* 상태이상에 새로 걸렸을 때(onset) — 대상은 defenderName. 매직미러 반사는 호출부(ActionLines)가 이름을 맞바꾼 사본으로 넘긴다(8.3 B6) */}
       {!action.blockedReason && action.hit && action.inflictedStatus && (
-        <div className="battle-turn-line is-muted">
-          {STATUS_ONSET_TEXT[action.inflictedStatus](
-            action.bouncedMoveName ? actorName : defenderName,
-          )}
-        </div>
+        <div className="battle-turn-line is-muted">{STATUS_ONSET_TEXT[action.inflictedStatus](defenderName)}</div>
       )}
       {/* 난동(ver.1.9): 소란으로 깨움 / 끝까지 써서 혼란(역린류) / 소란 종료 */}
       {action.uproarWokeIds?.map((id) => {
@@ -294,28 +294,14 @@ export function ActionEffectLines({
       )}
       {!action.blockedReason && action.hit && action.inflictedVolatile === "encore" && (
         <div className="battle-turn-line is-muted">
-          {action.bouncedMoveName ? (
-            <>
-              {actorName}의 앙코르!<br />
-              {actorName}
-              {eunNeun(actorName)} 앙코르를 받았다!
-            </>
-          ) : (
-            <>
-              {actorName}의 앙코르!<br />
-              {defenderName}
-              {eunNeun(defenderName)} 앙코르를 받았다!
-            </>
-          )}
+          {actorName}의 앙코르!<br />
+          {defenderName}
+          {eunNeun(defenderName)} 앙코르를 받았다!
         </div>
       )}
       {/* 하품(졸음) 유도 — 실제로 잠드는 건 2턴 뒤라 onset 문구와 다르게 "유도했다"로 표현 */}
       {!action.blockedReason && action.hit && action.inflictedVolatile === "drowsy" && (
-        <div className="battle-turn-line is-muted">
-          {action.bouncedMoveName
-            ? `${actorName}의 졸음을 유도했다!`
-            : `상대 ${defenderName}의 졸음을 유도했다!`}
-        </div>
+        <div className="battle-turn-line is-muted">상대 {defenderName}의 졸음을 유도했다!</div>
       )}
       {/* 상태이상이 나았을 때(cure) — curedStatusTarget으로 자신/상대 구분 */}
       {!action.blockedReason && action.hit && action.curedStatus && (
@@ -336,6 +322,22 @@ export function ActionEffectLines({
             actorName,
             defenderName,
           )}
+        </div>
+      )}
+      {!action.blockedReason && !action.hits && action.synchronizedOnDefender?.source === "hitTrigger" &&
+        synchronizeLines(action.synchronizedOnDefender, actorName, defenderName).map((line, i) => (
+          <div key={`sync-hitTrigger-${i}`} className="battle-turn-line is-muted">
+            {line}
+          </div>
+        ))}
+      {!action.blockedReason && !action.hits && action.reactionStatusCuredSource === "hitTrigger" && action.reactionStatusCuredItemName && action.abilityInflictedStatusOnAttacker && (
+        <div className="battle-turn-line is-muted">
+          {syncCureLine(action.reactionStatusCuredItemName, action.abilityInflictedStatusOnAttacker, actorName)}
+        </div>
+      )}
+      {!action.blockedReason && !action.hits && action.synchronizedAttackerCuredItemName && action.abilityInflictedStatusOnAttacker && (
+        <div className="battle-turn-line is-muted">
+          {syncCureLine(action.synchronizedAttackerCuredItemName, action.abilityInflictedStatusOnAttacker, actorName)}
         </div>
       )}
       {/* 헤롱헤롱바디 — 접촉해 온 공격자가 이성이면 방어측 특성이 발동해 공격자에게 걸린다 */}
@@ -509,6 +511,18 @@ export function ActionEffectLines({
           </div>
         );
       })()}
+      {/* 상성 면역을 존중하는 변화기(전기자석파)가 타입에 무효 — Showdown `-immune`(8.3 D3-fix-95) */}
+      {!action.blockedReason && action.hit && action.statusMoveTypeImmune && !action.blockedByProtectMoveName && (
+        <div className="battle-turn-line is-muted">{defenderName}에게는 효과가 없는 것 같다...</div>
+      )}
+      {/* 상태이상 전용 변화기가 면역에 막혔을 때(8.3 D3-fix-46 E8-24) — 특성이면 전용 줄, 그 밖(타입·필드·신비의부적·쾌청 얼음)은 "효과가 없는" 줄. 잠자기(self)는 사용자 이름 */}
+      {!action.blockedReason && action.hit && action.statusBlocked && (
+        <div className="battle-turn-line is-muted">
+          {action.statusBlocked.kind === "ability"
+            ? `${action.statusBlocked.self ? actorName : defenderName}의 ${action.statusBlocked.abilityName}! ${STATUS_LABELS[action.statusBlocked.status]}에 걸리지 않는다!`
+            : `${action.statusBlocked.self ? actorName : defenderName}에게는 효과가 없는 것 같다...`}
+        </div>
+      )}
       {!action.blockedReason && action.mentalMoveBlockedByAbilityName && (
         <div className="battle-turn-line is-muted">
           {defenderName}의 {action.mentalMoveBlockedByAbilityName}! 마음을 옭아매는 기술은 통하지 않는다!
@@ -559,6 +573,7 @@ export function ActionEffectLines({
       {!action.blockedReason && action.soulBeatFailed && (
         <div className="battle-turn-line is-muted">하지만 HP가 부족해 실패했다!</div>
       )}
+      {!action.blockedReason && action.costStatsMaxedFailed && <div className="battle-turn-line is-muted">그러나 실패했다!</div>}
       {!action.blockedReason && !!action.soulBeatHpCost && (
         <div className="battle-turn-line is-muted">
           {actorName}
@@ -572,12 +587,30 @@ export function ActionEffectLines({
           {eunNeun(actorName)} 화상을 입었다!
         </div>
       )}
+      {!action.blockedReason && action.synchronizedOnDefender?.source === "beakBlast" &&
+        synchronizeLines(action.synchronizedOnDefender, actorName, defenderName).map((line, i) => (
+          <div key={`sync-beakBlast-${i}`} className="battle-turn-line is-muted">
+            {line}
+          </div>
+        ))}
+      {!action.blockedReason && action.reactionStatusCuredSource === "beakBlast" && action.reactionStatusCuredItemName && (
+        <div className="battle-turn-line is-muted">{syncCureLine(action.reactionStatusCuredItemName, "burn", actorName)}</div>
+      )}
       {/* 토치카 — 접촉기를 막고 공격자를 독으로 */}
       {!action.blockedReason && action.protectContactInflictedStatus === "poison" && (
         <div className="battle-turn-line is-muted">
           {actorName}
           {eunNeun(actorName)} 토치카의 독에 당했다!
         </div>
+      )}
+      {!action.blockedReason && action.synchronizedOnDefender?.source === "protect" &&
+        synchronizeLines(action.synchronizedOnDefender, actorName, defenderName).map((line, i) => (
+          <div key={`sync-protect-${i}`} className="battle-turn-line is-muted">
+            {line}
+          </div>
+        ))}
+      {!action.blockedReason && action.reactionStatusCuredSource === "protect" && action.reactionStatusCuredItemName && (
+        <div className="battle-turn-line is-muted">{syncCureLine(action.reactionStatusCuredItemName, "poison", actorName)}</div>
       )}
       {/* 발끈 — HP 절반 이하가 되어 방어측 특수공격 상승 */}
       {!action.blockedReason && action.angerPointRaisedSpa && (
@@ -665,6 +698,29 @@ export function ActionEffectLines({
       {!action.blockedReason && action.tidyUpDone && (
         <div className="battle-turn-line is-muted">정리정돈 끝!</div>
       )}
+      {/* 고속스핀·킬러스핀 — 명중해서 지운 것(8.3 B7). 줄 순서는 Showdown 고정 목록: 씨뿌리기 → 압정 → 독압정 → 스텔스록 → 네트 → 속박 */}
+      {!action.blockedReason && action.spinCleared && (
+        <>
+          {action.spinCleared.leechSeed && (
+            <div className="battle-turn-line is-muted">
+              {actorName}
+              {eunNeun(actorName)} {SPIN_CLEARED_LINES.leechSeed}
+            </div>
+          )}
+          {action.spinCleared.hazards?.map((h) => (
+            <div key={h} className="battle-turn-line is-muted">
+              {actorName} 편 필드의 {SPIN_CLEARED_HAZARD_NAMES[h]}
+              {iGa(SPIN_CLEARED_HAZARD_NAMES[h])} 사라졌다!
+            </div>
+          ))}
+          {action.spinCleared.bound && (
+            <div className="battle-turn-line is-muted">
+              {actorName}
+              {eunNeun(actorName)} {SPIN_CLEARED_LINES.bound}
+            </div>
+          )}
+        </>
+      )}
       {/* 소금절이 — 상대를 소금절이 상태로 */}
       {!action.blockedReason && action.saltCureApplied && (
         <div className="battle-turn-line is-muted">
@@ -688,10 +744,16 @@ export function ActionEffectLines({
       )}
       {/* 변화기 등이 대타에 통째로 막혀 본체에 아무것도 못 했을 때
           (데미지 자체가 없어 hitSubstitute가 안 뜸) — 소리 기술 제외. */}
-      {!action.blockedReason && action.blockedBySubstituteMoveName && (
+      {!action.blockedReason && action.blockedBySubstituteMoveName && !action.statusMoveTypeImmune && (
         <div className="battle-turn-line is-muted">
           {actorName}의 {action.blockedBySubstituteMoveName}
           {eunNeun(action.blockedBySubstituteMoveName)} 실패했다!
+        </div>
+      )}
+      {/* 방진 상대에게 가루 기술을 썼을 때(풀 타입이 막았으면 아래 풀타입 줄만) */}
+      {!action.blockedReason && action.powderBlockedByAbilityName && (
+        <div className="battle-turn-line is-muted">
+          {defenderName}의 {action.powderBlockedByAbilityName}! 가루 기술은 통하지 않는다!
         </div>
       )}
       {/* 가루/포자 기술을 풀타입 상대에게 썼을 때 */}
@@ -759,10 +821,10 @@ export function ActionEffectLines({
         </div>
       )}
       {/* F-1 미러코트 반격 / 실패 */}
-      {!action.blockedReason && !!action.counterDamage && (
+      {!action.blockedReason && (!action.hitSubstitute || action.bodyHitAfterSubstitute) && !!action.counterDamage && (
         <div className="battle-turn-line is-muted">
           {actorName}
-          {eunNeun(actorName)} 받은 데미지를 그대로 되돌려줬다! ({defHp(action.counterDamage)} 데미지)
+          {eunNeun(actorName)} 받은 데미지를 그대로 되돌려줬다! ({defHp(action.bodyHitAfterSubstitute ? action.followUpHitDamage ?? 0 : action.counterDamage)} 데미지)
         </div>
       )}
       {!action.blockedReason && action.counterFailed && (
@@ -837,6 +899,13 @@ export function ActionEffectLines({
           {iGa(action.statusCureBerryItemName)} 발동했다!
         </div>
       )}
+      {!action.blockedReason && action.reinflictedAfterBerry && (
+        <div className="battle-turn-line is-muted">
+          {action.reinflictedAfterBerry === "confusion"
+            ? `${defenderName}${eunNeun(defenderName)} 혼란에 빠졌다!`
+            : STATUS_ONSET_TEXT[action.reinflictedAfterBerry as keyof typeof STATUS_ONSET_TEXT]?.(defenderName)}
+        </div>
+      )}
       {/* 자뭉열매/오랭열매 — 공격자/방어자 중 발동한 쪽만 표시 */}
       {!action.blockedReason && !!action.attackerBerryHealAmount && (
         <div className="battle-turn-line is-muted">
@@ -876,7 +945,7 @@ export function ActionEffectLines({
       )}
       {/* 랭크업 기술 결과 — "OO의 공격이 크게 올라갔다!". 같은 폭으로 오른 스탯은 쉼표로
           묶어 한 줄로 낸다(Phase 6.5 §6-2 ⑥⑦, §6-3). */}
-      {!action.blockedReason &&
+      {(!action.blockedReason || action.blockedReason === "usageCondition") &&
         action.selfStatRises &&
         action.selfStatRises.length > 0 &&
         (() => {
@@ -905,13 +974,19 @@ export function ActionEffectLines({
           않는다!
         </div>
       )}
+      {/* 오기·승기 — 상대가 낸 하락마다 한 줄(8.3 D3-fix-57 E8-48). 특성 이름 없는 일반 상승 문구, 이미 상한이면 "더 이상 올라가지 않는다!" */}
+      {action.dropReactionRises?.map((r, i) => (
+        <div key={`drop-reaction-${i}`} className="battle-turn-line is-muted">
+          {dropReactionText(r.side === action.actor ? actorName : defenderName, r.stat, r.delta)}
+        </div>
+      ))}
       {/* C-6 랭크다운 기술 결과 — "OO의 X가 (크게) 떨어졌다!". selfStatRises와 대칭.
-          매직미러 반사면 시전자(actor) 자신에게 적용된 것 */}
+          대상은 defenderName(매직미러 반사는 호출부가 이름을 맞바꾼 사본으로 넘긴다, 8.3 B6) */}
       {!action.blockedReason &&
         action.opponentStatDrops &&
         action.opponentStatDrops.length > 0 &&
         (() => {
-          const subject = action.bouncedMoveName ? actorName : defenderName;
+          const subject = defenderName;
           const byDelta = new Map<number, string[]>();
           for (const d of action.opponentStatDrops) {
             const labels = byDelta.get(d.delta) ?? [];
@@ -986,6 +1061,12 @@ export function ActionEffectLines({
           {actorName}의 {action.move.name}{eunNeun(action.move.name)} 실패했다!
         </div>
       )}
+      {/* 페인트·고스트다이브의 방어 해제(8.3 D3-fix-103) — Showdown처럼 페인트만 문구가 다르다 */}
+      {!action.blockedReason && action.brokeProtectMoveName && (
+        <div className="battle-turn-line is-muted">
+          {action.move.id === "페인트" ? `${defenderName}${eunNeun(defenderName)} 페인트에 걸려들었다!` : `${defenderName}의 방어를 뚫었다!`}
+        </div>
+      )}
       {/* 공격이 상대의 방어류 기술에 완전히 막혔을 때 — 이 행동(공격측)의 로그에 표시 */}
       {!action.blockedReason && action.blockedByProtectMoveName && (
         <div className="battle-turn-line is-muted">
@@ -1014,13 +1095,13 @@ export function ActionEffectLines({
       {!action.blockedReason && action.restoredStatsSelfItemName && (
         <div className="battle-turn-line is-muted">
           {actorName}의 {action.restoredStatsSelfItemName}
-          {roEuro(action.restoredStatsSelfItemName)} 떨어진 능력을 원래대로 되돌렸다!
+          {roEuro(action.restoredStatsSelfItemName)} 능력치를 원래대로 되돌렸다!
         </div>
       )}
       {!action.blockedReason && action.restoredStatsOpponentItemName && (
         <div className="battle-turn-line is-muted">
           {defenderName}의 {action.restoredStatsOpponentItemName}
-          {roEuro(action.restoredStatsOpponentItemName)} 떨어진 능력을 원래대로 되돌렸다!
+          {roEuro(action.restoredStatsOpponentItemName)} 능력치를 원래대로 되돌렸다!
         </div>
       )}
       {/* 상대가 쓰러졌는지 여부 — 데미지 수치와 분리된 별도 상태 줄 */}

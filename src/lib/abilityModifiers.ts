@@ -29,6 +29,9 @@ function conditionMatches(condition: AbilityModifierCondition | undefined, move:
   if (condition.moveCategoryIn !== undefined) {
     if (!move.category || !condition.moveCategoryIn.includes(move.category)) return false;
   }
+  if (condition.defenseStatIs !== undefined) {
+    if ((move.hitsDefensiveStat ?? (move.category === "physical" ? "def" : "spd")) !== condition.defenseStatIs) return false;
+  }
   if (condition.weatherIs !== undefined) {
     if (weather !== condition.weatherIs) return false;
   }
@@ -80,6 +83,8 @@ export function resolveAbilityOffense(
 
   for (const modifier of ability.modifiers) {
     if (modifier.scope !== "offense") continue;
+    // -스킨(페어리·프리즈·스카이·드래곤)은 웨더볼·대지의파동을 바꾸지 않고 ×1.2도 없다 — Showdown noModifyType(8.3 D3-fix-65, E8-59). 타입 변환과 ×1.2가 한 modifier라 같이 빠진다.
+    if (modifier.overrideMoveType && (move.weatherBall || move.fieldPulse)) continue;
     if (!conditionMatches(modifier.condition, move, { weather, attackerHpFraction })) continue;
     result.multiplier *= modifier.multiplier;
     if (modifier.stage === "attackStat") result.statMultiplier *= modifier.multiplier;
@@ -89,8 +94,24 @@ export function resolveAbilityOffense(
 }
 
 /**
+ * 위력 조건(`movePowerAtMost`, 테크니션)이 붙은 공격 배율만 주어진 위력으로 판정해 곱한다(8.3 D3-fix-65, E8-58).
+ * 배틀 엔진은 특성 배율을 위력 확정 전에 계산하므로, 위력이 정해진 뒤 이 값의 비율로 `abilityOffenseMultiplier`를 바로잡는다.
+ * `resolveAbilityOffense`를 통째로 다시 부르면 오라 배율이 빠지고 -스킨 타입 조건이 깨져 쓰지 않는다.
+ */
+export function powerConditionedOffenseMultiplier(ability: Ability | undefined, power: number | null): number {
+  let multiplier = 1;
+  for (const modifier of ability?.modifiers ?? []) {
+    const cap = modifier.scope === "offense" ? modifier.condition?.movePowerAtMost : undefined;
+    if (cap !== undefined && power !== null && power <= cap) multiplier *= modifier.multiplier;
+  }
+  return multiplier;
+}
+
+/**
  * 방어측 특성이 (이 기술로 맞을 때) 주는 내구력 배율을 계산한다. multiplier는 전체, finalMultiplier는 그중 최종 데미지 단계에
- * 곱하는 몫(멀티스케일·복슬복슬·펑크록·파동의방호, stage "final") — 나머지는 방어 스탯 단계(두꺼운지방 등).
+ * 곱하는 몫(멀티스케일·복슬복슬·펑크록·파동의방호, stage "final") — 나머지는 방어 스탯 단계.
+ * attackStatShare(두꺼운지방·수포·내열·정화의소금)·powerShare(건조피부)는 multiplier 중 계산을 상대 공격 스탯·위력으로 옮기는 몫이다
+ * (8.3 D3-fix-70 — Showdown 단계). 방어 스탯 단계에는 multiplier / finalMultiplier / attackStatShare / powerShare를 곱한다.
  * defenderHpIsFull(멀티스케일용)은 안 넘기면 true(풀피)로 간주한다 — 매치업 페이지는 "현재 HP"
  * 개념이 없는 1턴 스냅샷이라 항상 풀피 취급, 배틀 시뮬레이터만 실제 HP를 넘겨준다.
  */
@@ -100,14 +121,16 @@ export function resolveAbilityDefense(
   defenderHpIsFull = true,
   defenderHasStatusCondition = false,
   field?: FieldKind,
-): { multiplier: number; finalMultiplier: number } {
-  const result = { multiplier: 1, finalMultiplier: 1 };
+): { multiplier: number; finalMultiplier: number; attackStatShare: number; powerShare: number } {
+  const result = { multiplier: 1, finalMultiplier: 1, attackStatShare: 1, powerShare: 1 };
   if (!ability?.modifiers) return result;
   for (const modifier of ability.modifiers) {
     if (modifier.scope !== "defense") continue;
     if (!conditionMatches(modifier.condition, move, { defenderHpIsFull, defenderHasStatusCondition, field })) continue;
     result.multiplier *= modifier.multiplier;
     if (modifier.stage === "final") result.finalMultiplier *= modifier.multiplier;
+    if (modifier.stage === "attackStat") result.attackStatShare *= modifier.multiplier;
+    if (modifier.stage === "power") result.powerShare *= modifier.multiplier;
   }
   return result;
 }

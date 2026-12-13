@@ -3,11 +3,10 @@ import { opponentKey } from "../lib/battle/state";
 import type { FighterKey, TurnResult } from "../types/battle";
 import { eunNeun } from "../lib/josa";
 import { activeIndexTrace, faintOrder, hpAsPercent, isForcedSwitchEntry, STATUS_CURE_TEXT } from "../lib/battleLogText";
-import { ActionEffectLines } from "./turnLog/ActionEffectLines";
 import { HpFormatContext } from "./turnLog/hpFormat";
-import { ActionMainLine } from "./turnLog/ActionMainLine";
+import { ActionLines } from "./turnLog/ActionMainLine";
 import { EndOfTurnLine, TurnFooterLines } from "./turnLog/EndOfTurnLines";
-import { ForcedOpponentSwitchLines, MergedSwitchLines, PreMoveSwitchLines, RedCardSwitchLines, SelfSwitchAfterMoveLines } from "./turnLog/SwitchLines";
+import { EndOfTurnSwitchLines, ForcedOpponentSwitchLines, MergedSwitchLines, PreMoveSwitchLines, RedCardSwitchLines, SelfSwitchAfterMoveLines } from "./turnLog/SwitchLines";
 
 /**
  * 턴별 배틀 로그(실시간 배틀판·HP게이지·조작 UI에서 분리된, 텍스트 중심 히스토리) — 실시간
@@ -99,6 +98,13 @@ export function BattleTurnLog({
                           {STATUS_CURE_TEXT[action.selfWokeBeforeMove](actorName)}
                         </div>
                       )}
+                      {/* 배틀스위치(킬가르도): 폼 변경은 기술 사용·실패 판정보다 먼저 일어나므로 기술 줄 앞에 알린다(8.3 A6) */}
+                      {action.stanceChange && (
+                        <div className="battle-turn-line is-muted">
+                          {actorName}
+                          {eunNeun(actorName)} {action.stanceChange.to === "blade" ? "블레이드폼" : "실드폼"}으로 폼체인지했다!
+                        </div>
+                      )}
                       {/* 썰렁개그처럼 기술을 실제로 쓸 때 기술 줄 앞에 붙는 대사("…은(는) 썰렁한 개그를 선보였다!").
                           행동불능 등으로 못 썼으면 나오지 않는다. */}
                       {!action.blockedReason && action.move.preUseUserAnnouncement && (
@@ -122,7 +128,8 @@ export function BattleTurnLog({
                       {/* 메인 라인: 누가 무슨 기술을 써서 어떻게 됐는지("빗나감"/데미지 수치)까지만.
                           기절 같은 "상태"는 아래에서 별도 줄로 분리한다. */}
                       <HpFormatContext.Provider value={fmtHp(aiParty?.[trace?.actions[i] ?? -1]?.maxHp)}>
-                        <ActionMainLine
+                        {/* 메인 라인 + 타입변화·방어·상태·스탯변화·도구·특성반응 계열(§15-5). 매직미러로 반사된 행동은 3줄로 나눠 그린다(8.3 B6) */}
+                        <ActionLines
                           action={action}
                           actorName={actorName}
                           defenderName={defenderName}
@@ -130,8 +137,6 @@ export function BattleTurnLog({
                           headDamagePercent={headDamagePercent}
                           percentOnly={percentOnly}
                         />
-                        {/* 타입변화·방어·상태·스탯변화·도구·특성반응 계열(§15-5) */}
-                        <ActionEffectLines action={action} actorName={actorName} defenderName={defenderName} percentOnly={percentOnly} />
                       </HpFormatContext.Provider>
                       {/* 유턴류 자체 교체: 이 행동 직후에(§7-2) 시간 순서대로 렌더 */}
                       <SelfSwitchAfterMoveLines switches={turn.switches} actor={action.actor} />
@@ -147,6 +152,8 @@ export function BattleTurnLog({
                   );
                 })}
                 <div className={pending(rv?.end ?? false)}>
+                  {/* 날씨 종료는 턴 종료 효과보다 먼저 일어난다(8.3 A1 ①) */}
+                  {turn.weatherExpired && <div className="battle-turn-line is-muted">날씨가 원래대로 돌아갔다!</div>}
                   {turn.endOfTurn.map((e, i) => (
                     <EndOfTurnLine
                       key={i}
@@ -154,6 +161,8 @@ export function BattleTurnLog({
                       turnName={turnName}
                     />
                   ))}
+                  {/* 미래예지 적중 레드카드로 턴 종료 효과가 끝난 뒤 사용자가 끌려나온 교체(8.3 A4-b) */}
+                  <EndOfTurnSwitchLines switches={turn.switches} holderName={(userSide) => turnName(opponentKey(userSide))} />
                   <TurnFooterLines turn={turn} turnName={turnName} />
                 </div>
                 {sorted.length > 0 && <div className={`battle-turn-switch-sep ${extraCls(sorted[0]) ?? ""}`} />}

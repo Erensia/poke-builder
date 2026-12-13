@@ -1,12 +1,12 @@
 import { type Move } from "@/types/move";
-import { type ActionLogEntry, type FighterKey, type SwitchLogEntry, type TurnAction, type TurnResult } from "@/types/battle";
-import { getAbility, getItem, getPokemon } from "@/lib/data";
+import { type ActionLogEntry, type FighterKey, type MegaEvolutionLogEntry, type SwitchLogEntry, type TurnAction, type TurnResult } from "@/types/battle";
+import { getAbility, getItem, getMove, getPokemon } from "@/lib/data";
 import { eunNeun } from "@/lib/josa";
 import { hasVolatile } from "@/lib/volatileConditions";
 import { compareTurnOrder } from "@/lib/turnOrder";
-import { buildTurnOrderActor, itemsSuppressedByRoom, quickFirstChances } from "./turnOrderInputs";
-import { STRUGGLE_MOVE, SWITCH_PASS_MOVE_ID, activeWeather, applyForecastForm, applyMimicryForm, cloneSide, consumeItem, hasLivingReserve, isFainted, isForcedSwitchBlocked, opponentKey, sideOf, type BattleState } from "./state";
-import { applyMegaEvolution, isTrappedFromSwitching, performSwitch } from "./switching";
+import { buildTurnOrderActor, itemsSuppressedByRoom, orderBySpeed, quickFirstChances } from "./turnOrderInputs";
+import { STRUGGLE_MOVE, SWITCH_PASS_MOVE_ID, activeWeather, applyForecastForm, cloneSide, consumeItem, hasLivingReserve, isFainted, isForcedSwitchBlocked, isSideWiped, opponentKey, sideOf, type BattleState } from "./state";
+import { applyMegaEvolution, finishEntryBundle, forceRandomSwitch, hazardField, isTrappedFromSwitching, performSwitch, runEntryEffects } from "./switching";
 import { resolveAction } from "./resolveAction";
 import { finishTurn } from "./finishTurn";
 import { refreshUproar, updateRampage } from "./rampage";
@@ -35,8 +35,6 @@ export interface RunTurnPaused {
     side: FighterKey;
     passBaton: boolean;
     emergencyExit?: boolean;
-    /** 교체로 나온 포켓몬이 등장 설치물로 그 자리에서 쓰러져 행동 전에 대체 슬롯을 고르는 경우 */
-    faintReplacement?: boolean;
     /** 탈출버튼처럼 도구가 강제 교체를 일으켰으면 그 도구 이름(UI 패널 문구용) */
     ejectItemName?: string;
   };
@@ -45,27 +43,38 @@ export interface RunTurnPaused {
   _ctx: RunTurnContext;
 }
 
+/** 교체 슬롯을 고르기를 기다리는 한 건 — 유턴류 자체 교체·위기회피·탈출버튼 */
+interface PendingChoice {
+  side: FighterKey;
+  passBaton: boolean;
+  passSubstitute?: boolean;
+  returnsToTrainer?: boolean;
+  emergencyExit?: boolean;
+  ejectItemName?: string;
+}
+
 /** runActionPhase ↔ resumeTurn ↔ finishTurn이 나눠 쓰는 턴 처리 상태. runTurn 밖에서 만들지 말 것. */
 export interface RunTurnContext {
   state: BattleState;
   order: [FighterKey, FighterKey];
   moves: Record<FighterKey, Move>;
   random: () => number;
-  speedA: number;
-  speedB: number;
   didSwitch: Record<FighterKey, boolean>;
+  /** 지휘로 다음에 끼울 행동(8.3 D3-fix-117) — 루프가 order의 다음 차례보다 먼저 꺼낸다. 교체 대기로 멈췄다 이어가도 ctx에 남아 순서가 유지된다 */
+  instructedNext?: { key: FighterKey; move: Move };
   turnStartAnnouncements: string[];
+  megaEvolutions: MegaEvolutionLogEntry[];
   actions: ActionLogEntry[];
   switches: SwitchLogEntry[];
   /** 다음에 처리할 order 인덱스(pause 후 resume 시작점) */
   actionIdx: number;
   selfDestructComboKey: FighterKey | undefined;
   /** passSubstitute: 꼬리자르기 — 세운 대타만 새로 나온 포켓몬에게 인계(랭크 등은 인계 안 함) */
-  pendingPivot:
-    | { side: FighterKey; passBaton: boolean; passSubstitute?: boolean; returnsToTrainer?: boolean; faintReplacement?: boolean }
-    | undefined;
-  /** 행동 전 기절 대체(faintReplacement)를 이미 처리한(또는 슬롯이 없어 건너뛴) 편 — 같은 편을 다시 멈추지 않는다 */
-  faintReplacementHandled: Record<FighterKey, boolean>;
+  pendingPivot: PendingChoice | undefined;
+  /** 8.3 A7: 한 행동 뒤 교체 선택이 둘 이상일 때 pendingPivot 뒤에 기다리는 선택들(공격자 → 방어측 순) */
+  pivotQueue: PendingChoice[];
+  /** 받은 선택들 — 대기열이 비면 한꺼번에 실행한다(동시 교체는 스피드순) */
+  choicesMade: { pivot: PendingChoice; toIndex: number }[];
 }
 
 /**
@@ -109,12 +118,13 @@ export function runTurn(
   actionB = forcedLockedAction(state.b) ?? actionB;
   refreshUproar(state);
 
-  // 가속 억제 플래그(§8)는 "이번 턴에 자발적 교체로 나왔나"라 매 턴 시작 시 전 슬롯에서 지운다.
-  // 아래 교체 선처리에서 자발적 교체한 슬롯에만 다시 세워지고, 그 턴 EOT 가속 판정이 이걸 읽는다.
+  // 등장 표지는 매 턴 시작 시 전 슬롯에서 지운다. enteredThisTurn(모든 등장 — 그 턴 EOT 가속·잠복·도발 보정이 읽는다)과
+  // switchedInThisTurn(자발 교체 — AI 맞교체 판정용)은 아래 교체 선처리·performSwitch가 다시 세운다.
   for (const s of [state.sideA, state.sideB]) {
     for (const f of s.party) {
       f.switchedInThisTurn = undefined;
       f.enteredThisTurn = undefined;
+      f.encoreForcedMoveId = undefined;
     }
   }
 
@@ -122,8 +132,9 @@ export function runTurn(
   // 양쪽 다 교체면 스피드 빠른 쪽부터(순수 교체라 결과엔 영향 없지만 로그 순서 일관성).
   const switches: SwitchLogEntry[] = [];
   const didSwitch: Record<FighterKey, boolean> = { a: false, b: false };
-  const switchOrder: FighterKey[] =
-    prevState.a.realStats.spe >= prevState.b.realStats.spe ? ["a", "b"] : ["b", "a"];
+  // 8.3 D3-fix-11(E3-16): 양쪽이 모두 자발 교체할 때만 순서가 의미 있다 — 등장 효과(날씨·설치물)의 순서가 달라진다. Showdown `getActionSpeed`(랭크·보정 반영,
+  // 트릭룸이면 반전, 동속은 무작위). 한쪽만 교체하면 비교하지 않는다(난수 소비 최소화).
+  const switchOrder: FighterKey[] = actionA.kind === "switch" && actionB.kind === "switch" ? orderBySpeed(state, random, ["a", "b"]) : ["a", "b"];
   for (const key of switchOrder) {
     const action = key === "a" ? actionA : actionB;
     if (action.kind !== "switch") continue;
@@ -133,7 +144,7 @@ export function runTurn(
     // 문어굳히기/물고버티기에 걸린 채로 자발적 교체가 넘어오면(UI가 막지만 방어적으로) 무시한다.
     if (isTrappedFromSwitching(outgoing, state)) continue;
     const entryMessages: string[] = [];
-    performSwitch(state, key, action.toIndex, entryMessages);
+    const hazards = performSwitch(state, key, action.toIndex, entryMessages);
     if (side.activeIndex !== fromIndex) {
       didSwitch[key] = true;
       const inFighter = side.party[action.toIndex];
@@ -144,6 +155,7 @@ export function runTurn(
         outPokemonId: outgoing.slot.pokemonId,
         inPokemonId: inFighter.illusionAs ?? inFighter.slot.pokemonId, // 일루전 위장 반영(§6-1)
         entryMessages,
+        ...hazardField(hazards),
       });
     }
   }
@@ -179,34 +191,41 @@ export function runTurn(
   // 미러코트/카운터/앙갚음/메탈버스트용 — 이번 턴 받은 카테고리별 데미지 누적기를 0으로 초기화한다(F-1).
   state.a.damageTakenThisTurn = { physical: 0, special: 0 };
   state.b.damageTakenThisTurn = { physical: 0, special: 0 };
+  if (state.turnNumber !== 1) state.a.usedItemThisTurn = state.b.usedItemThisTurn = false; // Showdown `turn !== 1` — 배틀 시작 소비(시드 등)는 1턴 말에 줍힌다
   // 질투의불꽃용 — 이번 턴이 시작된 시점의 랭크를 스냅샷해 둔다(턴 중 랭크가 올랐는지 판정).
   state.a.statStagesAtTurnStart = { ...state.a.stages };
   state.b.statStagesAtTurnStart = { ...state.b.stages };
   // 승부굳히기(ver.1.9): 이번 턴이 시작된 시점의 HP — 대상이 이번 턴 이미 데미지를 입었는지(출처 무관) 판정
   state.a.hpAtTurnStart = state.a.currentHp;
   state.b.hpAtTurnStart = state.b.currentHp;
+  // 트집(8.3 D3-fix-62): 턴 시작에 이미 걸려 있던 트집만 이번 행동을 막는다(같은 턴에 건 트집은 상대가 이미 고른 기술을 막지 않는다)
+  state.a.tormentedAtTurnStart = hasVolatile(state.a.volatile, "torment");
+  state.b.tormentedAtTurnStart = hasVolatile(state.b.volatile, "torment");
 
   // 기분파(캐스퐁): 턴 시작 시점의 유효 날씨(날씨부정 반영)에 맞춰 타입을 다시 맞춘다.
   applyForecastForm(state.a, activeWeather(state));
   applyForecastForm(state.b, activeWeather(state));
 
-  // 의태(메더): 턴 시작 시점의 필드에 맞춰 타입을 다시 맞춘다. 필드 타입으로 바뀌면 안내한다.
+  // 의태는 필드가 바뀌는 자리에서 바로 맞춘다(refreshMimicryTypes, 8.3 D3-fix-116 S35) — 턴 시작에 다시 맞추면 물붓기·미러타입이 덮인다
   const turnStartAnnouncements: string[] = [];
-  for (const key of ["a", "b"] as const) {
-    const changedTo = applyMimicryForm(state[key], state.field);
-    if (changedTo) {
-      const nm = getPokemon(state[key].slot.pokemonId)?.name ?? "포켓몬";
-      turnStartAnnouncements.push(`${nm}${eunNeun(nm)} ${changedTo} 타입이 되었다!`);
-    }
-  }
+  const megaEvolutions: MegaEvolutionLogEntry[] = [];
 
   // 메가진화 선언(§4): 턴 순서를 계산하기 전에 처리한다 — 메가폼의 스피드가 이번 턴 행동
   // 순서에 반영된다(본가 규칙). 교체한 쪽은 이번 턴 행동을 안 하므로 메가진화도 없다.
-  // 로그 순서만을 위해 프리스테이트 기본 스피드가 빠른 쪽부터 시도한다.
-  for (const key of prevState.a.realStats.spe >= prevState.b.realStats.spe ? (["a", "b"] as const) : (["b", "a"] as const)) {
+  // 8.3 D3-fix-11(E3-13): 양쪽이 모두 메가진화할 때만 순서를 정한다 — 메가진화 전 상태의 보정 반영 스피드순(트릭룸이면 먼저 행동하는 쪽부터, 동속은 난수). 한쪽만이면 비교하지 않는다.
+  const megaDeclared = (k: FighterKey) => {
+    const act = k === "a" ? actionA : actionB;
+    return act.kind === "move" && !!act.mega && !didSwitch[k];
+  };
+  for (const key of megaDeclared("a") && megaDeclared("b") ? orderBySpeed(state, random, ["a", "b"]) : (["a", "b"] as const)) {
     const action = key === "a" ? actionA : actionB;
     if (action.kind === "move" && action.mega && !didSwitch[key]) {
-      applyMegaEvolution(state, key, turnStartAnnouncements);
+      if (applyMegaEvolution(state, key, turnStartAnnouncements)) {
+        // 구조화 정보(8.3 B1): 화면 연출이 상태 비교로 추측하지 않도록 누가 어떤 폼으로 바뀌었는지 남긴다
+        const pokemon = getPokemon(state[key].slot.pokemonId);
+        const mega = pokemon?.megaEvolutions?.find((m) => m.megaStone === state[key].megaStone);
+        if (mega) megaEvolutions.push({ side: key, pokemonId: state[key].slot.pokemonId, megaForm: mega.form });
+      }
     }
   }
 
@@ -222,8 +241,6 @@ export function runTurn(
   // 배틀 AI의 speed_order 예측과 공유하는 turnOrderInputs에서 조립한다(턴 시작 시점 기준).
   const actorA = buildTurnOrderActor(state, state.a, moveA);
   const actorB = buildTurnOrderActor(state, state.b, moveB);
-  const speedA = actorA.realSpeed;
-  const speedB = actorB.realSpeed;
 
   // 트릭룸 판정은 이번 턴이 시작된 시점(=아직 이번 턴 행동을 하나도 반영하지 않은 상태)의 값을
   // 쓴다 — 이번 턴에 트릭룸을 새로 걸어도 그 즉시 같은 턴의 순서 계산에는 영향을 주지 않는다
@@ -241,9 +258,13 @@ export function runTurn(
   const quickClawWinner: FighterKey | undefined =
     aQuickClaw && !bQuickClaw ? "a" : bQuickClaw && !aQuickClaw ? "b" : undefined;
 
+  // 시간벌기 + 선공 발동(8.3 D3-fix-11 E3-14): 손톱·퀵드로가 성공한 쪽은 Showdown에서 이벤트 전달값이 +0.1로 덮어써져 시간벌기 감점이 사라진다.
+  // 양쪽 성공으로 상쇄돼 스피드 비교로 넘어갈 때는 성공한 쪽의 movesLast를 지워 스피드만 비교한다.
+  const cmpA = aQuickClaw ? { ...actorA, movesLast: undefined } : actorA;
+  const cmpB = bQuickClaw ? { ...actorB, movesLast: undefined } : actorB;
   const firstIsA = quickClawWinner
     ? quickClawWinner === "a"
-    : compareTurnOrder(actorA, actorB, random, trickRoomActive) === 0;
+    : compareTurnOrder(cmpA, cmpB, random, trickRoomActive) === 0;
 
   const order: [FighterKey, FighterKey] = firstIsA ? ["a", "b"] : ["b", "a"];
   const moves: Record<FighterKey, Move> = { a: moveA, b: moveB };
@@ -255,16 +276,16 @@ export function runTurn(
     order,
     moves,
     random,
-    speedA,
-    speedB,
     didSwitch,
     turnStartAnnouncements,
+    megaEvolutions,
     actions: [],
     switches,
     actionIdx: 0,
     selfDestructComboKey: undefined,
     pendingPivot: undefined,
-    faintReplacementHandled: { a: false, b: false },
+    pivotQueue: [],
+    choicesMade: [],
   };
   return runActionPhase(ctx);
 }
@@ -284,6 +305,7 @@ function pauseForSwitch(ctx: RunTurnContext, awaitingSelfSwitch: RunTurnPaused["
       expiredScreens: [],
       expiredSafeguard: [],
       turnStartAnnouncements: ctx.turnStartAnnouncements,
+      megaEvolutions: ctx.megaEvolutions.length > 0 ? ctx.megaEvolutions : undefined,
       switches: [...switches],
       activePokemonIds: { a: state.a.slot.pokemonId, b: state.b.slot.pokemonId },
     },
@@ -291,36 +313,40 @@ function pauseForSwitch(ctx: RunTurnContext, awaitingSelfSwitch: RunTurnPaused["
   };
 }
 
-/**
- * 무작위 예비 포켓몬으로 즉시 강제 교체한다(유저 선택 없음) — 레드카드(공격자)·드래곤테일류(상대) 공통.
- * voluntary=false — 기절 후 강제 교체와 같은 취급(가속 발동, 등장 파이프라인은 그대로 탐).
- */
-function forceRandomSwitch(ctx: RunTurnContext, key: FighterKey, extra: { redCardItemName?: string } = {}): void {
-  const { state, random, switches } = ctx;
-  const side = sideOf(state, key);
-  const fromIndex = side.activeIndex;
-  const reserveIdxs = side.party.map((_f, idx) => idx).filter((idx) => idx !== fromIndex && !isFainted(side.party[idx]));
-  const toIndex = reserveIdxs[Math.floor(random() * reserveIdxs.length)];
-  const outgoing = side.party[fromIndex];
-  const entryMessages: string[] = [];
-  performSwitch(state, key, toIndex, entryMessages, { voluntary: false });
-  const inFighter = side.party[toIndex];
-  switches.push({
-    side: key,
-    fromIndex,
-    toIndex,
-    outPokemonId: outgoing.illusionAs ?? outgoing.slot.pokemonId,
-    inPokemonId: inFighter.illusionAs ?? inFighter.slot.pokemonId,
-    entryMessages,
-    afterMove: true,
-    forced: true,
-    ...extra,
+/** 선택 한 건을 기다리며 멈춘다 — pendingPivot에 올리고 UI·AI가 읽는 awaitingSelfSwitch 모양으로 돌려준다 */
+function pauseForChoice(ctx: RunTurnContext, choice: PendingChoice): RunTurnPaused {
+  ctx.pendingPivot = choice;
+  return pauseForSwitch(ctx, {
+    side: choice.side,
+    passBaton: choice.passBaton,
+    emergencyExit: choice.emergencyExit,
+    ejectItemName: choice.ejectItemName,
   });
 }
 
-/** 유턴·볼트체인지·배턴터치·썰렁개그·꼬리자르기: 사용측이 교체 슬롯을 고르러 멈춘다 — 멈추면 그 결과, 아니면 undefined */
-function selfSwitchPause(ctx: RunTurnContext, key: FighterKey, action: ActionLogEntry): RunTurnPaused | undefined {
+/**
+ * 유턴·볼트체인지·배턴터치·썰렁개그·꼬리자르기: 사용측이 교체 슬롯을 골라야 하는지 판정한다(8.3 A7 — 멈추는 일은 호출부가 대기열로).
+ * 레드카드로 이미 끌려 나갔으면(didSwitch) 자체 교체는 취소된다(Showdown: 플래그를 가진 포켓몬이 사라짐).
+ */
+function selfPivotChoice(ctx: RunTurnContext, key: FighterKey, action: ActionLogEntry): PendingChoice | undefined {
   const { state } = ctx;
+  const mv0 = action.move;
+  // 막말내뱉기가 매직미러로 반사되면 교체하는 쪽은 반사한 쪽이다(Showdown: 반사한 쪽이 같은 기술을 새로 쓴다).
+  if (mv0.selfSwitchIfStatLowered && action.bouncedMoveName) {
+    const opp = opponentKey(key);
+    if (
+      !ctx.didSwitch[opp] &&
+      !action.blockedReason &&
+      (action.targetStatChanged || action.targetMirrorArmor) &&
+      !isFainted(state[opp]) &&
+      hasLivingReserve(sideOf(state, opp))
+    ) {
+      ctx.didSwitch[opp] = true; // 아직 행동 전이면 그 행동은 사라진다(탈출버튼과 같은 처리)
+      return { side: opp, passBaton: false };
+    }
+    return undefined;
+  }
+  if (ctx.didSwitch[key]) return undefined;
   // 유턴·볼트체인지·배턴터치(§7-2): 명중해서 효과를 줬고 사용측이 살아 있고 교대 슬롯이 있으면
   // — 여기서 멈춘다. 상대 행동·턴 종료 처리는 교체가 확정된 뒤에(resumeTurn) 새 포켓몬 기준으로
   // 이어진다. 유턴·볼트체인지는 데미지 기술이라 완전 무효(0배)·방어류 차단·특성 흡수로 효과가
@@ -341,16 +367,25 @@ function selfSwitchPause(ctx: RunTurnContext, key: FighterKey, action: ActionLog
     !isFainted(state[key]) &&
     hasLivingReserve(sideOf(state, key))
   ) {
-    ctx.pendingPivot = { side: key, passBaton: !!mv.passesStatsOnSelfSwitch };
-    return pauseForSwitch(ctx, { side: key, passBaton: !!mv.passesStatsOnSelfSwitch });
+    return { side: key, passBaton: !!mv.passesStatsOnSelfSwitch };
   }
 
   // 썰렁개그(Move.selfSwitchAfterUse): 기술을 쓰기만 했으면(행동불능 등으로 못 쓴 경우 제외) 날씨 설정
   // 성공 여부와 무관하게 교체한다 — 이미 눈이라 실패해도 교체(사용자 확인). 유턴류와 달리 효과 실패가
   // 교체를 막지 않는다.
   if (mv.selfSwitchAfterUse && !action.blockedReason && !isFainted(state[key]) && hasLivingReserve(sideOf(state, key))) {
-    ctx.pendingPivot = { side: key, passBaton: false, returnsToTrainer: true };
-    return pauseForSwitch(ctx, { side: key, passBaton: false });
+    return { side: key, passBaton: false, returnsToTrainer: true };
+  }
+
+  // 막말내뱉기(Move.selfSwitchIfStatLowered): 상대 랭크가 실제로 떨어졌거나(opponentStatDrops) 미러아머로 반사됐을 때만 교체. 매직미러 반사는 위에서 처리.
+  if (
+    mv.selfSwitchIfStatLowered &&
+    !action.blockedReason &&
+    (action.targetStatChanged || action.targetMirrorArmor) &&
+    !isFainted(state[key]) &&
+    hasLivingReserve(sideOf(state, key))
+  ) {
+    return { side: key, passBaton: false };
   }
 
   // 꼬리자르기(§4-1): 대타 세팅이 성공했으면(HP·대타·예비 조건 통과) 유턴류처럼 여기서 멈추고
@@ -361,13 +396,34 @@ function selfSwitchPause(ctx: RunTurnContext, key: FighterKey, action: ActionLog
     !isFainted(state[key]) &&
     hasLivingReserve(sideOf(state, key))
   ) {
-    ctx.pendingPivot = { side: key, passBaton: false, passSubstitute: true };
-    return pauseForSwitch(ctx, { side: key, passBaton: false });
+    return { side: key, passBaton: false, passSubstitute: true };
   }
   return undefined;
 }
 
-/** 레드카드(Item.forcesAttackerSwitchOnHit): 데미지를 받은 방어측의 카드로 공격자를 무작위 예비와 강제 교체 */
+/**
+ * 레드카드·탈출버튼 공통(8.3 A4-b): 이번 행동이 방어측 본체에 닿았는가 — Showdown의 AfterMoveSecondary 대상 판정.
+ * 데미지량은 보지 않는다(탈이 벗겨지는 적중도 맞은 것). 빗나감·행동불능·타입 면역·방어/대타가 막음·대타가 깎임·흡수 특성 무효·상태 기술은 제외,
+ * 우격다짐이 추가효과를 위력으로 바꾼 행동(sheerForceAbilityName)이어도 발동한다 — 포챔스는 `AfterMoveSecondary`를 우격다짐이 억제하지 않는다(champions `scripts.ts` 424행, 8.3 D3-fix-43·E8-09). 홀더 생존·예비 등 편 상태 조건은 호출부에서 본다.
+ * ponytail: 미래예지 경로(finishTurn.applyFutureSight)는 입력 형태가 달라 같은 조건을 따로 쓴다 — 세 번째 호출처가 생기면 공용 함수로 뽑는다.
+ */
+function hitReachedBody(action: ActionLogEntry): boolean {
+  return (
+    action.hit &&
+    action.move.category !== "status" &&
+    !action.blockedReason &&
+    !action.counterFailed &&
+    action.typeEffectiveness !== 0 &&
+    !action.blockedByProtectMoveName &&
+    !action.blockedBySubstituteMoveName &&
+    (!action.hitSubstitute || !!action.bodyHitAfterSubstitute) &&
+    !action.abilityAbsorbAbilityName &&
+    !action.soundproofBlockedByAbilityName &&
+    !action.bouncedMoveName
+  );
+}
+
+/** 레드카드(Item.forcesAttackerSwitchOnHit): 맞은 방어측의 카드로 공격자를 무작위 예비와 강제 교체 */
 function applyRedCard(ctx: RunTurnContext, key: FighterKey, action: ActionLogEntry): void {
   const { state } = ctx;
   const oppKey = opponentKey(key);
@@ -384,23 +440,21 @@ function applyRedCard(ctx: RunTurnContext, key: FighterKey, action: ActionLogEnt
       : holder.currentItemId
         ? getItem(holder.currentItemId)
         : undefined;
+    // 8.3 A4-b(Showdown): 데미지량이 아니라 "맞았는가"로 판정한다(탈이 벗겨지는 적중 포함). 카드는 먼저 소모하고, 공격자가
+    // 뿌리박기·흡반이면 교체만 하지 않는다. 생명의구슬 반동은 끌려 나갈 때 hitResolution이 건너뛴다(같은 조건).
     if (
       holderItem?.forcesAttackerSwitchOnHit &&
-      action.hit &&
-      action.damage > 0 &&
-      !action.blockedByProtectMoveName &&
-      !action.blockedBySubstituteMoveName &&
-      !action.hitNegatedByAbilityName &&
-      !action.abilityAbsorbAbilityName &&
+      hitReachedBody(action) &&
       !isFainted(holder) &&
       !isFainted(state[key]) &&
       !ctx.didSwitch[key] &&
-      hasLivingReserve(sideOf(state, key)) &&
-      !isForcedSwitchBlocked(state[key])
+      hasLivingReserve(sideOf(state, key))
     ) {
-      forceRandomSwitch(ctx, key, { redCardItemName: holderItem.name });
-      ctx.didSwitch[key] = true;
       consumeItem(holder);
+      if (!isForcedSwitchBlocked(state[key])) {
+        forceRandomSwitch(ctx.state, ctx.random, ctx.switches, key, { redCardItemName: holderItem.name });
+        ctx.didSwitch[key] = true;
+      }
     }
   }
 }
@@ -410,6 +464,11 @@ function forceTargetSwitch(ctx: RunTurnContext, key: FighterKey, action: ActionL
   const { state } = ctx;
   const mv = action.move;
   const oppKey = opponentKey(key);
+  // 매직미러로 반사된 강제 교체는 같은 기술을 사용자에게 다시 쓴 것이라 끌려 나가는 쪽이 사용자다(Showdown `reflectable`, 8.3 D3-fix-44·E8-10).
+  const bounced = !!action.bouncedMoveName;
+  const targetKey = bounced ? key : oppKey;
+  const sourceKey = bounced ? oppKey : key;
+  const abilityOfFighter = (f: (typeof state)[FighterKey]) => (f.effectiveAbilityId ? getAbility(f.effectiveAbilityId) : undefined);
   let oppForcedOut = false;
   // 드래곤테일·배대뒤치기·울부짖기·날려버리기: 명중해서(빗나감·행동불능·방어·대타·방음·매직미러·
   // 특성 무효 제외) 상대에게 살아있는 예비가 있고 흡반·뿌리박기로 저항하지 않으면 — 상대를 무작위
@@ -421,48 +480,60 @@ function forceTargetSwitch(ctx: RunTurnContext, key: FighterKey, action: ActionL
     mv.forcesTargetSwitch &&
     !action.blockedReason &&
     action.hit &&
-    action.typeEffectiveness !== 0 &&
+    (mv.category === "status" || action.typeEffectiveness !== 0) &&
     !action.fainted &&
     !action.blockedByProtectMoveName &&
     !action.blockedBySubstituteMoveName &&
+    // 대타를 맞힌 데미지 기술은 본체에 닿지 않아 끌어내지 못한다(Showdown spreadMoveHit HIT_SUBSTITUTE → targets[i] = null, 8.3 D3-fix-93·E10-16).
+    // 단 부자유친·연속기가 대타를 깬 뒤 본체 타가 이어졌으면 그 타가 끌어낸다(8.3 D3-fix-115).
+    (!action.hitSubstitute || !!action.bodyHitAfterSubstitute) &&
     !action.hitNegatedByAbilityName &&
     !action.abilityAbsorbAbilityName &&
+    !action.goodAsGoldBlockedByAbilityName && // 황금몸은 울부짖기·날려버리기도 막는다(Showdown `-immune`, 8.3 D3-fix-47 시험 15)
     !action.soundproofBlockedByAbilityName &&
-    !action.bouncedMoveName &&
-    !isFainted(state[oppKey]) &&
-    hasLivingReserve(sideOf(state, oppKey)) &&
-    !isForcedSwitchBlocked(state[oppKey], state[key].effectiveAbilityId ? getAbility(state[key].effectiveAbilityId) : undefined)
+    // 반사된 소리 기술(울부짖기)은 원래 사용자의 방음이 막는다(Showdown 방음 `onTryHit`의 target = 사용자, fix-44 Q1).
+    !(bounced && (mv.classification ?? []).includes("소리") && abilityOfFighter(state[targetKey])?.blocksSound) &&
+    !isFainted(state[targetKey]) &&
+    hasLivingReserve(sideOf(state, targetKey)) &&
+    !isForcedSwitchBlocked(state[targetKey], abilityOfFighter(state[sourceKey]))
   ) {
-    forceRandomSwitch(ctx, oppKey);
+    forceRandomSwitch(ctx.state, ctx.random, ctx.switches, targetKey);
     // 아직 안 움직였다면 이번 턴 행동을 못 하게 막는다(끌려나온 포켓몬). 우선도 -6이라 대개
     // 상대는 이미 움직인 뒤라 이 플래그는 무해하게 무시된다.
-    ctx.didSwitch[oppKey] = true;
-    oppForcedOut = true;
+    ctx.didSwitch[targetKey] = true;
+    oppForcedOut = !bounced; // 반사되면 방어측(매직미러)은 그대로라 위기회피·탈출버튼 가드(oppForcedOut)에 걸리지 않는다
   }
   return oppForcedOut;
 }
 
-/** 위기회피·탈출버튼: 방어측이 물러나려 교체 슬롯을 고르러 멈춘다 — 멈추면 그 결과, 아니면 undefined */
-function defenderExitPause(ctx: RunTurnContext, key: FighterKey, action: ActionLogEntry, oppForcedOut: boolean): RunTurnPaused | undefined {
+/** 위기회피(8.3 A7): 방어측이 물러나야 하는지 판정한다. 유턴 사용자를 취소하지 않는다(Showdown champions) — 호출부가 대기열에 함께 올린다 */
+function emergencyExitChoice(ctx: RunTurnContext, key: FighterKey, action: ActionLogEntry, oppForcedOut: boolean): PendingChoice | undefined {
   const { state } = ctx;
   const oppKey = opponentKey(key);
   // 위기회피(Emergency Exit): 이번 공격으로 방어측 HP가 절반 이하로 떨어졌고 방어측에 살아있는
-  // 예비가 있으며 도망봉인·뿌리박기가 아니면 — 유턴류와 같은 pause 흐름으로 방어측을 물러나게
-  // 한다(유저가 나올 포켓몬을 고른다). 드래곤테일 등으로 이번 피격에 이미 교체됐으면(oppForcedOut) 스킵.
+  // 예비가 있으면 — 도망봉인·뿌리박기여도(Showdown은 canSwitch만 본다, 8.3 A4-b) 유턴류와 같은 pause 흐름으로 방어측을 물러나게
+  // 한다. 우격다짐이 추가효과를 위력으로 바꾼 행동이어도 발동한다(포챔스 `EmergencyExit`는 우격다짐이 억제하지 않는다 — fix-43·E8-09. 유저가 나올 포켓몬을 고른다). 드래곤테일 등으로 이번 피격에 이미 교체됐으면(oppForcedOut) 스킵.
   // didSwitch[oppKey]는 턴 시작 자발 교체로도 서므로(그 턴 행동 생략용) 이 가드엔 쓰면 안 된다.
   if (
     action.triggersDefenderEmergencyExit &&
     !isFainted(state[oppKey]) &&
     !oppForcedOut &&
-    hasLivingReserve(sideOf(state, oppKey)) &&
-    !isForcedSwitchBlocked(state[oppKey]) &&
-    !isTrappedFromSwitching(state[oppKey])
+    hasLivingReserve(sideOf(state, oppKey))
   ) {
     ctx.didSwitch[oppKey] = true;
-    ctx.pendingPivot = { side: oppKey, passBaton: false };
-    return pauseForSwitch(ctx, { side: oppKey, passBaton: false, emergencyExit: true });
+    return { side: oppKey, passBaton: false, emergencyExit: true };
   }
+  return undefined;
+}
 
+
+/**
+ * 탈출버튼(8.3 A7): 방어측 도구가 발동하는지 판정한다. Showdown 순서는 탈출버튼 → 레드카드 → 위기회피라 위기회피보다 먼저 부르고,
+ * 발동하면 위기회피는 평가하지 않는다. 유턴 사용자의 교체는 취소하지 않는다.
+ */
+function ejectButtonChoice(ctx: RunTurnContext, key: FighterKey, action: ActionLogEntry, oppForcedOut: boolean): PendingChoice | undefined {
+  const { state } = ctx;
+  const oppKey = opponentKey(key);
   // 탈출버튼(Item.exitsFieldOnHit): 데미지를 받은 방어측(홀더)이 이 도구를 지녔으면 HP 문턱
   // 없이(위기회피와 달리) 곧바로 물러난다 — 유턴류·위기회피와 같은 pause 흐름. 이미 다른
   // 강제 교체가 확정됐으면(드래곤테일·위기회피) oppForcedOut으로 걸러진다.
@@ -476,25 +547,38 @@ function defenderExitPause(ctx: RunTurnContext, key: FighterKey, action: ActionL
         : undefined;
     if (
       holderItem?.exitsFieldOnHit &&
-      action.hit &&
-      action.damage > 0 &&
-      !action.blockedByProtectMoveName &&
-      !action.blockedBySubstituteMoveName &&
-      !action.hitNegatedByAbilityName &&
-      !action.abilityAbsorbAbilityName &&
+      hitReachedBody(action) && // 8.3 A4-b: 데미지량이 아니라 "맞았는가"(탈 적중 포함), 뿌리박기·그림자밟기에도 발동(Showdown)
       !isFainted(holder) &&
       !oppForcedOut &&
-      hasLivingReserve(sideOf(state, oppKey)) &&
-      !isForcedSwitchBlocked(holder) &&
-      !isTrappedFromSwitching(holder)
+      hasLivingReserve(sideOf(state, oppKey))
     ) {
       ctx.didSwitch[oppKey] = true;
-      ctx.pendingPivot = { side: oppKey, passBaton: false };
       consumeItem(holder);
-      return pauseForSwitch(ctx, { side: oppKey, passBaton: false, ejectItemName: holderItem.name });
+      return { side: oppKey, passBaton: false, ejectItemName: holderItem.name };
     }
   }
   return undefined;
+}
+
+/**
+ * 앙코르(8.3 D3-fix-5, Showdown champions `encore.condition.onStart`): 앙코르가 걸린 그 행동에서, 상대가 이번 턴에 이미 고른 기술이 아직 실행 전이면 앙코르 기술로 바꾼다.
+ * 상대가 이미 행동했거나(`order` 순서), 교체를 골랐거나, 충전 2턴째·난동·반동처럼 잠긴 행동이면 바꾸지 않는다(`queue.willMove`가 못 잡는 경우와 결과가 같다 — 반동은 Showdown도 교체하지만
+ * `mustrecharge`가 행동을 막는다). 멘탈허브는 걸리는 순간 앙코르를 치료·소모해 `setEncoreMoveName`이 비므로 자연히 빠지고, 매직미러로 반사돼 사용자에게 걸린 경우는 상대에게 앙코르가 없어 빠진다.
+ * 행동 순서는 원래 선택 기준을 유지한다(남은 행동이 하나라 Showdown `changeAction`의 재정렬과 결과가 같다). PP는 `resolveAction`이 `c.move` 기준으로 깎아 앙코르 기술에서 소모된다.
+ * ponytail: 앙코르 기술의 PP가 0이면 바꾸지 않는다 — Showdown은 PP 0이면 앙코르 자체가 실패하는데 엔진의 `encoreSetFailed`는 그 조건이 없어(백로그 E-영역), 0 PP 기술을 공짜로 실행하지 않으려는 안전 가드다.
+ * `ctx.actionIdx`는 `nextActor`가 이미 증가시킨 값이라 현재 행동자는 `order.indexOf(opp) < actionIdx`에 걸리지 않는다.
+ */
+function overrideEncoredPending(ctx: RunTurnContext, key: FighterKey, action: ActionLogEntry): void {
+  if (!action.setEncoreMoveName) return;
+  const opp = opponentKey(key);
+  const encoredId = ctx.state[opp].volatile.active.encore?.moveId;
+  if (!encoredId || ctx.didSwitch[opp] || isFainted(ctx.state[opp])) return;
+  if (ctx.order.indexOf(opp) < ctx.actionIdx) return;
+  if (ctx.moves[opp].id === encoredId || forcedLockedAction(ctx.state[opp])) return;
+  const move = getMove(encoredId);
+  if (!move) return;
+  ctx.moves[opp] = move;
+  ctx.state[opp].encoreForcedMoveId = encoredId;
 }
 
 /**
@@ -506,41 +590,49 @@ function defenderExitPause(ctx: RunTurnContext, key: FighterKey, action: ActionL
 function runActionPhase(ctx: RunTurnContext): RunTurnOutcome | RunTurnPaused {
   const { state, order, moves, random, actions } = ctx;
 
-  // 교체로 나온 포켓몬이 등장 설치물(스텔스록 등)로 그 자리에서 쓰러졌으면, 본가처럼 행동이 시작되기
-  // 전에 대체 포켓몬을 먼저 내보낸다 — 안 그러면 상대(살아 있는 쪽)의 이번 턴 행동이 "쓰러진 상대"
-  // 때문에 통째로 건너뛰어진다(HP회복 등 자기 대상 기술도 못 씀). 행동 도중 기절은 종전대로 턴 종료 후 교체.
-  if (ctx.actionIdx === 0 && actions.length === 0) {
-    for (const key of ["a", "b"] as const) {
-      if (ctx.faintReplacementHandled[key] || !isFainted(state[key])) continue;
-      ctx.faintReplacementHandled[key] = true;
-      if (!hasLivingReserve(sideOf(state, key))) continue; // 남은 슬롯이 없으면 finishTurn에서 패배 처리
-      ctx.pendingPivot = { side: key, passBaton: false, faintReplacement: true };
-      return pauseForSwitch(ctx, { side: key, passBaton: false, faintReplacement: true }); // actions가 비어 있어 [...actions]와 같다
+  // 지휘로 끼운 행동이 있으면 order의 다음 차례보다 먼저 꺼낸다(8.3 D3-fix-117, Showdown queue.prioritizeAction). order는 TurnResult.order로 나가므로 건드리지 않는다
+  const nextActor = (): { key: FighterKey; move: Move; instructed: boolean } | undefined => {
+    const n = ctx.instructedNext;
+    if (n) {
+      ctx.instructedNext = undefined;
+      return { ...n, instructed: true };
     }
-  }
-
-  for (let i = ctx.actionIdx; i < order.length; i++) {
-    const key = order[i];
-    ctx.actionIdx = i + 1;
+    if (ctx.actionIdx >= order.length) return undefined;
+    const key = order[ctx.actionIdx++];
+    return { key, move: moves[key], instructed: false };
+  };
+  for (let next = nextActor(); next; next = nextActor()) {
+    const key = next.key;
     if (ctx.didSwitch[key]) continue; // 이번 턴 교체한 쪽은 행동하지 않는다(교체가 곧 그 턴 행동)
     if (isFainted(state[key])) continue; // 이미 쓰러진 쪽은 행동 못 함
-    // 턴 시작 전부터 상대가 쓰러져 있었으면 더 진행하지 않는다. 먼저 움직인 상대가 이번 턴에 자기 반동 등으로 쓰러진 경우는 계속 진행한다
-    // — 자기 대상·필드 기술(칼춤·스텔스록 등)은 실행되고, 쓰러진 상대를 노리는 기술은 resolveAction이 "실패"로 처리한다(교체는 턴 끝).
-    if (isFainted(state[opponentKey(key)]) && actions.length === 0) break;
+    // 상대가 이미 쓰러져 있어도(이번 턴 반동·교체 직후 설치물 등) 계속 진행한다 — 자기 대상·필드 기술(칼춤·스텔스록 등)은 실행되고,
+    // 쓰러진 상대를 노리는 기술은 resolveAction이 "실패"로 처리한다. 대체는 턴 끝(Showdown gen 9 checkFainted, 8.3 D3-fix-55).
     // 포커스렌즈 판정용 — 이번 턴 order 기준으로 상대보다 늦게 움직이는 쪽인지
-    const movesSecond = order[1] === key;
-    const action = resolveAction(state, key, moves[key], random, movesSecond, moves[opponentKey(key)]);
+    // 끼운 행동은 지휘를 쓴 쪽이 이미 움직인 뒤라 늘 나중(Showdown queue.willMove). 방어류만 남은 행동 여부(actionsRemain)를 따로 본다(D5)
+    const movesSecond = next.instructed ? { actionsRemain: ctx.actionIdx < order.length } : order[1] === key;
+    const action = resolveAction(state, key, next.move, random, movesSecond, moves[opponentKey(key)]);
+    if (next.instructed) action.instructed = true;
+    if (action.instructedMoveId) ctx.instructedNext = { key: opponentKey(key), move: getMove(action.instructedMoveId)! };
     actions.push(action);
+    overrideEncoredPending(ctx, key, action);
     // 난동(ver.1.9): 시작·이어가기·끝나면 혼란 / 소란이면 잠든 포켓몬 깨움
     updateRampage(state, key, action, random);
     refreshUproar(state, action);
 
-    const selfPause = selfSwitchPause(ctx, key, action);
-    if (selfPause) return selfPause;
+    // 방어측 효과 판정 → 교체 선택 대기열(8.3 A7). 판정 순서는 Showdown: 탈출버튼 → 레드카드 → 위기회피. 탈출버튼과 레드카드는 한 도구라 겹치지 않아
+    // 레드카드 → 드래곤테일류 → 탈출버튼 순으로 두어도 같다(탈출버튼은 드래곤테일로 이미 끌려 나갔으면 건너뛰는 기존 가드를 유지한다).
     applyRedCard(ctx, key, action);
     const oppForcedOut = forceTargetSwitch(ctx, key, action);
-    const exitPause = defenderExitPause(ctx, key, action, oppForcedOut);
-    if (exitPause) return exitPause;
+    const defenderExit = ejectButtonChoice(ctx, key, action, oppForcedOut) ?? emergencyExitChoice(ctx, key, action, oppForcedOut);
+    const selfPivot = selfPivotChoice(ctx, key, action);
+    // 자기 교체로 물러나는 쪽의 남은 행동은 버린다(Showdown runAction: !pokemon.isActive). 지휘로 다시 쓴 유턴처럼 아직 자기 차례가 남았을 때 필요하다(8.3 D3-fix-117 N1)
+    if (selfPivot) ctx.didSwitch[selfPivot.side] = true;
+    const choices = [selfPivot, defenderExit].filter((c): c is PendingChoice => !!c);
+    if (choices.length) {
+      ctx.pivotQueue = choices.slice(1);
+      ctx.choicesMade = [];
+      return pauseForChoice(ctx, choices[0]);
+    }
 
     // 발버둥 반동이나 자폭류로 "상대를 쓰러뜨리면서 자신도 같이 쓰러지는" 행동 하나 안에서는
     // resolveAction이 항상 상대 데미지를 먼저 적용한 뒤에 반동/자멸을 적용하도록 순서를 지킨다
@@ -551,49 +643,87 @@ function runActionPhase(ctx: RunTurnContext): RunTurnOutcome | RunTurnPaused {
       ctx.selfDestructComboKey = key;
       break;
     }
+    // 8.3 D3-fix-33: 한쪽이 전멸하면 배틀이 그 자리에서 끝나 남은 행동을 하지 않는다(Showdown resolveFaints → checkWin). 예비가 있으면 계속한다.
+    if (isSideWiped(state, "a") || isSideWiped(state, "b")) break;
   }
   return finishTurn(ctx);
 }
 
+/** 선택 한 건을 실제 교체로 옮긴다 — 유효하지 않은 슬롯이면 아무것도 안 하고 undefined. 만든 교체 기록을 돌려준다(deferEntry면 등장 효과가 나중에 그 기록의 entryMessages·hazardTriggers를 채운다) */
+function performChoice(ctx: RunTurnContext, pivot: PendingChoice, toIndex: number, deferEntry: boolean): SwitchLogEntry | undefined {
+  const side = sideOf(ctx.state, pivot.side);
+  if (!(toIndex >= 0 && toIndex < side.party.length && toIndex !== side.activeIndex && !isFainted(side.party[toIndex]))) return undefined;
+  const fromIndex = side.activeIndex;
+  const outgoing = side.party[fromIndex];
+  const entryMessages: string[] = [];
+  const hazards = performSwitch(ctx.state, pivot.side, toIndex, entryMessages, {
+    passBaton: pivot.passBaton,
+    passSubstituteOnly: pivot.passSubstitute,
+    deferEntry,
+  });
+  const inFighter = side.party[toIndex];
+  const entry: SwitchLogEntry = {
+    side: pivot.side,
+    fromIndex,
+    toIndex,
+    outPokemonId: outgoing.slot.pokemonId,
+    inPokemonId: inFighter.illusionAs ?? inFighter.slot.pokemonId, // §6-1
+    entryMessages, // 같은 배열 참조 — 동시 교체 2단계의 runEntryEffects가 여기에 push한다(복사하면 문구가 사라진다)
+    ...hazardField(hazards),
+    afterMove: true,
+    shedTail: pivot.passSubstitute || undefined,
+    returnsToTrainer: pivot.returnsToTrainer || undefined,
+    defenderExit: pivot.emergencyExit || pivot.ejectItemName ? true : undefined,
+  };
+  ctx.switches.push(entry);
+  return entry;
+}
+
+/** 두 편의 교체 순서 — 스피드가 빠른 쪽이 먼저, 트릭룸이면 뒤집힘, 완전 동속은 난수(Showdown 실측, 8.3 A7). 기술 우선도·선공 도구는 쓰지 않는다 */
+function fasterFirst(ctx: RunTurnContext, keys: FighterKey[]): FighterKey[] {
+  return orderBySpeed(ctx.state, ctx.random, keys);
+}
+
+/** 받은 선택들을 실행한다. 하나뿐이면 기존 그대로 바로 처리하고, 둘이면(8.3 A7 동시 교체) 교체를 먼저 끝낸 뒤 들어온 포켓몬의 스피드순으로 등장 효과를 처리한다 */
+function executeChoices(ctx: RunTurnContext): void {
+  const made = ctx.choicesMade;
+  ctx.choicesMade = [];
+  if (made.length === 1) {
+    performChoice(ctx, made[0].pivot, made[0].toIndex, false);
+    return;
+  }
+  // ① 교체 실행 — 나가는 포켓몬의 스피드순
+  const outOrder = fasterFirst(ctx, made.map((m) => m.pivot.side));
+  const entries = new Map<FighterKey, SwitchLogEntry>();
+  for (const key of outOrder) {
+    const m = made.find((c) => c.pivot.side === key)!;
+    const entry = performChoice(ctx, m.pivot, m.toIndex, true);
+    if (entry) entries.set(key, entry);
+  }
+  // ② 등장 효과 — 양쪽 교체가 끝난 뒤 들어온 포켓몬의 스피드순(나가는 순서와 별개)
+  let lastEntry: SwitchLogEntry | undefined;
+  for (const key of fasterFirst(ctx, [...entries.keys()])) {
+    const entry = entries.get(key)!;
+    Object.assign(entry, hazardField(runEntryEffects(ctx.state, key, entry.entryMessages, { endsBundle: false })));
+    lastEntry = entry;
+  }
+  // 하양허브는 묶음이 모두 끝난 뒤 한 번(8.3 D3-fix-49 E8-36, Showdown `runSwitch`가 큐의 연속 등장을 한 이벤트로 묶는다)
+  if (lastEntry) finishEntryBundle(ctx.state, lastEntry.entryMessages);
+}
+
 /**
- * 유턴류 자체 교체 선택이 끝난 뒤 이어서 호출한다(§7-2). 사용측을 toIndex 슬롯으로 교체하고
- * (등장 파이프라인 포함), 아직 안 움직인 상대가 있으면 그 상대는 새로 나온 포켓몬을 상대하게
+ * 교체 선택이 끝난 뒤 이어서 호출한다(§7-2). 선택을 쌓고, 기다리는 선택이 더 있으면 아직 실행하지 않은 채 다음 선택으로 다시 멈춘다(8.3 A7).
+ * 모두 모이면 교체를 실행하고(포켓몬 등장 파이프라인 포함), 아직 안 움직인 상대가 있으면 그 상대는 새로 나온 포켓몬을 상대하게
  * runActionPhase를 이어 돌린다. toIndex가 유효한 슬롯이 아니면 교체 없이 이어간다.
  */
 export function resumeTurn(ctx: RunTurnContext, toIndex: number): RunTurnOutcome | RunTurnPaused {
   const pivot = ctx.pendingPivot;
   ctx.pendingPivot = undefined;
   if (pivot) {
-    const side = sideOf(ctx.state, pivot.side);
-    if (
-      toIndex >= 0 &&
-      toIndex < side.party.length &&
-      toIndex !== side.activeIndex &&
-      !isFainted(side.party[toIndex])
-    ) {
-      const fromIndex = side.activeIndex;
-      const outgoing = side.party[fromIndex];
-      const entryMessages: string[] = [];
-      performSwitch(ctx.state, pivot.side, toIndex, entryMessages, {
-        // 기절 후 대체는 강제 교체와 같은 취급 — 가속 발동(억제 플래그 안 세움)
-        voluntary: !pivot.faintReplacement,
-        passBaton: pivot.passBaton,
-        passSubstituteOnly: pivot.passSubstitute,
-      });
-      const inFighter = side.party[toIndex];
-      ctx.switches.push({
-        side: pivot.side,
-        // 기절 대체: 물러나는 줄("돌아와!") 없이 "가라!"만 — 강제 교체 합성 카드와 같은 표기(fromIndex -1)
-        fromIndex: pivot.faintReplacement ? -1 : fromIndex,
-        toIndex,
-        outPokemonId: outgoing.slot.pokemonId,
-        inPokemonId: inFighter.illusionAs ?? inFighter.slot.pokemonId, // §6-1
-        entryMessages,
-        afterMove: pivot.faintReplacement ? undefined : true,
-        shedTail: pivot.passSubstitute || undefined,
-        returnsToTrainer: pivot.returnsToTrainer || undefined,
-      });
-    }
+    ctx.choicesMade.push({ pivot, toIndex });
+    const next = ctx.pivotQueue.shift();
+    if (next) return pauseForChoice(ctx, next);
+    executeChoices(ctx);
   }
   return runActionPhase(ctx);
 }

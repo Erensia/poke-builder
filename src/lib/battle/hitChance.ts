@@ -1,8 +1,8 @@
 import { type Ability } from "@/types/ability";
 import { type Item } from "@/types/item";
 import { type Move } from "@/types/move";
-import { computeHitChance } from "@/lib/accuracyCrit";
-import { getItemAccuracyMultiplier } from "@/lib/itemEffects";
+import { accuracyNumerator, computeHitChance, computePerHitChance, GRAVITY_ACCURACY_NUMERATOR } from "@/lib/accuracyCrit";
+import { getItemAccuracyFactors } from "@/lib/itemEffects";
 import { hasVolatile } from "@/lib/volatileConditions";
 import { activeWeather, type BattleFighterState, type BattleState } from "./state";
 
@@ -20,14 +20,25 @@ interface BattleHitChanceInput {
   attackerItem: Item | undefined;
   defenderItem: Item | undefined;
   attackerMovesSecond: boolean;
+  /** true면 연속기 2타째 이후(트리플악셀·찍찍베기)의 적중 확률(소수 랭크·정수일 때만 보정·올림, 8.3 D3-fix-8) */
+  perHit?: boolean;
+}
+
+/**
+ * 독 타입이 쓰는 맹독은 필중이고 무적 상태(구멍파기 1턴째 등)도 통과한다(Showdown hitStepAccuracy·hitStepInvulnerabilityEvent, 8.3 D3-fix-7).
+ * 사용자 타입은 현재 타입(물붓기 등으로 바뀐 값 포함). 명중 판정(computeBattleHitChance)과 무적 판정(preHitEffects)이 이 한 함수를 쓴다.
+ */
+export function toxicNeverMisses(attacker: BattleFighterState, move: Move): boolean {
+  return move.id === "맹독" && attacker.types.includes("독");
 }
 
 /**
  * 실전 명중 확률(0~1). 반드시 명중하면 null. 실전 엔진(preHitEffects)과 배틀 AI가 같은 계산을 쓴다.
  *  - 배율: 반짝가루(방어측 0.9)·광각렌즈(1.1)·포커스렌즈(후공 시 1.2)·모래숨기/눈숨기(날씨 조건부 0.8)·
  *    갈지자걸음(방어측 혼란 시 0.5)·복안(1.3)·의욕(물리 0.8)을 전부 한 배율로 곱한다.
- *  - 날카로운눈: 상대 회피율 상승분만 무시(마이너스 회피율은 존중). 성스러운칼류는 회피율을 완전히 0으로.
- *  - 노가드(어느 한쪽)·플라잉프레스 vs 작아지기 사용 이력: 필중.
+ *  - 날카로운눈·발광·천진(사용자)·성스러운칼류: 상대 회피 랭크를 음수까지 통째로 0으로 본다(Showdown `ignoreEvasion`·천진 `onAnyModifyBoost`, 8.3 D3-fix-65).
+ *    천진(방어자)은 사용자의 명중 랭크만 0으로 보고 방어자 자신의 회피는 그대로 쓴다. `ignoresOpponentStatStagesInDamage`는 이름과 달리 명중·회피도 포함한다.
+ *  - 노가드(어느 한쪽)·플라잉프레스 vs 작아지기를 쓴 상대(`minimized`, 교체하면 사라짐): 필중.
  */
 export function computeBattleHitChance(input: BattleHitChanceInput): number | null {
   const { state, attacker, defender, move, attackerAbility, defenderAbility, attackerItem, defenderItem, attackerMovesSecond } =
@@ -42,22 +53,26 @@ export function computeBattleHitChance(input: BattleHitChanceInput): number | nu
     defenderAbility?.confusedOpponentAccuracyMultiplier !== undefined && hasVolatile(defender.volatile, "confusion")
       ? defenderAbility.confusedOpponentAccuracyMultiplier
       : 1;
-  const abilityAccuracyMultiplier =
-    (weatherAccuracyBoost && weatherAccuracyBoost.weather === activeWeather(state) ? weatherAccuracyBoost.multiplier : 1) *
-    tangledFeetMultiplier *
-    (attackerAbility?.userAccuracyMultiplier ?? 1) *
-    hustleAccuracyMultiplier;
-  // 중력(트랙 M4): 명중률 ×5/3
-  const gravityAccuracyMultiplier = state.gravityTurnsRemaining !== undefined ? 5 / 3 : 1;
-  const accuracyExtraMultiplier =
-    getItemAccuracyMultiplier(attackerItem, defenderItem, attackerMovesSecond) * abilityAccuracyMultiplier * gravityAccuracyMultiplier;
-  const effectiveDefenderEvasion = attackerAbility?.ignoresOpponentEvasionBoost
-    ? Math.min(defender.accuracyStages.evasion, 0)
-    : move.ignoresDefenderStatStagesInDamage
+  // 보정 순서(Showdown 우선도): 중력 → 복안·의욕·모래숨기·눈숨기·갈지자걸음 → 렌즈류·반짝가루. 값은 소스의 4096분율 분자(8.3 D3-fix-8)
+  const accuracyNumerators = [
+    ...(state.gravityTurnsRemaining !== undefined ? [GRAVITY_ACCURACY_NUMERATOR] : []), // 중력(트랙 M4) ×5/3 — 소스는 6840
+    ...[
+      attackerAbility?.userAccuracyMultiplier ?? 1, // 복안
+      hustleAccuracyMultiplier,
+      weatherAccuracyBoost && weatherAccuracyBoost.weather === activeWeather(state) ? weatherAccuracyBoost.multiplier : 1, // 모래숨기·눈숨기
+      tangledFeetMultiplier,
+    ]
+      .filter((m) => m !== 1)
+      .map(accuracyNumerator),
+    ...getItemAccuracyFactors(attackerItem, defenderItem, attackerMovesSecond).map(accuracyNumerator),
+  ];
+  const effectiveDefenderEvasion =
+    attackerAbility?.ignoresOpponentEvasionBoost || attackerAbility?.ignoresOpponentStatStagesInDamage || move.ignoresDefenderStatStagesInDamage
       ? 0
       : defender.accuracyStages.evasion;
-  const minimizeBonusActive = !!(move.bonusVsMinimize && defender.usedMoveIds?.["작아지기"]);
-  if (attackerAbility?.alwaysHits || defenderAbility?.alwaysHits || minimizeBonusActive) return null;
+  const effectiveAttackerAccuracy = defenderAbility?.ignoresOpponentStatStagesInDamage ? 0 : attacker.accuracyStages.accuracy;
+  const minimizeBonusActive = !!(move.bonusVsMinimize && defender.minimized);
+  if (attackerAbility?.alwaysHits || defenderAbility?.alwaysHits || minimizeBonusActive || toxicNeverMisses(attacker, move)) return null;
   // 눈보라(눈)·번개·폭풍(비): 해당 날씨면 필중. 날씨 무효 특성이면 activeWeather가 undefined라 적용되지 않는다.
   if (move.alwaysHitsInWeather && move.alwaysHitsInWeather === activeWeather(state)) return null;
   // 록온(트랙 M6): 다음 기술은 반드시 맞는다(일격기 포함)
@@ -72,5 +87,6 @@ export function computeBattleHitChance(input: BattleHitChanceInput): number | nu
   // 폭풍: 쾌청이면 명중률 수치가 50이 된다(그 위에 랭크·보정이 곱해진다). 날씨 무효면 activeWeather가 undefined.
   const weatherAcc = move.accuracyInWeather;
   const baseAccuracy = weatherAcc && weatherAcc.weather === activeWeather(state) ? weatherAcc.accuracy : move.accuracy;
-  return computeHitChance(baseAccuracy, attacker.accuracyStages.accuracy, effectiveDefenderEvasion, accuracyExtraMultiplier);
+  const compute = input.perHit ? computePerHitChance : computeHitChance;
+  return compute(baseAccuracy, effectiveAttackerAccuracy, effectiveDefenderEvasion, accuracyNumerators);
 }

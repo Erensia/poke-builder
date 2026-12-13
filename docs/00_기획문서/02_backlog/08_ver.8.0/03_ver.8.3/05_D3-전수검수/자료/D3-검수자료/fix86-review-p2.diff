@@ -1,0 +1,41 @@
+diff --git a/src/lib/battlePower.ts b/src/lib/battlePower.ts
+index 21563e3..4efeda3 100644
+--- a/src/lib/battlePower.ts
++++ b/src/lib/battlePower.ts
+@@ -136,10 +136,11 @@ export function faintedAllyPowerValue(base: number, perAlly: number, faintedAlli
+   return Math.min(300, base + perAlly * Math.max(0, faintedAllies));
+ }
+ 
+-/** 하드프레스(Hard Press, 트랙 M5) 위력 — base × 상대 남은 HP 비율(내림, 최소 1) */
++/** 하드프레스(Hard Press, 트랙 M5) 위력 — Showdown `hardpress` 4096 고정소수점(만피 100, 60%는 59가 될 수 있음, 최소 1) */
+ export function targetHpRatioPowerValue(base: number, currentHp: number, maxHp: number): number {
+   if (maxHp <= 0) return 1;
+-  return Math.max(1, Math.floor((base * currentHp) / maxHp));
++  const q = Math.floor((currentHp * 4096) / maxHp);
++  return Math.floor(Math.floor((base * (base * q) + 2047) / 4096) / base) || 1;
+ }
+ 
+ /**
+diff --git a/src/lib/matchupEvaluator.ts b/src/lib/matchupEvaluator.ts
+index f84a6b3..73e89c3 100644
+--- a/src/lib/matchupEvaluator.ts
++++ b/src/lib/matchupEvaluator.ts
+@@ -27,6 +27,7 @@ import {
+   gyroBallPowerFromSpeeds,
+   electroBallPowerFromSpeeds,
+   positiveStagesPowerValue,
++  targetHpRatioPowerValue,
+   weightRatioPowerValue,
+   userHpScaledPowerValue,
+   absoluteWeightPowerValue,
+@@ -418,8 +419,8 @@ function resolveVariablePowerMove(c: SlotMatchupCtx) {
+     const [attackerSpeed, defenderSpeed] = powerSpeeds(c);
+     variablePowerMove = { ...variablePowerMove, power: electroBallPowerFromSpeeds(attackerSpeed, defenderSpeed) };
+   } else if (c.move.targetHpRatioPower) {
+-    // 하드프레스(트랙 M5): 상대 남은 HP 비율(매치업 페이지는 풀피)
+-    variablePowerMove = { ...variablePowerMove, power: Math.max(1, Math.floor(c.move.targetHpRatioPower * c.defenderHpFraction)) };
++    // 하드프레스(트랙 M5): 상대 남은 HP 비율(매치업 페이지는 풀피) — 엔진과 같은 Showdown 4096 고정소수점 식(비율을 분모 1로 넘긴다, 8.3 D3-fix-86)
++    variablePowerMove = { ...variablePowerMove, power: targetHpRatioPowerValue(c.move.targetHpRatioPower, c.defenderHpFraction, 1) };
+   } else if (c.move.powerFromPositiveStages) {
+     const { base, perStage } = c.move.powerFromPositiveStages;
+     variablePowerMove = { ...variablePowerMove, power: positiveStagesPowerValue(c.attackerStages, base, perStage) };

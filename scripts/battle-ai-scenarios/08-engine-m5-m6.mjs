@@ -156,7 +156,7 @@ export default async function ({ server, data, ev, dec, pts, mon, battle, opt, c
     // 자동 검사(재발 방지 — 트랙 M 원인): 효과 필드가 없는 변화기는 더블 전용 목록에만, 위력 null 데미지 기술은 위력 계산 필드가 있어야
     {
       const baseKeys = new Set(["id", "name", "type", "category", "power", "accuracy", "pp", "priority", "effect", "tags", "makesContact", "classification", "notReflectable", "excludedFromCopycat", "excludedFromSleepTalk", "usageCondition", "requiresWeather"]);
-      const doublesOnly = new Set(["도우미", "코칭", "와이드가드", "당신먼저", "사이드체인지", "드래곤옐", "분노가루", "순서미루기", "아로마미스트", "지휘", "데코레이션", "날따름"]);
+      const doublesOnly = new Set(["도우미", "코칭", "와이드가드", "당신먼저", "사이드체인지", "드래곤옐", "분노가루", "순서미루기", "아로마미스트", "날따름"]);
       const powerKeys = ["fixedDamage", "flingsHeldItem", "damageEqualsUserHp", "counters", "countersAllCategories", "reversalPower", "targetAbsoluteWeightPower", "targetHpRatioPower", "setsTargetHpToUserHp", "spitUpPower", "beatUpPower", "weightRatioPower", "gyroBallPower", "electroBallPower", "halvesTargetHp", "oneHitKo"];
       const all = data.MOVES;
       const noEffect = all.filter((m) => m.category === "status" && Object.keys(m).every((k) => baseKeys.has(k)) && !doublesOnly.has(m.name));

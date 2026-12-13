@@ -234,7 +234,7 @@ try {
   function runBattle(seed, policies, forced, initial, onActions) {
     const rng = mulberry32(seed);
     const partyRng = mulberry32(seed ^ 0x9e3779b9);
-    let st = initial ?? state.createBattleState({ a: makeSide(partyRng), b: makeSide(partyRng) });
+    let st = initial ?? state.createBattleState({ a: makeSide(partyRng), b: makeSide(partyRng) }, rng);
     const trace = [];
     // logidx용: 화면 로그와 같게 강제 교체 합성 카드(BattleLogPage.resolveForcedSwitch)를 끼운 로그와, 각 항목 직후의 실제 활성 인덱스
     const uiLog = [];
@@ -271,7 +271,7 @@ try {
           uiLog.push({
             turnNumber: st.turnNumber, order: ["a", "b"], activePokemonIds: { a: st.a.slot.pokemonId, b: st.b.slot.pokemonId },
             actions: [], endOfTurn: [], expiredScreens: [], expiredSafeguard: [], turnStartAnnouncements: [],
-            switches: [{ side: key, fromIndex: -1, toIndex, outPokemonId: applied.outPokemonId, inPokemonId: applied.inPokemonId, entryMessages: applied.entryMessages }],
+            switches: [{ side: key, fromIndex: -1, toIndex, outPokemonId: applied.outPokemonId, inPokemonId: applied.inPokemonId, entryMessages: applied.entryMessages, ...sw.hazardField(applied.hazardTriggers) }],
           });
           actualEnd.push({ a: st.sideA.activeIndex, b: st.sideB.activeIndex });
           hpEnd.push({ a: st.a.currentHp, b: st.b.currentHp });
