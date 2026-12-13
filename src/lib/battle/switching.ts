@@ -17,7 +17,7 @@ import { inflictStatus, isImmuneToStatus } from "@/lib/statusConditions";
 import { hasVolatile } from "@/lib/volatileConditions";
 import { calcSpikesDamage, calcStealthRockDamage } from "./entryCost";
 import { FIELD_DURATION, FIELD_ENTRY_ANNOUNCEMENT, isStatusBlockedByField } from "@/lib/fieldEffects";
-import { clearNegativeStages, applySyrupOnEntry, WEATHER_DURATION, setEffectiveAbility, abilityOf, activeWeather, applyForecastForm, applyMimicryForm, refreshMimicryTypes, applyTransform, balloonEntryAnnouncement, cloneSide, consumeItem, contraryDelta, hazardEntryOrder, isFainted, opponentKey, sideOf, statDropBlockStatsOf, statusImmunitiesOf, weatherRockBonusOfItem, type BattleFighterState, type BattleState, applyOwnStatDropReaction, countLoweredStats } from "./state";
+import { clearNegativeStages, applySyrupOnEntry, WEATHER_DURATION, setEffectiveAbility, abilityOf, activeWeather, applyForecastForm, applyMimicryForm, refreshMimicryTypes, applyTransform, revertTransform, transformBlocked, balloonEntryAnnouncement, cloneSide, consumeItem, contraryDelta, hazardEntryOrder, isFainted, opponentKey, sideOf, statDropBlockStatsOf, statusImmunitiesOf, weatherRockBonusOfItem, type BattleFighterState, type BattleSide, type BattleState, applyOwnStatDropReaction, countLoweredStats } from "./state";
 
 export function isTrappedFromSwitching(fighter: BattleFighterState, state?: BattleState): boolean {
   if (isFainted(fighter)) return false;
@@ -207,13 +207,15 @@ export function triggerTerrainSeeds(state: BattleState): string[] {
 }
 
 /**
- * 일루전(§6-1): selfIndex 슬롯의 조로아크가 위장할 대상 종 id. 파티 뒤에서부터 스캔해
+ * 일루전(§6-1): 활성 조로아크가 위장할 대상 종 id. 파티 순서(switchOrder)의 뒤에서부터 스캔해
  * "자신 아님 + 안 쓰러짐"인 첫 슬롯의 종을 쓴다(본가: 마지막 포켓몬 모습). 없으면 undefined(위장 안 함).
  */
-export function computeIllusionTarget(party: BattleFighterState[], selfIndex: number): string | undefined {
-  for (let i = party.length - 1; i >= 0; i--) {
-    if (i === selfIndex || isFainted(party[i])) continue;
-    return party[i].slot.pokemonId;
+export function computeIllusionTarget(side: BattleSide): string | undefined {
+  const order = side.switchOrder ?? side.party.map((_, i) => i);
+  for (let n = order.length - 1; n >= 0; n--) {
+    const i = order[n];
+    if (i === side.activeIndex || isFainted(side.party[i])) continue;
+    return side.party[i].slot.pokemonId;
   }
   return undefined;
 }
@@ -326,12 +328,6 @@ function applyEntryAbilityOnSwitchIn(state: BattleState, key: FighterKey, log: s
   // 틀깨기(ver.2.0 — 사용자 요청): 등장 시 "○○○의 틀깨기!"를 알린다. 메가진화로 얻은 경우도 이 함수를 거친다.
   if (ability.bypassesDefensiveAbilities) log.push(moldBreakerAnnouncement(selfName, ability.name));
 
-  // 일루전(§6-1): 등장 시 파티 마지막 슬롯 모습으로 위장한다(별도 로그 없음 — 상대는 눈치채지 못한다).
-  if (ability.illusion && !gained) {
-    const s = sideOf(state, key);
-    self.illusionAs = computeIllusionTarget(s.party, s.activeIndex);
-  }
-
   // 총대장: 지금까지 쓰러진 같은 편 수(상한 maxCount)를 세어 둔다 — 이후 공격 위력 배율(supremeOverlordMultiplier).
   if (ability.powerBoostPerFaintedAlly) {
     const count = Math.min(
@@ -381,7 +377,7 @@ function applyEntryAbilityOnSwitchIn(state: BattleState, key: FighterKey, log: s
   if (ability.copiesOpponentAbilityOnEntry) traceOpponentAbility(state, key, log);
   // 괴짜(Imposter): 등장하자마자 상대로 변신한다(변신 기술과 같은 처리, state.ts의 배틀 시작
   // 버전과 동일 — 여태 배틀 시작(리드)에만 있고 교체 등장엔 빠져 있던 처리를 여기 추가).
-  if (!gained && ability.transformsIntoOpponentOnEntry && !self.transformed && !isFainted(opponent)) {
+  if (!gained && ability.transformsIntoOpponentOnEntry && !transformBlocked(self, opponent)) {
     applyTransform(self, opponent);
     const opponentName = getPokemon(opponent.slot.pokemonId)?.name ?? "상대";
     log.push(`${selfName}의 ${ability.name}! ${selfName}${eunNeun(selfName)} ${opponentName}${roEuro(opponentName)} 변신했다!`);
@@ -585,7 +581,9 @@ export function performSwitch(
   outgoing.unburdenActive = undefined;
   // 일루전(§6-1): 물러나면 위장 해제 — 다시 나올 때 파티 상태에 맞춰 재계산된다.
   outgoing.illusionAs = undefined;
-  // 트랙 M3: 기술·특성으로 바뀐 타입·특성은 물러나면 원래대로(변신은 원복 자체가 미도입이라 건드리지 않는다).
+  // 변신은 먼저 풀어야 아래 타입·특성 원복이 적용된다(8.3 D3-fix-119)
+  revertTransform(outgoing);
+  // 트랙 M3: 기술·특성으로 바뀐 타입·특성은 물러나면 원래대로.
   if (!outgoing.transformed) {
     if (outgoing.baseTypes) outgoing.types = [...outgoing.baseTypes];
     if (outgoing.baseAbilityId !== undefined) setEffectiveAbility(outgoing, outgoing.baseAbilityId);
@@ -602,7 +600,6 @@ export function performSwitch(
   //       consumedBerryId ·
   //       disguiseBroken · hungerMode.
   //   스크린(§6-3)·희망사항(§6-2)은 편(BattleSide.screens / .wish)에 있어 교체해도 유지된다.
-  //   후속: transformed·transformedWeightKg(변신 원복 — 메타몽 전용이라 미도입).
 
   // 문어굳히기/물고버티기/검은눈빛 + 헤롱헤롱·속박(8.3 D3-fix-19): 이 편이 자리를 비우면(교체·기절 후 교체 모두 이 함수를 지난다),
   // 자리를 비운 쪽이 상대에게 걸어놨던 효과가 풀린다(Showdown: attract.onUpdate는 source가 !isActive면 제거, partiallytrapped는 source 이탈이면 피해 없이 종료).
@@ -620,10 +617,16 @@ export function performSwitch(
   }
 
   // ── 활성 슬롯 전환 ──
+  const order = [...(side.switchOrder ?? side.party.map((_, i) => i))];
+  const from = order.indexOf(side.activeIndex), to = order.indexOf(toIndex);
+  [order[from], order[to]] = [order[to], order[from]];
+  side.switchOrder = order;
   side.activeIndex = toIndex;
   if (key === "a") state.a = side.party[toIndex];
   else state.b = side.party[toIndex];
   const incoming = side.party[toIndex];
+  // 들어오는 순간 위장 — 설치물·등장 특성(괴짜 등)보다 먼저(Showdown onBeforeSwitchIn, 8.3 D3-fix-119). 변신으로 복사한 일루전은 켜지 않는다
+  if (abilityOf(incoming)?.illusion && !incoming.transformed) incoming.illusionAs = computeIllusionTarget(side);
 
   // switchedInThisTurn: "이번 턴 자발적 교체로 나왔다"는 AI 맞교체 판정용 표지(ai/levelOne.ts). 가속 억제는 모든 등장에 서는 enteredThisTurn이 맡는다(8.3 D3-fix-51).
   incoming.switchedInThisTurn = voluntary || undefined;
