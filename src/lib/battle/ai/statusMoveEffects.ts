@@ -38,6 +38,7 @@ import {
   type BattleFighterState,
   type BattleSide,
   type BattleState,
+  transformBlocked,
 } from "../state";
 import { restFailure } from "../statusBlock";
 import { cureConditionsBlockedByAbility, isFixedAbility, isUncopyableAbility } from "../abilityChange";
@@ -399,7 +400,7 @@ export function effectMoveFails(state: BattleState, key: FighterKey, move: Move)
   }
   if (kind === "invertStages") return Object.values(target.stages).every((v) => v === 0);
   if (kind === "healBell") return !me.status.condition && !sideOf(state, key).party.some((f) => !isFainted(f) && !!f.status.condition);
-  if (kind === "transform") return !!me.transformed;
+  if (kind === "transform") return transformBlocked(me, target);
   if (kind === "courtChange") {
     return !hasCourtChangeEffects(state.sideA) && !hasCourtChangeEffects(state.sideB);
   }

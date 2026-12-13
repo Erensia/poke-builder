@@ -7,7 +7,7 @@ import { type Ability } from "@/types/ability";
 import { type Item } from "@/types/item";
 import { getAbility, getItem, getMove, getPokemon } from "@/lib/data";
 import { isOwnMegaStone } from "@/lib/itemEffects";
-import { abilityOf, refreshMimicryTypes } from "./state";
+import { abilityOf, refreshMimicryTypes, transformBlocked } from "./state";
 import { applyMoveStatChanges, applyStageDelta } from "@/lib/statStages";
 import { applyMoveAccuracyEvasionChanges, applyMoveCritStageChanges } from "@/lib/accuracyCrit";
 import { inflictRestSleep, inflictStatus, isImmuneToStatus } from "@/lib/statusConditions";
@@ -1561,7 +1561,7 @@ function miscMoveEffects(c: MirroredCtx) {
 
   c.transformFailed = false;
   if (!c.opponentEffectsBlocked && c.effectiveMove.transformsIntoTarget) {
-    if (c.attacker.transformed) {
+    if (transformBlocked(c.attacker, c.defender)) {
       c.transformFailed = true;
     } else {
       const before = c.attacker.effectiveAbilityId;

@@ -206,6 +206,8 @@ export interface BattleFighterState {
    * 괴짜가 발동하지 않는다.
    */
   transformed?: boolean;
+  /** 변신 전 실능·PP — 물러날 때 revertTransform이 되돌리고 지운다(8.3 D3-fix-119) */
+  preTransform?: { realStats: BaseStats; remainingPp: Record<string, number> };
   /** 변신 대상 종(BattleBoard 표시용, ver.1.6) — applyTransform이 target.slot.pokemonId로 세운다. */
   transformedIntoPokemonId?: string;
   /**
@@ -440,6 +442,8 @@ export interface BattleSide {
   futureSight?: { turnsRemaining: number; move: Move; sourceIndex: number };
   /** 메가진화는 팀당 1회(백로그 §4). 이 편이 이미 썼으면 true. */
   megaUsed?: boolean;
+  /** Showdown side.pokemon 순서(파티 인덱스) — 0번이 활성 자리, 교체 때 두 자리를 맞바꾼다. 일루전 위장 대상에만 쓴다(8.3 D3-fix-119). 없으면 파티 순서 */
+  switchOrder?: number[];
 }
 
 /**
@@ -1061,6 +1065,19 @@ export function balloonEntryAnnouncement(fighter: BattleFighterState): string | 
   return `${name}${eunNeun(name)} ${item.name}${roEuro(item.name)} 인해 공중에 떠있다!`;
 }
 
+/** 변신할 수 없는가(Showdown pokemon.transformInto, 8.3 D3-fix-119): 상대 기절·상대 일루전 위장 중·상대 대타·상대나 자신이 이미 변신. 괴짜(시작·교체 등장)·변신 기술·AI가 같이 쓴다 */
+export function transformBlocked(self: BattleFighterState, target: BattleFighterState): boolean {
+  return isFainted(target) || !!target.illusionAs || target.substituteHp !== undefined || !!target.transformed || !!self.transformed;
+}
+
+/** 변신 원복(Showdown clearVolatile → baseSpecies·baseMoveSlots, 8.3 D3-fix-119): 실능·기술 PP·변신 표지를 변신 전으로. 타입·특성은 performSwitch의 기존 원복이 맡는다 */
+export function revertTransform(f: BattleFighterState): void {
+  if (!f.transformed || !f.preTransform) return;
+  f.realStats = f.preTransform.realStats;
+  f.remainingPp = { ...f.preTransform.remainingPp }; // 복제된 상태끼리 preTransform을 공유하므로 복사
+  f.preTransform = f.transformed = f.transformedWeightKg = f.transformedIntoPokemonId = f.transformedIntoMegaStone = undefined;
+}
+
 /**
  * 변신(Move.transformsIntoTarget)·괴짜(Ability.transformsIntoOpponentOnEntry) 공통 처리 —
  * self를 target으로 변신시킨다. 타입·5실능(HP 제외)·특성·능력 랭크(급소율 포함)·기술 목록을
@@ -1070,6 +1087,7 @@ export function balloonEntryAnnouncement(fighter: BattleFighterState): string | 
  * 따로 세워서 BattleBoard가 이름은 그대로 두고 스프라이트·타입 배지만 대상 종으로 보여준다.
  */
 export function applyTransform(self: BattleFighterState, target: BattleFighterState): void {
+  self.preTransform = { realStats: self.realStats, remainingPp: self.remainingPp };
   self.types = [...target.types];
   self.realStats = {
     ...self.realStats,
@@ -1178,7 +1196,7 @@ function resolveEntryAbilityEffects(
       }
     }
     // 괴짜(Imposter): 등장하자마자 상대로 변신한다(변신 기술과 같은 처리). 메타몽 전용.
-    if (ability.transformsIntoOpponentOnEntry && !fighter.transformed) {
+    if (ability.transformsIntoOpponentOnEntry && !transformBlocked(fighter, opponent)) {
       applyTransform(fighter, opponent);
       const opponentName = getPokemon(opponentSlot.pokemonId)?.name ?? "상대";
       announcements.push(
@@ -1271,6 +1289,18 @@ export function createBattleState(init: { a: SideInit; b: SideInit; weather?: We
   const fighterA = partyA[leadA];
   const fighterB = partyB[leadB];
   const aFirst = makeStartOrder(fighterA, fighterB, random);
+  const makeSide = (party: BattleFighterState[], lead: number): BattleSide => {
+    const switchOrder = party.map((_, i) => i);
+    [switchOrder[0], switchOrder[lead]] = [lead, 0];
+    return { party, activeIndex: lead, hazards: emptyHazardState(), screens: {}, switchOrder };
+  };
+  const sideA = makeSide(partyA, leadA);
+  const sideB = makeSide(partyB, leadB);
+  // 일루전(§6-1): 시작 특성보다 먼저 위장한다(Showdown onBeforeSwitchIn, 8.3 D3-fix-119). 변신으로 복사한 일루전은 켜지 않는다
+  for (const side of [sideA, sideB]) {
+    const lead = side.party[side.activeIndex];
+    if (abilityOf(lead)?.illusion) lead.illusionAs = computeIllusionTarget(side);
+  }
   const {
     weather: resolvedWeather,
     weatherTurnsRemaining,
@@ -1285,8 +1315,8 @@ export function createBattleState(init: { a: SideInit; b: SideInit; weather?: We
   const state: BattleState = {
     a: fighterA,
     b: fighterB,
-    sideA: { party: partyA, activeIndex: leadA, hazards: emptyHazardState(), screens: {} },
-    sideB: { party: partyB, activeIndex: leadB, hazards: emptyHazardState(), screens: {} },
+    sideA,
+    sideB,
     weather: resolvedWeather,
     weatherTurnsRemaining,
     field: entryField,
@@ -1315,14 +1345,6 @@ export function createBattleState(init: { a: SideInit; b: SideInit; weather?: We
     if (ability?.bypassesDefensiveAbilities) state.entryAnnouncements.push(`${getPokemon(f.slot.pokemonId)?.name ?? "포켓몬"}의 ${ability.name}!`);
   }
 
-  // 일루전(§6-1): 리드가 조로아크류면 배틀 시작 시점부터 파티 마지막 슬롯 모습으로 위장한다.
-  for (const key of ["a", "b"] as const) {
-    const f = state[key];
-    if (f.effectiveAbilityId && getAbility(f.effectiveAbilityId)?.illusion) {
-      const s = sideOf(state, key);
-      f.illusionAs = computeIllusionTarget(s.party, s.activeIndex);
-    }
-  }
   return state;
 }
 
@@ -1378,6 +1400,7 @@ export function cloneSide(side: BattleSide): BattleSide {
     wish: side.wish ? { ...side.wish } : undefined,
     futureSight: side.futureSight ? { ...side.futureSight } : undefined,
     megaUsed: side.megaUsed,
+    switchOrder: side.switchOrder, // performSwitch가 새 배열로 바꿔 넣으므로 공유해도 된다
   };
 }
 
