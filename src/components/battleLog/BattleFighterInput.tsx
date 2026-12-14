@@ -41,7 +41,7 @@ function SwitchPanel({ title, bench, onPick }: { title: ReactNode; bench: BenchO
 
 /** 한 편의 이번 턴 입력 영역 — AI 대기·강제 교체·유턴류 교대·기술/교체 선택·메가진화 토글 */
 export function BattleFighterInput(props: BattleBoardProps & { side: Side; pokemon: Pokemon; /** 사람이 고를 게 없는 턴을 자동으로 진행하기 전 쉬는 중(8.1 U8-b) */ autoWaiting?: boolean }) {
-  const { side, pokemon, battleState, winner, selected, setSelected, inputMode, setInputMode, megaDeclared, setMegaDeclared, pendingForcedSwitch, pendingPivot, setLockWarning, activeMoveIds, battleSide, switchableIndices, resolveForcedSwitch, resolvePivot, isStruggling, aiSide, playTurn } = props;
+  const { side, pokemon, battleState, winner, selected, setSelected, inputMode, setInputMode, megaDeclared, setMegaDeclared, pendingForcedSwitch, pendingPivot, setLockWarning, activeMoveIds, battleSide, switchableIndices, resolveForcedSwitch, resolvePivot, isStruggling, moveRestrictionMessage, aiSide, playTurn } = props;
   const fighter = battleState[side];
   const form = getEffectiveForm(pokemon, fighter.slot);
   const moveIds: (string | null)[] = activeMoveIds(side);
@@ -229,6 +229,8 @@ export function BattleFighterInput(props: BattleBoardProps & { side: Side; pokem
               // 셋업 카드의 party-move-pip와 동일하게 기술 타입 배경색을 입힌다.
               const moveColor = move.type ? TYPE_COLORS[move.type] : undefined;
               const chosen = selected[side]?.kind === "move" && selected[side]!.moveId === move.id;
+              // 8.4 H1: 선택 제한이 걸린 기술은 흐리게 두되 눌리게 해 이유를 띄운다(터치 화면) — 기존 선택은 그대로
+              const restriction = disabled ? null : moveRestrictionMessage(side, move.id);
               return (
                 <button
                   key={move.id}
@@ -236,7 +238,9 @@ export function BattleFighterInput(props: BattleBoardProps & { side: Side; pokem
                   className={`battle-move-button${moveColor ? " has-type" : ""}${chosen ? " is-selected" : ""}`}
                   style={moveColor ? { background: moveColor } : undefined}
                   disabled={disabled}
+                  aria-disabled={restriction ? true : undefined}
                   onClick={() => {
+                    if (restriction) return setLockWarning(restriction);
                     if (chosen && tapToPlay) return playTurn();
                     setLockWarning(null);
                     setSelected((prev) => ({ ...prev, [side]: { kind: "move", moveId: move.id } }));

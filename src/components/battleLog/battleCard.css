@@ -350,7 +350,8 @@
   background: var(--violet-soft);
 }
 
-.battle-move-button:disabled {
+.battle-move-button:disabled,
+.battle-move-button[aria-disabled="true"] {
   opacity: 0.4;
   cursor: not-allowed;
 }

@@ -1,6 +1,6 @@
 import { getPokemon, getMove } from "../../lib/data";
 import { eulReul, eunNeun } from "../../lib/josa";
-import { choiceLockedMoveOf, hasUsableMove, type BattleSide, type BattleState } from "../../lib/battle/state";
+import { choiceLockedMoveOf, hasUsableMove, moveRestrictionOf, type BattleSide, type BattleState } from "../../lib/battle/state";
 import type { PartySlot } from "../../types/party";
 import { forcedLockedAction } from "../../lib/battle/lockedAction";
 import type { BattleBoardProps } from "./battleBoardTypes";
@@ -66,30 +66,27 @@ export function battleRules(battleState: BattleState | null, partySlots: { a: Pa
     if (!battleState) return false;
     const fighter = battleState[side];
     if (!hasUsableMove(fighter)) return true;
-    const locked = choiceLockedMoveId(side);
-    if (locked !== null && (fighter.remainingPp[locked] ?? 0) <= 0) return true;
     // 이번 턴 실제로 고를 수 있는 기술이 하나도 없으면 발버둥(본가 규칙, 백로그 §7-5):
     //  - 앙코르로 변화기가 강제됐는데 도발/사슬묶기로 그 기술을 못 씀
-    //  - 앙코르 강제 기술의 PP가 0
-    //  - 도발 상태에서 지닌 기술이 전부 변화기
-    const anySelectable = activeMoveIds(side).some((id) => {
-      if (!id) return false;
-      if ((fighter.remainingPp[id] ?? getMove(id)?.pp ?? 0) <= 0) return false;
-      if (locked !== null && id !== locked) return false;
-      return moveRestrictionMessage(side, id) === null;
-    });
-    return !anySelectable;
+    //  - 앙코르 강제 기술·구애로 잠긴 기술의 PP가 0
+    //  - 도발 상태에서 지닌 기술이 전부 변화기, 회복봉인 상태에서 전부 회복 기술
+    return selectableMoveIds(side).length === 0;
   }
 
   /**
-   * 도발/사슬묶기/앙코르: 이 쪽이 지금 이 기술을 고르면 왜 안 되는지(있다면) 문구로 돌려준다.
-   * 구애스카프(choiceLockedMoveId)와 달리 판정 엔진(배틀 엔진)의 volatile 상태를 그대로
+   * 선택 제한(구애·도발·사슬묶기·회복봉인 등): 이 쪽이 지금 이 기술을 고르면 왜 안 되는지(있다면) 문구로 돌려준다.
+   * 판정 엔진(배틀 엔진)의 volatile 상태를 그대로
    * 읽는다 — 로그를 다시 훑을 필요 없이 battleState에 이미 반영돼있다.
    */
   function moveRestrictionMessage(side: Side, moveId: string): string | null {
     if (!battleState) return null;
     const fighter = battleState[side];
     const pokemonName = activePokemon(side)?.name ?? "포켓몬";
+    const locked = choiceLockedMoveId(side);
+    if (locked !== null && moveId !== locked) {
+      const lockedName = getMove(locked)?.name ?? "그 기술";
+      return `${pokemonName}${eunNeun(pokemonName)} 구애스카프 때문에 ${lockedName}만 쓸 수 있다!`;
+    }
     if (fighter.volatile.active.taunt && getMove(moveId)?.category === "status") {
       return `${pokemonName}${eunNeun(pokemonName)} 도발에 걸려 변화기를 쓸 수 없다!`;
     }
@@ -103,9 +100,12 @@ export function battleRules(battleState: BattleState | null, partySlots: { a: Pa
       const forcedName = getMove(encoreEntry.moveId)?.name ?? "그 기술";
       return `${pokemonName}${eunNeun(pokemonName)} 앙코르 때문에 ${forcedName}만 사용할 수 있다!`;
     }
-    if (battleState.gravityTurnsRemaining !== undefined && getMove(moveId)?.blockedByGravity) {
-      const movename = getMove(moveId)?.name ?? "그 기술";
-      return `${pokemonName}${eunNeun(pokemonName)} 중력 때문에 ${movename}${eulReul(movename)} 사용하지 못한다!`;
+    // 회복봉인·지옥찌르기·중력은 엔진과 같은 판정(moveRestrictionOf), 문구는 로그와 같다(8.4 H1)
+    const move = getMove(moveId);
+    const restriction = move && moveRestrictionOf(fighter, move, battleState);
+    if (move && restriction) {
+      const cause = { healBlock: "회복봉인", throatChop: "소리 봉인", gravity: "중력" }[restriction];
+      return `${pokemonName}${eunNeun(pokemonName)} ${cause} 때문에 ${move.name}${eulReul(move.name)} 사용하지 못한다!`;
     }
     if (fighter.volatile.active.torment && fighter.lastMoveId === moveId) {
       return `${pokemonName}${eunNeun(pokemonName)} 트집 때문에 같은 기술을 연속으로 쓸 수 없다!`;
@@ -126,12 +126,10 @@ export function battleRules(battleState: BattleState | null, partySlots: { a: Pa
   function selectableMoveIds(side: Side): string[] {
     if (!battleState) return [];
     const fighter = battleState[side];
-    const locked = choiceLockedMoveId(side);
     return activeMoveIds(side).filter(
       (id): id is string =>
         id !== null &&
         (fighter.remainingPp[id] ?? getMove(id)?.pp ?? 0) > 0 &&
-        (locked === null || id === locked) &&
         moveRestrictionMessage(side, id) === null,
     );
   }
