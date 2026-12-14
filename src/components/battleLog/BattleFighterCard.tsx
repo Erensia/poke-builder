@@ -123,6 +123,12 @@ function StatusTags({ fighter, side, aiSide, sideState }: { fighter: Fighter; si
         // 희망사항도 편 단위 큐다(§6-2). turnsRemaining 1 = 이번 턴 종료에 발동.
         <span className="battle-status-tag is-volatile">희망사항 대기</span>
       )}
+      {sideState?.futureSight && (
+        // 8.4 H4: 예약은 맞는 쪽 편에 있다. 숫자는 이번 턴을 포함해 남은 턴 종료 횟수
+        <span className="battle-status-tag is-volatile">
+          {sideState.futureSight.move.name} {sideState.futureSight.turnsRemaining}턴
+        </span>
+      )}
       {sideState?.healingWishPending && <span className="battle-status-tag is-volatile">치유소원 대기</span>}
       {sideState?.safeguardTurnsRemaining !== undefined && (
         // 신비의부적도 스크린과 같은 편 단위 상태다(§1-9).
