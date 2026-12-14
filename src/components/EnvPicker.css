@@ -95,7 +95,7 @@
 }
 
 .env-pill.is-active {
-  background: var(--gradient);
+  background: var(--gradient-fill);
   border-color: transparent;
   color: var(--on-color);
   font-weight: 700;
