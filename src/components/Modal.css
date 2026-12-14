@@ -1,3 +1,20 @@
+/* 8.4 A1: <dialog>의 브라우저 기본 모양을 지운다. 저자 규칙이라 `dialog:not([open])`의 display:none도 이긴다
+   (열기 전에도 보여 autoFocus가 동작하고, 닫으면 반드시 언마운트해야 한다 — Modal.tsx) */
+dialog.modal-overlay {
+  border: none;
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  color: inherit;
+  overflow: hidden;
+}
+
+dialog.modal-overlay::backdrop {
+  background: transparent;
+}
+
 .modal-overlay {
   position: fixed;
   inset: 0;
