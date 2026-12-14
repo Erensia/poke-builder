@@ -26,10 +26,16 @@ function walk(dir) {
 }
 
 const files = walk(spritesDir).sort();
-const manifest = {};
+
+// 30주년 세트는 파일 이름이 기본 세트와 같아 매니페스트를 따로 낸다(8.4 C1).
+const anniversaryDir = join(spritesDir, "30주년");
+const isAnniversary = (full) => !relative(anniversaryDir, full).startsWith("..");
+
 const collisions = [];
 
-for (const full of files) {
+function build(list, outFile) {
+const manifest = {};
+for (const full of list) {
   const rel = relative(join(root, "public"), full).split(/[\\/]/).join("/");
   const url = "/" + rel;
   const key = norm(basename(full, extname(full)));
@@ -40,8 +46,11 @@ for (const full of files) {
 // 키를 정렬해 diff 를 안정적으로 유지한다.
 const sorted = Object.fromEntries(Object.keys(manifest).sort().map((k) => [k, manifest[k]]));
 writeFileSync(outFile, JSON.stringify(sorted, null, 2) + "\n", "utf8");
-
 console.log(`sprite manifest: ${Object.keys(sorted).length} entries → ${relative(root, outFile)}`);
+}
+
+build(files.filter((f) => !isAnniversary(f)), outFile);
+build(files.filter(isAnniversary), join(root, "src", "data", "spriteManifest30.json"));
 if (collisions.length) {
   console.warn(`⚠ ${collisions.length} key collision(s) (공백 제거 후 동일 키):`);
   for (const [k, a, b] of collisions) console.warn(`  ${k}: ${a}  vs  ${b}`);

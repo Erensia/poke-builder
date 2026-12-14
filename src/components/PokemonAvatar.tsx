@@ -3,6 +3,7 @@ import type { Pokemon } from "../types/pokemon";
 import type { PokemonType } from "../types/pokemon-type";
 import { TYPE_COLORS } from "../lib/typeColors";
 import { resolvePokemonSpriteUrl, type SpriteFormOptions } from "../lib/sprites";
+import { useAnniversary } from "../lib/spriteSet";
 import "./PokemonAvatar.css";
 
 interface PokemonAvatarProps {
@@ -31,7 +32,8 @@ export function PokemonAvatar({
   gradientTypes,
   className,
 }: PokemonAvatarProps) {
-  const url = resolvePokemonSpriteUrl(pokemon, form ?? {});
+  const anniversary = useAnniversary();
+  const url = resolvePokemonSpriteUrl(pokemon, { ...form, anniversary });
   // 실패한 URL 자체를 기억한다 — 카드에 다른 포켓몬/폼이 들어와 url 이 바뀌면 자동으로 다시 시도.
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
 

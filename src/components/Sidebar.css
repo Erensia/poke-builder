@@ -31,6 +31,11 @@
      더 넓어서 로고가 오른쪽으로 밀려 nav 아이콘들과 중심이 안 맞았다. 패딩을 없애 nav 아이콘과
      같은 기준(레일 중앙)에 맞춘다. */
   padding: 0;
+  /* 8.4 C1: 로고가 30주년 이미지 토글 버튼이다 — 버튼 기본 모양만 지운다 */
+  border: none;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
 }
 
 .sidebar-logo-mark {
@@ -39,6 +44,16 @@
   border-radius: var(--r-sm);
   background: var(--gradient);
   flex-shrink: 0;
+}
+
+.sidebar-logo-mark.is-image {
+  background: none;
+  object-fit: contain;
+}
+
+.sidebar-logo-text small.sidebar-logo-hint {
+  font-weight: 400;
+  opacity: 0.8;
 }
 
 .sidebar-logo-text {
@@ -314,6 +329,13 @@
   .bottom-sheet-icon svg {
     width: 100%;
     height: 100%;
+  }
+
+  /* 8.4 C1: 30주년 토글의 로고 — 그림이라 아이콘보다 조금 크게, 글자 위치는 다른 항목과 맞춘다 */
+  .bottom-sheet-icon .sidebar-logo-mark {
+    width: 1.7rem;
+    height: 1.7rem;
+    margin: -0.2rem;
   }
 }
 
