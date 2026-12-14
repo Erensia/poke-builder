@@ -24,6 +24,7 @@ const ours = { pokemon: list(json('pokemon')), moves: list(json('moves')), abili
 const nospace = (s) => String(s).replace(/\s/g, '');
 const invert = (m) => new Map([...m].map(([id, ko]) => [nospace(ko), id]));
 K.move.set('brickbreak', '깨트리기'); K.move.set('covet', '탐내기');
+K.ability.set('specialorder', '특상'); // PokeAPI에 없음 — 사용자 확인(게임 표기)
 const FORM = { 히트로토무: 'rotomheat', 워시로토무: 'rotomwash', 프로스트로토무: 'rotomfrost', 스핀로토무: 'rotomfan', 커트로토무: 'rotommow' };
 const EN = { move: invert(K.move), ability: invert(K.ability), species: invert(K.species) };
 

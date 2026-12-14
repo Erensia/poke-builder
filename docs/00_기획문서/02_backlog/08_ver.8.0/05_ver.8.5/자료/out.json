@@ -3060,7 +3060,7 @@
       "spd": 125,
       "spe": 92
      },
-     "ability": "?Special Order",
+     "ability": "특상",
      "abilityEn": "Special Order",
      "weightKg": 24,
      "stone": "Tatsugirinite",
@@ -3080,7 +3080,7 @@
       "spd": 125,
       "spe": 92
      },
-     "ability": "?Special Order",
+     "ability": "특상",
      "abilityEn": "Special Order",
      "weightKg": 24,
      "stone": "Tatsugirinite",
@@ -3100,7 +3100,7 @@
       "spd": 125,
       "spe": 92
      },
-     "ability": "?Special Order",
+     "ability": "특상",
      "abilityEn": "Special Order",
      "weightKg": 24,
      "stone": "Tatsugirinite",
@@ -3408,7 +3408,7 @@
   },
   {
    "en": "Special Order",
-   "ko": "?Special Order",
+   "ko": "특상",
    "owners": [
     "싸리용",
     "싸리용",
