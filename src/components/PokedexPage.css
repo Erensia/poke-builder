@@ -338,7 +338,7 @@
 
 .pokedex-defense-label.is-quadresist {
   color: var(--on-color);
-  background: var(--safe);
+  background: var(--fill-safe);
 }
 
 .pokedex-defense-label.is-immune {

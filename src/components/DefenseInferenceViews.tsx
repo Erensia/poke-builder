@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { getAbility, getItem } from "../lib/data";
 import { countExtremeCells } from "../lib/defenseInference";
 import type { CombinedInference } from "../lib/combinedInference";
@@ -105,6 +106,12 @@ function AllocationGrid({
   for (let y = GRID - 1; y >= 0; y--) rows.push(y);
   // 눈금 위치: 칸 가운데 (값 + 0.5) / 33
   const pos = (v: number) => `${((v + 0.5) / GRID) * 100}%`;
+  // 8.4 H2: 터치에서는 title이 안 보여, 누른 칸의 값을 표 아래에 적는다
+  const [picked, setPicked] = useState<{ x: number; y: number } | null>(null);
+  const cellText = (x: number, y: number) =>
+    `HP ${x} · ${yLabel} ${y}${isExtremePoints([x, y]) ? " · 극보정 형태" : ""}${
+      grid[y * GRID + x] ? (weights ? ` (가능 · 그럴듯함 ${Math.round(weights[y * GRID + x] * 100)}%)` : " (가능)") : " (불가)"
+    }`;
   return (
     <div className="dinf-grid-wrap">
       <span className="dinf-grid-title">{title}</span>
@@ -122,11 +129,10 @@ function AllocationGrid({
             Array.from({ length: GRID }, (_, x) => (
               <span
                 key={`${x}-${y}`}
-                className={`${grid[y * GRID + x] ? "dinf-cell is-on" : "dinf-cell"}${isExtremePoints([x, y]) ? " is-extreme" : ""}`}
+                className={`${grid[y * GRID + x] ? "dinf-cell is-on" : "dinf-cell"}${isExtremePoints([x, y]) ? " is-extreme" : ""}${picked?.x === x && picked.y === y ? " is-picked" : ""}`}
                 style={grid[y * GRID + x] && weights ? { opacity: 0.45 + 0.55 * weights[y * GRID + x] } : undefined}
-                title={`HP ${x} · ${yLabel} ${y}${isExtremePoints([x, y]) ? " · 극보정 형태" : ""}${
-                  grid[y * GRID + x] ? (weights ? ` (가능 · 그럴듯함 ${Math.round(weights[y * GRID + x] * 100)}%)` : " (가능)") : ""
-                }`}
+                title={cellText(x, y)}
+                onClick={() => setPicked({ x, y })}
               />
             )),
           )}
@@ -140,8 +146,11 @@ function AllocationGrid({
         </div>
         <span className="dinf-axis-name dinf-axis-name-x">HP 포인트</span>
       </div>
+      <span className="dinf-grid-picked" aria-live="polite">
+        {picked && cellText(picked.x, picked.y)}
+      </span>
       <span className="dinf-grid-axis">
-        보라색 칸 = 관측과 맞는 배분, 진할수록 그럴듯해요. 점선 테두리 = 극보정 형태(32 또는 합 2 이하). 칸에 마우스를 올리면 수치가 보여요.
+        보라색 칸 = 관측과 맞는 배분, 진할수록 그럴듯해요. 점선 테두리 = 극보정 형태(32 또는 합 2 이하). 칸을 누르거나 마우스를 올리면 수치가 보여요.
       </span>
     </div>
   );

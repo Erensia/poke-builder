@@ -157,7 +157,7 @@
 
 .cnt-quadresist {
   color: var(--on-color);
-  background: var(--safe);
+  background: var(--fill-safe);
 }
 
 .cnt-immune {

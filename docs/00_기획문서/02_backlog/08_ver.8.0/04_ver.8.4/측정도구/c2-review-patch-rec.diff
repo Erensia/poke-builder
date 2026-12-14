@@ -1,0 +1,120 @@
+diff --git a/src/components/battleLog/BattleFighterCard.tsx b/src/components/battleLog/BattleFighterCard.tsx
+index 7e598c1..44629fc 100644
+--- a/src/components/battleLog/BattleFighterCard.tsx
++++ b/src/components/battleLog/BattleFighterCard.tsx
+@@ -5,7 +5,7 @@ import type { SpriteFormOptions } from "../../lib/sprites";
+ import { PokemonAvatarWithItem } from "../PokemonAvatarWithItem";
+ import { applyRankStage } from "../../lib/battlePower";
+ import { VOLATILE_LABELS, SCREEN_LABELS, STATUS_LABELS } from "../../lib/battleLogLabels";
+-import type { BattleSide, BattleState } from "../../lib/battle/state";
++import { FORECAST_TYPE_BY_WEATHER, abilityOf, activeWeather, type BattleSide, type BattleState } from "../../lib/battle/state";
+ import type { BaseStats } from "../../types/stats";
+ import type { Pokemon } from "../../types/pokemon";
+ import type { Side } from "./shared";
+@@ -53,7 +53,9 @@ function AiStages({ fighter }: { fighter: Fighter }) {
+  * 메가스톤을 들어도 실제로 선언(hasMegaEvolved)해야 메가폼 스프라이트로 바뀐다 — 그래서 item은 스프라이트 옵션에 안 넘기고
+  * (메가스톤이 스프라이트를 강제로 메가폼으로 만들기 때문) 뱃지로만 표시한다.
+  */
+-function fighterAvatar(pokemon: Pokemon, fighter: Fighter, form: ReturnType<typeof getEffectiveForm>, stanceForm?: "shield" | "blade") {
++const forecastOf = (w: BattleState["weather"]) => (w ? FORECAST_TYPE_BY_WEATHER[w] : undefined);
++
++function fighterAvatar(pokemon: Pokemon, fighter: Fighter, form: ReturnType<typeof getEffectiveForm>, battleState: BattleState, stanceForm?: "shield" | "blade") {
+   // 변신(§괴짜/변신, ver.1.6): 로그엔 "변신했다!"가 찍히는데 보드 표시가 안 바뀌던 버그 —
+   // 이름은 원본 종 그대로 두되(본가 규칙), 스프라이트·타입 배지는 변신 대상 모습으로 보여준다.
+   // fighter.types는 applyTransform이 이미 대상 것으로 갈아치워 둔 값이라 그대로 쓴다.
+@@ -66,7 +68,7 @@ function fighterAvatar(pokemon: Pokemon, fighter: Fighter, form: ReturnType<type
+   const avatarForm: SpriteFormOptions = illusionPokemon
+     ? {}
+     : transformedPokemon
+-      ? { activeMegaForm: transformedMegaForm }
++      ? { activeMegaForm: transformedMegaForm, forecastType: fighter.types[0] }
+       : {
+           gender: getEffectiveGender(pokemon, fighter.slot),
+           cosmeticForm: fighter.slot.cosmeticForm,
+@@ -75,6 +77,8 @@ function fighterAvatar(pokemon: Pokemon, fighter: Fighter, form: ReturnType<type
+           activeMegaForm: fighter.hasMegaEvolved ? form.mega?.form : undefined,
+           stanceForm,
+           heroForm: fighter.isHeroForm,
++          // 기분파: 특성이 있으면 유효 날씨, 특성을 잃었으면 그 자리에 굳은 모습(엔진 types와 같다)
++          forecastType: abilityOf(fighter)?.weatherFormChange ? forecastOf(activeWeather(battleState)) : fighter.types[0],
+         };
+   return { avatarPokemon, avatarForm, illusionPokemon };
+ }
+@@ -222,7 +226,7 @@ export function BattleFighterCard(props: BattleBoardProps & { side: Side; pokemo
+   // (메가진화 관련 용도 전용 — 변신 중에도 메타몽 자신의 메가 여부라 원본 종 기준 그대로 둔다.)
+   const form = getEffectiveForm(pokemon, fighter.slot);
+   const hpPercent = Math.max(0, Math.min(100, (hp / fighter.maxHp) * 100));
+-  const { avatarPokemon, avatarForm, illusionPokemon } = fighterAvatar(pokemon, fighter, form, stance);
++  const { avatarPokemon, avatarForm, illusionPokemon } = fighterAvatar(pokemon, fighter, form, battleState, stance);
+   // 8.1 U8-d: 좁은 화면 가로 배치에서 상대 카드는 한 번에 한 면만 보인다(버튼으로 전환). 다른 화면에서는 CSS가 면 구분·버튼을 없앤다
+   const [aiView, setAiView] = useState<AiView>("main");
+   const isAi = side === aiSide;
+diff --git a/src/data/spriteManifest.json b/src/data/spriteManifest.json
+index e819e2d..ea4d0a8 100644
+--- a/src/data/spriteManifest.json
++++ b/src/data/spriteManifest.json
+@@ -456,6 +456,9 @@
+   "칼라마네로": "/sprites/6세대/칼라마네로.webp",
+   "칼라마네로나이트": "/sprites/도구/메가스톤/칼라마네로나이트.png",
+   "캐스퐁": "/sprites/3세대/캐스퐁.webp",
++  "캐스퐁(빗방울의모습)": "/sprites/3세대/캐스퐁(빗방울의 모습).webp",
++  "캐스퐁(설운의모습)": "/sprites/3세대/캐스퐁(설운의 모습).webp",
++  "캐스퐁(태양의모습)": "/sprites/3세대/캐스퐁(태양의 모습).webp",
+   "캥카": "/sprites/1세대/캥카.webp",
+   "캥카나이트": "/sprites/도구/메가스톤/캥카나이트.png",
+   "커트로토무": "/sprites/4세대/커트로토무.webp",
+diff --git a/src/lib/battle/state.ts b/src/lib/battle/state.ts
+index a8f181c..1463767 100644
+--- a/src/lib/battle/state.ts
++++ b/src/lib/battle/state.ts
+@@ -660,7 +660,7 @@ export function contraryMoveFor(move: Move, fighter: BattleFighterState, ...reso
+ }
+ 
+ /** 기분파(캐스퐁): 날씨별 타입. 쾌청→불꽃, 비→물, 눈→얼음, 그 외→노말 */
+-const FORECAST_TYPE_BY_WEATHER: Partial<Record<WeatherKind, PokemonType>> = {
++export const FORECAST_TYPE_BY_WEATHER: Partial<Record<WeatherKind, PokemonType>> = {
+   쾌청: "불꽃",
+   비: "물",
+   눈: "얼음",
+diff --git a/src/lib/sprites.ts b/src/lib/sprites.ts
+index f3b3ac7..3fc99b0 100644
+--- a/src/lib/sprites.ts
++++ b/src/lib/sprites.ts
+@@ -1,4 +1,5 @@
+ import type { Pokemon, PokemonGender } from "../types/pokemon";
++import type { PokemonType } from "../types/pokemon-type";
+ import { megaFormFullName, findMegaFormByStone } from "./pokemonForm";
+ import manifest from "../data/spriteManifest.json";
+ 
+@@ -86,6 +87,8 @@ function pickCosmeticForm(pokemon: Pokemon, cosmeticFormId?: string) {
+   return forms.find((f) => f.id === cosmeticFormId) ?? forms.find((f) => f.standard) ?? forms[0];
+ }
+ 
++const FORECAST_FORM_LABEL: Partial<Record<PokemonType, string>> = { 불꽃: "태양의 모습", 물: "빗방울의 모습", 얼음: "설운의 모습" };
++
+ export interface SpriteFormOptions {
+   /** getEffectiveGender 결과. genderedSprite 종에서 수컷/암컷 스프라이트를 가른다. 미지정이면 수컷. */
+   gender?: PokemonGender | null;
+@@ -101,6 +104,8 @@ export interface SpriteFormOptions {
+   stanceForm?: "shield" | "blade";
+   /** 마이티체인지(돌핀맨) 히어로폼이면 마이티폼 파일. `Pokemon.heroForm`이 있는 종에만 쓴다 */
+   heroForm?: boolean;
++  /** 기분파(캐스퐁) 날씨 폼 타입. 불꽃·물·얼음이면 그 모습 파일, 그 외·파일 없음이면 다음 단계 */
++  forecastType?: PokemonType;
+   /** 장착 도구 — 메가스톤이면 그 메가폼 스프라이트를 쓴다. activeMegaForm 이 우선. */
+   item?: string | null;
+ }
+@@ -132,6 +137,13 @@ export function resolvePokemonSpriteUrl(pokemon: Pokemon, opts: SpriteFormOption
+     if (hit) return hit;
+   }
+ 
++  // 1-4) 기분파 날씨 폼(캐스퐁) — 폼 파일이 없는 종이면 look이 null이라 다음 단계로 떨어진다
++  const forecastLabel = opts.forecastType && FORECAST_FORM_LABEL[opts.forecastType];
++  if (forecastLabel) {
++    const hit = look(`${pokemon.id}(${forecastLabel})`);
++    if (hit) return hit;
++  }
++
+   // 2) 겉모습(마휘핑 계열)
+   if (pokemon.cosmeticForms) {
+     const cf = pickCosmeticForm(pokemon, opts.cosmeticForm);

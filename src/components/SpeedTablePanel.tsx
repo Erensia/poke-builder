@@ -2,6 +2,7 @@ import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { environmentTintBackground } from "../lib/environmentBackground";
 import { getPokemon } from "../lib/data";
 import { resolvePokemonSpriteUrl } from "../lib/sprites";
+import { useAnniversary } from "../lib/spriteSet";
 import { getEffectiveForm } from "../lib/pokemonForm";
 import { evaluateSpeedMatchup } from "../lib/matchupEvaluator";
 import { minPointsToPass, speedBreakpoints, speedOutlook, SPEED_FORMS, SPEED_TIERS, tierRow, type SpeedRow, type TierOutlook } from "../lib/speedTable";
@@ -37,7 +38,8 @@ interface PickProps {
 /** bare: 같은 성격만 모인 묶음이라 스피드↑/↓ 표시를 생략 */
 function Chip({ row, picked, onPick, bare }: PickProps & { row: SpeedRow; bare?: boolean }) {
   const pokemon = getPokemon(row.form.pokemonId);
-  const url = pokemon ? resolvePokemonSpriteUrl(pokemon, row.form.sprite) : null;
+  const anniversary = useAnniversary();
+  const url = pokemon ? resolvePokemonSpriteUrl(pokemon, { ...row.form.sprite, anniversary }) : null;
   const mark = bare ? undefined : NATURE_MARK[row.nature];
   return (
     <button type="button" className={`speedtab-chip tap-target${picked && rowKey(picked) === rowKey(row) ? " is-picked" : ""}`} title={rowLabel(row)} onClick={() => onPick(row)}>

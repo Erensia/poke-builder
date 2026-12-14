@@ -21,7 +21,7 @@
 }
 
 .sample-party-filters button.is-active {
-  background: var(--gradient);
+  background: var(--gradient-fill);
   color: var(--on-color);
   font-weight: 600;
 }

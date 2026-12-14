@@ -10,8 +10,7 @@ import { useMySamples } from "../../hooks/useMySamples";
 import { isUsableSample } from "../../lib/mySamples";
 import { useBattleVideos } from "../../hooks/useBattleVideos";
 import type { BattleVideo } from "../../types/battleVideo";
-import { getPokemon, getMove, SAMPLE_PARTIES } from "../../lib/data";
-import { eunNeun } from "../../lib/josa";
+import { getPokemon, SAMPLE_PARTIES } from "../../lib/data";
 import { applySwitch } from "../../lib/battle/switching";
 import type { BattleState } from "../../lib/battle/state";
 import { forcedLockedAction } from "../../lib/battle/lockedAction";
@@ -98,7 +97,7 @@ export function useBattleLogSession(mode: BattleMode) {
     const slot = slotCtl(side, i).slot;
     return slot ? getPokemon(slot.pokemonId) : undefined;
   };
-  const { battleSide, activePokemon, activeMoveIds, choiceLockedMoveId, isStruggling, moveRestrictionMessage, selectableMoveIds, switchableIndices } = battleRules(battleState, partySlots);
+  const { battleSide, activeMoveIds, choiceLockedMoveId, isStruggling, moveRestrictionMessage, selectableMoveIds, switchableIndices } = battleRules(battleState, partySlots);
 
   function handleSaveSlotAsSample(side: Side, i: SlotIndex) {
     const slot = slotCtl(side, i).slot;
@@ -319,18 +318,11 @@ export function useBattleLogSession(mode: BattleMode) {
       if (!isSwitch(side) && !struggling[side] && !charging[side] && !selected[side]) return;
     }
 
-    // 구애스카프·도발/사슬묶기/앙코르 확인 — 기술을 고른 쪽만. 교체·발버둥·차지는 대상 아님.
+    // 선택 제한(구애·도발·회복봉인 등) 확인 — 기술을 고른 쪽만. 교체·발버둥·차지는 대상 아님.
     for (const side of ["a", "b"] as const) {
       if (side === aiSide || isSwitch(side) || struggling[side] || charging[side]) continue;
       const chosen = selected[side]?.kind === "move" ? selected[side]!.moveId : null;
       if (!chosen) continue;
-      const locked = choiceLockedMoveId(side);
-      if (locked && chosen !== locked) {
-        const lockedMoveName = getMove(locked)?.name ?? "그 기술";
-        const pokemonName = activePokemon(side)?.name ?? "포켓몬";
-        setLockWarning(`${pokemonName}${eunNeun(pokemonName)} 구애스카프 때문에 ${lockedMoveName}만 쓸 수 있다!`);
-        return;
-      }
       const restriction = moveRestrictionMessage(side, chosen);
       if (restriction) {
         setLockWarning(restriction);

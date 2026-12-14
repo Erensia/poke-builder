@@ -161,7 +161,7 @@
   font-weight: 700;
   font-size: 1.35rem;
   font-family: var(--display);
-  background: var(--gradient);
+  background: var(--gradient-fill);
 }
 
 /* 실제 도구 스프라이트가 있으면 그라디언트 배경 없이 이미지만 */

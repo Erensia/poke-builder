@@ -29,11 +29,16 @@ function TypeHead({ type }: { type: PokemonType }) {
  */
 export function TypeChartTable() {
   const [hover, setHover] = useState<{ row: number; col: number } | null>(null);
+  // 8.4 H2: 고른(누르거나 마우스를 올린) 칸을 글로도 적는다 — 터치에서는 title이 안 보인다
+  const cellText = (atk: PokemonType, def: PokemonType) => `${atk} → ${def}: ×${SYMBOL[CHART[atk][def] ?? 1] ?? 1}`;
   return (
     <div className="tc">
       <h3 className="tc-title">타입 상성표</h3>
       <p className="tc-legend">
         <span className="tc-key is-super">2</span> 효과가 굉장 <span className="tc-key is-resist">½</span> 별로 <span className="tc-key is-immune">0</span> 효과 없음 · 가로 = 공격 타입, 세로 = 방어 타입
+      </p>
+      <p className="tc-picked" aria-live="polite">
+        {hover ? cellText(POKEMON_TYPES[hover.col], POKEMON_TYPES[hover.row]) : "칸을 누르거나 마우스를 올리면 배율이 보여요"}
       </p>
       <table className="tc-table" onMouseLeave={() => setHover(null)}>
         <thead>
@@ -60,7 +65,8 @@ export function TypeChartTable() {
                     key={atk}
                     className={`${CLASS[v] ?? ""}${hl}`}
                     onMouseEnter={() => setHover({ row: r, col: c })}
-                    title={v === 1 ? undefined : `${atk} → ${def}: ×${v}`}
+                    onClick={() => setHover({ row: r, col: c })} // onClick이 있어야 iOS가 탭을 마우스 이벤트로 만든다
+                    title={v === 1 ? undefined : cellText(atk, def)}
                   >
                     {SYMBOL[v]}
                   </td>

@@ -192,6 +192,8 @@ const ID_TO_SPRITE_STEM = {
   팔데아켄타로스워터종: "켄타로스(팔데아 워터종)",
   플라엣테영원의꽃: "플라엣테(영원의 꽃)",
   킬가르도: "킬가르도(실드폼)",
+  돌핀맨: "돌핀맨(나이브폼)",
+  모르페코: "모르페코(배부른 모양)",
 };
 
 // 폼 파일만 있고 기본 파일이 없는 종(펌킨인·마휘핑 등)은 기준 폼 파일이 기본 역할을 한다(sprites.ts).
@@ -247,6 +249,8 @@ const walk = (dir) => readdirSync(dir).flatMap((n) => {
 const diskUrls = new Set(walk(spritesDir).map((f) => "/" + f.slice(f.indexOf("public/sprites/") + "public/".length)));
 for (const [key, url] of Object.entries(MANIFEST))
   if (!diskUrls.has(url)) err(`spriteManifest.json: "${key}" → ${url} 파일이 디스크에 없음 (npm run sprites 필요)`);
+for (const [key, url] of Object.entries(JSON.parse(readFileSync(new URL("../src/data/spriteManifest30.json", import.meta.url), "utf8"))))
+  if (!diskUrls.has(url)) err(`spriteManifest30.json: "${key}" → ${url} 파일이 디스크에 없음 (npm run sprites 필요)`);
 
 // ── 4) 샘플 파티(samplePartyPresets.json) ───────────────────────────────────────────────
 // 기본 제공 파티는 사용자가 그대로 불러와 대전하므로 데이터 규칙을 어기면 안 된다:

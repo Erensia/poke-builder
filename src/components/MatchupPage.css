@@ -123,6 +123,15 @@
   border-top: 1px solid var(--border);
 }
 
+/* 8.4 H7 — 셸암즈 판정·랭크 무시 안내 */
+.matchup-notes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  text-align: center;
+  color: var(--text-muted);
+}
+
 /* ver.1.7 트랙 H — 난수별 데미지(스피드 판정 위). 폭은 스피드 블록과 같은 카드 열 전체 폭 */
 
 .matchup-roll-row {
@@ -246,7 +255,7 @@
 }
 
 .matchup-tabs button.is-active {
-  background: var(--gradient);
+  background: var(--gradient-fill);
   color: var(--on-color);
   font-weight: 600;
 }

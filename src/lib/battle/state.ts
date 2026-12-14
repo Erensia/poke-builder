@@ -660,7 +660,7 @@ export function contraryMoveFor(move: Move, fighter: BattleFighterState, ...reso
 }
 
 /** 기분파(캐스퐁): 날씨별 타입. 쾌청→불꽃, 비→물, 눈→얼음, 그 외→노말 */
-const FORECAST_TYPE_BY_WEATHER: Partial<Record<WeatherKind, PokemonType>> = {
+export const FORECAST_TYPE_BY_WEATHER: Partial<Record<WeatherKind, PokemonType>> = {
   쾌청: "불꽃",
   비: "물",
   눈: "얼음",
