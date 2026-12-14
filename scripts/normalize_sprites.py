@@ -58,6 +58,8 @@ def category_of(path: Path) -> str | None:
     except ValueError:
         return None
     parts = rel.parts
+    if parts[0] == "30주년":  # 30주년 세트는 안쪽 폴더(세대·메가진화)가 같은 규격이다
+        parts = parts[1:]
     top = parts[0]
     if top.endswith("세대"):
         return "포켓몬"

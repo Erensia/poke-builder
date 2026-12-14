@@ -2,6 +2,7 @@ import type { Pokemon, PokemonGender } from "../types/pokemon";
 import type { PokemonType } from "../types/pokemon-type";
 import { megaFormFullName, findMegaFormByStone } from "./pokemonForm";
 import manifest from "../data/spriteManifest.json";
+import manifest30 from "../data/spriteManifest30.json";
 
 /**
  * 포켓몬 아바타 스프라이트 해석. `public/sprites/` 를 스캔해 만든 `spriteManifest.json`
@@ -18,14 +19,23 @@ import manifest from "../data/spriteManifest.json";
  */
 
 const MANIFEST = manifest as Record<string, string>;
+/** 30주년 기념 세트(`public/sprites/30주년/`) — 파일 이름은 기본 세트와 같고, 폼 파일이 없는 종은 한 장뿐이다 */
+const MANIFEST_30 = manifest30 as Record<string, string>;
 
 /** 매칭 키 정규화 — 매니페스트와 동일하게 공백만 제거(라벨 "한낮의모습" ↔ 파일 "한낮의 모습"). */
 const norm = (s: string): string => s.replace(/\s+/g, "");
 
 /** 매니페스트에서 정규화 키로 찾는다. */
-function look(key: string | undefined | null): string | null {
+function look(key: string | undefined | null, from: Record<string, string> = MANIFEST): string | null {
   if (!key) return null;
-  return MANIFEST[norm(key)] ?? null;
+  return from[norm(key)] ?? null;
+}
+
+/** 8.4 C1: 토글 그림 — 두 세트에 다 있는 그림 중 아무거나 한 장의 기본·30주년 짝 */
+export function randomLogoPair(): { base: string; anniversary: string } {
+  const keys = Object.keys(MANIFEST_30).filter((k) => MANIFEST[k]);
+  const key = keys[Math.floor(Math.random() * keys.length)];
+  return { base: MANIFEST[key], anniversary: MANIFEST_30[key] };
 }
 
 /** 범용 메가진화 심볼 아이콘(`public/sprites/메가진화/메가진화.webp`) — 특정 종과 무관한 메가 마크.
@@ -56,6 +66,8 @@ const ID_TO_SPRITE_STEM: Record<string, string> = {
   킬가르도: "킬가르도(실드폼)",
   // 돌핀맨: 기본 파일이 폼별(나이브폼·마이티폼) 두 장으로 나뉘었다. 기본 표시는 나이브폼, 히어로폼은 heroForm 옵션(8.3 fix-71).
   돌핀맨: "돌핀맨(나이브폼)",
+  // 모르페코: 30주년 세트는 모양별 두 장이라 이름만 있는 파일이 없다. 기본 세트에는 이 파일이 없어 `모르페코`로 떨어진다.
+  모르페코: "모르페코(배부른 모양)",
 };
 
 /** 리전폼: id 가 `알로라|가라르|히스이` 로 시작하면 `{나머지}({접두사})` 파일명으로 바꿔 본다. */
@@ -108,6 +120,8 @@ export interface SpriteFormOptions {
   forecastType?: PokemonType;
   /** 장착 도구 — 메가스톤이면 그 메가폼 스프라이트를 쓴다. activeMegaForm 이 우선. */
   item?: string | null;
+  /** 30주년 기념 세트를 먼저 찾는다. 거기 없으면 기본 세트 */
+  anniversary?: boolean;
 }
 
 /**
@@ -116,66 +130,72 @@ export interface SpriteFormOptions {
  * 폼 파일만 있고 기본 파일이 없는 종(펌킨인·루가루암·마휘핑 등)은 기준 폼 파일로 자연히 떨어진다.
  */
 export function resolvePokemonSpriteUrl(pokemon: Pokemon, opts: SpriteFormOptions = {}): string | null {
+  return (opts.anniversary ? resolveIn(MANIFEST_30, pokemon, opts) : null) ?? resolveIn(MANIFEST, pokemon, opts);
+}
+
+/** 한 세트 안에서 폼 우선순위대로 찾는다 */
+function resolveIn(from: Record<string, string>, pokemon: Pokemon, opts: SpriteFormOptions): string | null {
+  const find = (key: string | undefined | null) => look(key, from);
   // 1) 메가
   const mega =
     pokemon.megaEvolutions?.find((m) => m.form === opts.activeMegaForm) ??
     findMegaFormByStone(pokemon, opts.item ?? null);
   if (mega) {
-    const hit = look(megaFormFullName(mega));
+    const hit = find(megaFormFullName(mega));
     if (hit) return hit;
   }
 
   // 1-2) 배틀스위치 폼(킬가르도) — 폼 파일이 없는 종이면 look이 null이라 다음 단계로 떨어진다
   if (opts.stanceForm && pokemon.stanceChangeForms) {
-    const hit = look(`${pokemon.id}(${opts.stanceForm === "blade" ? "블레이드폼" : "실드폼"})`);
+    const hit = find(`${pokemon.id}(${opts.stanceForm === "blade" ? "블레이드폼" : "실드폼"})`);
     if (hit) return hit;
   }
 
   // 1-3) 히어로폼(돌핀맨) — 폼 파일이 없는 종이면 look이 null이라 다음 단계로 떨어진다
   if (opts.heroForm && pokemon.heroForm) {
-    const hit = look(`${pokemon.id}(마이티폼)`);
+    const hit = find(`${pokemon.id}(마이티폼)`);
     if (hit) return hit;
   }
 
   // 1-4) 기분파 날씨 폼(캐스퐁) — 폼 파일이 없는 종이면 look이 null이라 다음 단계로 떨어진다
   const forecastLabel = opts.forecastType && FORECAST_FORM_LABEL[opts.forecastType];
   if (forecastLabel) {
-    const hit = look(`${pokemon.id}(${forecastLabel})`);
+    const hit = find(`${pokemon.id}(${forecastLabel})`);
     if (hit) return hit;
   }
 
   // 2) 겉모습(마휘핑 계열)
   if (pokemon.cosmeticForms) {
     const cf = pickCosmeticForm(pokemon, opts.cosmeticForm);
-    const hit = look(cf && `${pokemon.id}(${cf.label})`);
+    const hit = find(cf && `${pokemon.id}(${cf.label})`);
     if (hit) return hit;
   }
 
   // 3) 폼 변종(루가루암 계열)
   if (pokemon.formVariants) {
     const fv = pickFormVariant(pokemon, opts.formVariant);
-    const hit = look(fv && `${pokemon.id}(${fv.label})`);
+    const hit = find(fv && `${pokemon.id}(${fv.label})`);
     if (hit) return hit;
   }
 
   // 4) 크기 변종(펌킨인 계열)
   if (pokemon.sizeForms) {
     const sf = pickSizeForm(pokemon, opts.sizeForm);
-    const hit = look(sf && `${pokemon.id}(${sf.label})`);
+    const hit = find(sf && `${pokemon.id}(${sf.label})`);
     if (hit) return hit;
   }
 
   // 5) 성별(화염레오·대쓰여너·냐오닉스)
   if (pokemon.genderedSprite) {
     const g = opts.gender === "female" ? "암컷" : "수컷";
-    const hit = look(`${pokemon.id}(${g})`);
+    const hit = find(`${pokemon.id}(${g})`);
     if (hit) return hit;
   }
 
   // 6) 리전폼/파일명 보정
-  const overridden = look(ID_TO_SPRITE_STEM[pokemon.id]) ?? look(regionalStem(pokemon.id));
+  const overridden = find(ID_TO_SPRITE_STEM[pokemon.id]) ?? find(regionalStem(pokemon.id));
   if (overridden) return overridden;
 
   // 7) 기본명
-  return look(pokemon.id);
+  return find(pokemon.id);
 }

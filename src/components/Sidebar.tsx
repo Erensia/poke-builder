@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { SyncDot } from "./SyncDot";
+import { setAnniversary, useAnniversary } from "../lib/spriteSet";
+import { randomLogoPair } from "../lib/sprites";
 import "./Sidebar.css";
 
 export type AppView = "party" | "matchup" | "battle-log" | "rank-battle" | "pokedex" | "movedex" | "itemdex";
@@ -96,6 +98,24 @@ function IconBook() {
   );
 }
 
+/**
+ * 8.4 C1: 30주년 이미지 토글 — 데스크톱 로고와 모바일 "도감" 시트가 같이 쓴다.
+ * 데스크톱: 끄면 색 사각형, 켤 때마다 30주년 그림을 새로 뽑는다.
+ * 모바일(showBase): 끄면 기본 그림·켜면 같은 포켓몬의 30주년판, 끌 때마다 새 포켓몬을 뽑는다.
+ */
+function useAnniversaryLogo(showBase = false) {
+  const on = useAnniversary();
+  const [pair, setPair] = useState(randomLogoPair);
+  const toggle = () => {
+    // 데스크톱은 켤 때, 모바일은 끌 때 새로 뽑는다(모바일은 켤 때 보이던 포켓몬의 30주년판이 나와야 한다)
+    if (on === showBase) setPair(randomLogoPair());
+    setAnniversary(!on);
+  };
+  const url = on ? pair.anniversary : showBase ? pair.base : null;
+  const mark = url ? <img className="sidebar-logo-mark is-image" src={url} alt="" /> : <span className="sidebar-logo-mark" aria-hidden="true" />;
+  return { on, mark, toggle };
+}
+
 /** short: 하단 탭 라벨(좁은 폭용). dex: 모바일 하단 탭에서 "도감" 시트 하나로 묶는 항목 */
 const NAV_ITEMS: { label: string; short?: string; icon: ReactNode; view: AppView; dex?: boolean }[] = [
   { label: "파티 샘플 작성", short: "파티", icon: <IconHexagon />, view: "party" },
@@ -120,6 +140,7 @@ interface SidebarProps {
  */
 function BottomNav({ activeView, onSelectView }: SidebarProps) {
   const [dexOpen, setDexOpen] = useState(false);
+  const anniversary = useAnniversaryLogo(true);
   const dexRef = useRef<HTMLButtonElement>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
 
@@ -159,6 +180,13 @@ function BottomNav({ activeView, onSelectView }: SidebarProps) {
               {item.label}
             </button>
           ))}
+          {/* 8.4 C1: 모바일은 로고가 없어 시트에서 켜고 끈다. 페이지 이동이 아니라 설정이라 시트를 닫지 않는다 */}
+          <button type="button" className="bottom-sheet-item" aria-label="30주년 이미지" aria-pressed={anniversary.on} onClick={anniversary.toggle}>
+            <span className="bottom-sheet-icon" aria-hidden="true">
+              {anniversary.mark}
+            </span>
+            30주년 이미지 · {anniversary.on ? "켬" : "끔"}
+          </button>
         </div>
       )}
       <nav className="bottom-nav" aria-label="주요 메뉴">
@@ -202,6 +230,7 @@ export function Sidebar({ activeView, onSelectView }: SidebarProps) {
   // hover만으로 펼침을 제어하면 클릭 후에도 마우스가 사이드바 위에 남아있는 동안 계속 펼쳐져 있으니,
   // 상태로 직접 제어해서 메뉴 클릭 시 즉시 접히게 한다. (데스크톱 전용 — 모바일에선 하단 탭이 대신한다)
   const [expanded, setExpanded] = useState(false);
+  const anniversary = useAnniversaryLogo();
 
   return (
     <>
@@ -210,13 +239,15 @@ export function Sidebar({ activeView, onSelectView }: SidebarProps) {
         onMouseEnter={() => setExpanded(true)}
         onMouseLeave={() => setExpanded(false)}
       >
-        <div className="sidebar-logo">
-          <span className="sidebar-logo-mark" aria-hidden="true" />
+        {/* 8.4 C1: 로고를 누르면 30주년 이미지를 켜고 끈다 */}
+        <button type="button" className="sidebar-logo" aria-label="30주년 이미지" aria-pressed={anniversary.on} onClick={anniversary.toggle}>
+          {anniversary.mark}
           <span className="sidebar-logo-text">
             Poke-Builder
             <small>파티 빌더</small>
+            <small className="sidebar-logo-hint">로고를 클릭하세요</small>
           </span>
-        </div>
+        </button>
 
         <nav className="sidebar-nav">
           {NAV_ITEMS.map((item) => (

@@ -247,6 +247,8 @@ const walk = (dir) => readdirSync(dir).flatMap((n) => {
 const diskUrls = new Set(walk(spritesDir).map((f) => "/" + f.slice(f.indexOf("public/sprites/") + "public/".length)));
 for (const [key, url] of Object.entries(MANIFEST))
   if (!diskUrls.has(url)) err(`spriteManifest.json: "${key}" → ${url} 파일이 디스크에 없음 (npm run sprites 필요)`);
+for (const [key, url] of Object.entries(JSON.parse(readFileSync(new URL("../src/data/spriteManifest30.json", import.meta.url), "utf8"))))
+  if (!diskUrls.has(url)) err(`spriteManifest30.json: "${key}" → ${url} 파일이 디스크에 없음 (npm run sprites 필요)`);
 
 // ── 4) 샘플 파티(samplePartyPresets.json) ───────────────────────────────────────────────
 // 기본 제공 파티는 사용자가 그대로 불러와 대전하므로 데이터 규칙을 어기면 안 된다:
