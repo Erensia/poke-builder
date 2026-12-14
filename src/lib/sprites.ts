@@ -1,4 +1,5 @@
 import type { Pokemon, PokemonGender } from "../types/pokemon";
+import type { PokemonType } from "../types/pokemon-type";
 import { megaFormFullName, findMegaFormByStone } from "./pokemonForm";
 import manifest from "../data/spriteManifest.json";
 
@@ -86,6 +87,8 @@ function pickCosmeticForm(pokemon: Pokemon, cosmeticFormId?: string) {
   return forms.find((f) => f.id === cosmeticFormId) ?? forms.find((f) => f.standard) ?? forms[0];
 }
 
+const FORECAST_FORM_LABEL: Partial<Record<PokemonType, string>> = { 불꽃: "태양의 모습", 물: "빗방울의 모습", 얼음: "설운의 모습" };
+
 export interface SpriteFormOptions {
   /** getEffectiveGender 결과. genderedSprite 종에서 수컷/암컷 스프라이트를 가른다. 미지정이면 수컷. */
   gender?: PokemonGender | null;
@@ -101,6 +104,8 @@ export interface SpriteFormOptions {
   stanceForm?: "shield" | "blade";
   /** 마이티체인지(돌핀맨) 히어로폼이면 마이티폼 파일. `Pokemon.heroForm`이 있는 종에만 쓴다 */
   heroForm?: boolean;
+  /** 기분파(캐스퐁) 날씨 폼 타입. 불꽃·물·얼음이면 그 모습 파일, 그 외·파일 없음이면 다음 단계 */
+  forecastType?: PokemonType;
   /** 장착 도구 — 메가스톤이면 그 메가폼 스프라이트를 쓴다. activeMegaForm 이 우선. */
   item?: string | null;
 }
@@ -129,6 +134,13 @@ export function resolvePokemonSpriteUrl(pokemon: Pokemon, opts: SpriteFormOption
   // 1-3) 히어로폼(돌핀맨) — 폼 파일이 없는 종이면 look이 null이라 다음 단계로 떨어진다
   if (opts.heroForm && pokemon.heroForm) {
     const hit = look(`${pokemon.id}(마이티폼)`);
+    if (hit) return hit;
+  }
+
+  // 1-4) 기분파 날씨 폼(캐스퐁) — 폼 파일이 없는 종이면 look이 null이라 다음 단계로 떨어진다
+  const forecastLabel = opts.forecastType && FORECAST_FORM_LABEL[opts.forecastType];
+  if (forecastLabel) {
+    const hit = look(`${pokemon.id}(${forecastLabel})`);
     if (hit) return hit;
   }
 

@@ -5,7 +5,7 @@ import type { SpriteFormOptions } from "../../lib/sprites";
 import { PokemonAvatarWithItem } from "../PokemonAvatarWithItem";
 import { applyRankStage } from "../../lib/battlePower";
 import { VOLATILE_LABELS, SCREEN_LABELS, STATUS_LABELS } from "../../lib/battleLogLabels";
-import type { BattleSide, BattleState } from "../../lib/battle/state";
+import { FORECAST_TYPE_BY_WEATHER, abilityOf, activeWeather, type BattleSide, type BattleState } from "../../lib/battle/state";
 import type { BaseStats } from "../../types/stats";
 import type { Pokemon } from "../../types/pokemon";
 import type { Side } from "./shared";
@@ -53,7 +53,9 @@ function AiStages({ fighter }: { fighter: Fighter }) {
  * 메가스톤을 들어도 실제로 선언(hasMegaEvolved)해야 메가폼 스프라이트로 바뀐다 — 그래서 item은 스프라이트 옵션에 안 넘기고
  * (메가스톤이 스프라이트를 강제로 메가폼으로 만들기 때문) 뱃지로만 표시한다.
  */
-function fighterAvatar(pokemon: Pokemon, fighter: Fighter, form: ReturnType<typeof getEffectiveForm>, stanceForm?: "shield" | "blade") {
+const forecastOf = (w: BattleState["weather"]) => (w ? FORECAST_TYPE_BY_WEATHER[w] : undefined);
+
+function fighterAvatar(pokemon: Pokemon, fighter: Fighter, form: ReturnType<typeof getEffectiveForm>, battleState: BattleState, stanceForm?: "shield" | "blade") {
   // 변신(§괴짜/변신, ver.1.6): 로그엔 "변신했다!"가 찍히는데 보드 표시가 안 바뀌던 버그 —
   // 이름은 원본 종 그대로 두되(본가 규칙), 스프라이트·타입 배지는 변신 대상 모습으로 보여준다.
   // fighter.types는 applyTransform이 이미 대상 것으로 갈아치워 둔 값이라 그대로 쓴다.
@@ -66,7 +68,7 @@ function fighterAvatar(pokemon: Pokemon, fighter: Fighter, form: ReturnType<type
   const avatarForm: SpriteFormOptions = illusionPokemon
     ? {}
     : transformedPokemon
-      ? { activeMegaForm: transformedMegaForm }
+      ? { activeMegaForm: transformedMegaForm, forecastType: fighter.types[0] }
       : {
           gender: getEffectiveGender(pokemon, fighter.slot),
           cosmeticForm: fighter.slot.cosmeticForm,
@@ -75,6 +77,8 @@ function fighterAvatar(pokemon: Pokemon, fighter: Fighter, form: ReturnType<type
           activeMegaForm: fighter.hasMegaEvolved ? form.mega?.form : undefined,
           stanceForm,
           heroForm: fighter.isHeroForm,
+          // 기분파: 특성이 있으면 유효 날씨, 특성을 잃었으면 그 자리에 굳은 모습(엔진 types와 같다)
+          forecastType: abilityOf(fighter)?.weatherFormChange ? forecastOf(activeWeather(battleState)) : fighter.types[0],
         };
   return { avatarPokemon, avatarForm, illusionPokemon };
 }
@@ -222,7 +226,7 @@ export function BattleFighterCard(props: BattleBoardProps & { side: Side; pokemo
   // (메가진화 관련 용도 전용 — 변신 중에도 메타몽 자신의 메가 여부라 원본 종 기준 그대로 둔다.)
   const form = getEffectiveForm(pokemon, fighter.slot);
   const hpPercent = Math.max(0, Math.min(100, (hp / fighter.maxHp) * 100));
-  const { avatarPokemon, avatarForm, illusionPokemon } = fighterAvatar(pokemon, fighter, form, stance);
+  const { avatarPokemon, avatarForm, illusionPokemon } = fighterAvatar(pokemon, fighter, form, battleState, stance);
   // 8.1 U8-d: 좁은 화면 가로 배치에서 상대 카드는 한 번에 한 면만 보인다(버튼으로 전환). 다른 화면에서는 CSS가 면 구분·버튼을 없앤다
   const [aiView, setAiView] = useState<AiView>("main");
   const isAi = side === aiSide;
