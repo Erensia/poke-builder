@@ -229,7 +229,7 @@
   font-weight: 700;
   letter-spacing: 0.03em;
   color: var(--on-color);
-  background: var(--gradient);
+  background: var(--gradient-fill);
   padding: 0.05rem 0.35rem;
   border-radius: var(--r-xs);
   flex-shrink: 0;

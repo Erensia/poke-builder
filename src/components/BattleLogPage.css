@@ -136,7 +136,8 @@
 }
 
 .battle-ai-memory-chip:hover {
-  background: var(--violet);
+  background: var(--fill-violet);
+  border-color: var(--fill-violet);
   color: var(--on-color);
 }
 
@@ -159,7 +160,8 @@
 }
 
 .battle-setup-load-party:hover {
-  background: var(--violet);
+  background: var(--fill-violet);
+  border-color: var(--fill-violet);
   color: var(--on-color);
 }
 
@@ -204,7 +206,7 @@
 .battle-setup-vs:not(:disabled):hover {
   color: var(--on-color);
   border-color: transparent;
-  background: var(--gradient);
+  background: var(--gradient-fill);
 }
 
 .battle-setup-vs:not(:disabled):active {
@@ -256,7 +258,7 @@
 }
 
 .battle-start-button {
-  background: var(--gradient);
+  background: var(--gradient-fill);
   color: var(--on-color);
   border: none;
   border-radius: var(--r-md);
@@ -426,7 +428,7 @@
 .battle-select-num.is-on {
   border-style: solid;
   border-color: transparent;
-  background: var(--gradient);
+  background: var(--gradient-fill);
   color: var(--on-color);
 }
 

@@ -44,7 +44,7 @@
 
 .preset-save-button {
   border: none;
-  background: var(--gradient);
+  background: var(--gradient-fill);
   color: var(--on-color);
   font-weight: 600;
   font-size: var(--fs-sm);

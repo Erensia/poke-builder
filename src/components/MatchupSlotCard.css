@@ -158,7 +158,7 @@
   font-size: var(--fs-xs);
   font-weight: 700;
   color: var(--on-color);
-  background: var(--gradient);
+  background: var(--gradient-fill);
   padding: 0.05rem 0.4rem;
   border-radius: var(--r-xs);
 }
