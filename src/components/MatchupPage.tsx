@@ -28,6 +28,7 @@ import { environmentTintBackground } from "../lib/environmentBackground";
 import { evaluateSlotMatchup, evaluateSpeedMatchup, computeSoloOffensePower } from "../lib/matchupEvaluator";
 import { bulkMovesOf } from "../lib/bulkAdjust";
 import { assumedMatchupOptions } from "../lib/matchupAssumptions";
+import { matchupNotes } from "../lib/matchupNotes";
 import { BATTLE_STAT_KEYS } from "../types/battleStats";
 import "./MatchupPage.css";
 
@@ -159,6 +160,17 @@ function useMatchupPageState() {
     );
   }, [attackerPokemon, defenderPokemon, effAttackerSlot, effDefenderSlot, effMove, attacker.slot, defender.slot, weather, field, assumeOptions]);
 
+  // 8.4 H7 — 셸암즈 판정·랭크 무시 안내
+  const notes = useMemo(() => {
+    if (!attackerPokemon || !defenderPokemon || !effMove) return [];
+    return matchupNotes(
+      { ...effAttackerSlot, pokemonId: attackerPokemon.id },
+      effMove,
+      { ...effDefenderSlot, pokemonId: defenderPokemon.id },
+      fullResult,
+    );
+  }, [attackerPokemon, defenderPokemon, effAttackerSlot, effDefenderSlot, effMove, fullResult]);
+
   // ver.1.3 §4 — 상대를 아직 안 골랐을 때도(fullResult는 defenderPokemon이 있어야 나옴) 공격측
   // 정보만으로 계산 가능한 결정력은 보여준다. 상대가 이미 있으면 fullResult 쪽이 더 정확하니
   // 이 값은 안 쓴다(카드에도 defenderPokemon 없을 때만 넘긴다).
@@ -207,7 +219,7 @@ function useMatchupPageState() {
     );
   }, [attackerPokemon, defenderPokemon, effAttackerSlot, effDefenderSlot, attacker.slot, defender.slot, weather, trickRoom]);
 
-  return { tab, setTab, weather, setWeather, field, setField, attacker, defender, swapSides, fullResult, defenderPokemon, soloOffensePower, setPicker, slotPresets, attackerMove, baseBulk, speedResult, trickRoom, setTrickRoom, inferenceResetKey, setInferenceResetKey, swapInference, cardActions, picker, sideOf, attackerPokemon };
+  return { tab, setTab, weather, setWeather, field, setField, attacker, defender, swapSides, fullResult, notes, defenderPokemon, soloOffensePower, setPicker, slotPresets, attackerMove, baseBulk, speedResult, trickRoom, setTrickRoom, inferenceResetKey, setInferenceResetKey, swapInference, cardActions, picker, sideOf, attackerPokemon };
 }
 
 /** MatchupPage의 일부 화면 — 세션(useMatchupPageState 결과)에서 필요한 값만 꺼내 쓴다 */
@@ -387,7 +399,7 @@ function MatchupPickers({ s }: { s: ReturnType<typeof useMatchupPageState> }) {
 
 /** MatchupPage의 일부 화면 — 세션(useMatchupPageState 결과)에서 필요한 값만 꺼내 쓴다 */
 function MatchupCalcTab({ s }: { s: ReturnType<typeof useMatchupPageState> }) {
-  const { tab, weather, field, swapSides, attacker, fullResult, defenderPokemon, soloOffensePower, setPicker, slotPresets, attackerMove, defender, baseBulk, speedResult } = s;
+  const { tab, weather, field, swapSides, attacker, fullResult, notes, defenderPokemon, soloOffensePower, setPicker, slotPresets, attackerMove, defender, baseBulk, speedResult } = s;
   return (
     <>
       {tab === "calc" && (
@@ -471,6 +483,13 @@ function MatchupCalcTab({ s }: { s: ReturnType<typeof useMatchupPageState> }) {
 
       {((fullResult?.damageParts && baseBulk) || speedResult) && (
         <div className="matchup-result">
+          {notes.length > 0 && (
+            <ul className="matchup-notes">
+              {notes.map((note) => (
+                <li key={note}>{note}</li>
+              ))}
+            </ul>
+          )}
           {fullResult?.damageParts && baseBulk && (
             <DamageRollBlock parts={fullResult.damageParts} defenseStat={fullResult.defenseStat} defenderMaxHp={baseBulk.maxHp} />
           )}
