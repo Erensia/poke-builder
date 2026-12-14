@@ -533,6 +533,12 @@
   background: var(--violet);
 }
 
+.dinf-grid-picked {
+  min-height: 1lh;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+
 .dinf-grid-axis {
   font-size: var(--fs-xs);
   color: var(--text-muted);
@@ -639,6 +645,11 @@
 .dinf-cell.is-extreme {
   outline: 1px dashed var(--text-muted);
   outline-offset: -1px;
+}
+
+/* 누른 칸(8.4 H2) — 극보정 점선(outline)과 겹치지 않고 가장자리에서 잘리지 않게 안쪽 그림자로 */
+.dinf-cell.is-picked {
+  box-shadow: inset 0 0 0 2px var(--text);
 }
 
 .dinf-extreme-none strong {
