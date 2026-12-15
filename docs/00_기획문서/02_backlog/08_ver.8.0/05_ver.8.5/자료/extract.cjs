@@ -25,7 +25,9 @@ const nospace = (s) => String(s).replace(/\s/g, '');
 const invert = (m) => new Map([...m].map(([id, ko]) => [nospace(ko), id]));
 K.move.set('brickbreak', '깨트리기'); K.move.set('covet', '탐내기');
 K.ability.set('specialorder', '특상'); // PokeAPI에 없음 — 사용자 확인(게임 표기)
-const FORM = { 히트로토무: 'rotomheat', 워시로토무: 'rotomwash', 프로스트로토무: 'rotomfrost', 스핀로토무: 'rotomfan', 커트로토무: 'rotommow' };
+const FORM = { 히트로토무: 'rotomheat', 워시로토무: 'rotomwash', 프로스트로토무: 'rotomfrost', 스핀로토무: 'rotomfan', 커트로토무: 'rotommow',
+  // 팔데아 3종은 종족값·타입 수가 같아 아래 폼 추정이 늘 블레이즈종을 고른다
+  '켄타로스(팔데아/컴뱃종)': 'taurospaldeacombat', '켄타로스(팔데아/블레이즈종)': 'taurospaldeablaze', '켄타로스(팔데아/워터종)': 'taurospaldeaaqua' };
 const EN = { move: invert(K.move), ability: invert(K.ability), species: invert(K.species) };
 
 const legalMove = (id) => { const m = d.moves.get(id); return m.exists && !m.isNonstandard; };
