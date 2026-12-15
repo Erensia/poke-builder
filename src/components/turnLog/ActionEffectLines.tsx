@@ -120,7 +120,7 @@ export function ActionEffectLines({
         action.hit &&
         !action.charging &&
         action.move.category !== "status" &&
-        (action.move.power !== null || action.move.fixedDamage !== undefined) && (
+        (action.move.power !== null || action.move.fixedDamage !== undefined || (action.move.setsTargetHpToUserHp && action.typeEffectiveness === 0)) && (
           <>
             {action.typeEffectiveness === 0 && (
               <div className="battle-turn-line is-muted">

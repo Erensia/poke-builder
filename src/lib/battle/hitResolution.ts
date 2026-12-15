@@ -187,7 +187,6 @@ interface HitCtx {
   applyContactItemRecoil: (hitDamage: number) => void;
   applyAngerPoint: (critical: boolean) => void;
   triggerAbilityHitEffect: (hitDamage: number) => HitAbilityEvent | undefined;
-  endeavorDamage: number;
   crashDamage: number;
   canceledTargetChargeMoveName: string | undefined;
   counterDamage: number;
@@ -898,7 +897,7 @@ function applyDrainHeal(c: HitCtx) {
   }
 }
 
-/** 방어류·대타 등으로 막히면 건너뛰고, 아니면 타를 굴려 데미지 적용. 죽기살기·무릎차기 포함 */
+/** 방어류·대타 등으로 막히면 건너뛰고, 아니면 타를 굴려 데미지 적용. 무릎차기 포함 */
 function resolveMainHit(c: HitCtx) {
 
   // 방어/판별/킹실드가 성공했으면 데미지 계산 자체를 건너뛴다(대타처럼 흡수하는 게 아니라
@@ -965,7 +964,7 @@ function resolveMainHit(c: HitCtx) {
     }
     c.damagePercent = c.damage / c.defender.realStats.hp;
     c.hitCount = landed;
-  } else if (c.isDamaging && !c.blockedByProtect) {
+  } else if (c.isDamaging && !c.blockedByProtect && !c.effectiveMove.setsTargetHpToUserHp) {
     const hitResult = c.resolveHit(c.effectiveMove);
     c.damage = hitResult.damage;
     c.isCritical = hitResult.isCritical;
@@ -984,24 +983,6 @@ function resolveMainHit(c: HitCtx) {
     }
     triggerHitReactions(c, c.damage);
     c.applyContactItemRecoil(c.damage);
-  }
-
-  // 죽기살기(Endeavor, E-5): 데미지 계산이 없는(power null) 기술이라 위 분기에 안 걸린다.
-  // 상대 HP를 사용자의 현재 HP와 같게 깎는다 — 상대가 더 많을 때만, 대타가 있으면 무효(단순화),
-  // 노말→고스트 면역이면 typeEffectiveness가 0이라 스킵.
-  c.endeavorDamage = 0;
-  if (
-    c.effectiveMove.setsTargetHpToUserHp &&
-    !c.blockedByProtect &&
-    c.typeEffectiveness !== 0 &&
-    c.defender.substituteHp === undefined &&
-    c.defender.currentHp > c.attacker.currentHp
-  ) {
-    c.endeavorDamage = c.defender.currentHp - c.attacker.currentHp;
-    c.defender.currentHp = c.attacker.currentHp;
-    c.damage = c.endeavorDamage;
-    c.actualDamageDealt = c.endeavorDamage;
-    c.damagePercent = c.endeavorDamage / c.defender.maxHp;
   }
 
   // 무릎차기·썬더다이브(crashFraction, E-2): 명중은 했지만 방어류에 막혔거나 타입 면역(격투→고스트)으로
@@ -1063,6 +1044,17 @@ function resolveCountersAndFollowUp(c: HitCtx) {
       c.counterFailed = true;
     } else {
       applyCounterDamage(c, taken * 2);
+    }
+  }
+
+  // 죽기살기: 피해 = 상대 본체 HP − 사용자 HP 를 보통 타격처럼 넣는다(Showdown damageCallback). 상대가 많지 않으면 실패(onTryImmunity).
+  if (c.effectiveMove.setsTargetHpToUserHp && !c.blockedByProtect && c.typeEffectiveness !== 0) {
+    const amount = c.defender.currentHp - c.attacker.currentHp;
+    if (amount <= 0) c.counterFailed = true;
+    else {
+      c.damage = amount;
+      c.damagePercent = amount / c.defender.maxHp;
+      applyCounterHit(c, amount);
     }
   }
 
@@ -1228,7 +1220,7 @@ function applyThiefAndSelfDestruct(c: HitCtx) {
 
 /** 결과를 모아 돌려준다 */
 function collectResult(c: HitCtx) {
-  return { abilityDamageAbilityName: c.abilityDamageAbilityName, lostTypeAfterUse: c.lostTypeAfterUse, abilityDamageToAttacker: c.abilityDamageToAttacker, abilityDisableAbilityName: c.abilityDisableAbilityName, abilityDisabledMoveName: c.abilityDisabledMoveName, abilityInflictedStatusAbilityName: c.abilityInflictedStatusAbilityName, abilityInflictedStatusOnAttacker: c.abilityInflictedStatusOnAttacker, abilityInflictedVolatileAbilityName: c.abilityInflictedVolatileAbilityName, abilityInflictedVolatileOnAttacker: c.abilityInflictedVolatileOnAttacker, abilityLoweredAttackerStats: c.abilityLoweredAttackerStats, abilityLoweredAttackerDropCount: c.abilityLoweredAttackerDropCount, abilityLoweredAttackerStatsAbilityName: c.abilityLoweredAttackerStatsAbilityName, abilityLoweredDefenderStats: c.abilityLoweredDefenderStats, abilityRaisedDefenderStats: c.abilityRaisedDefenderStats, abilityRaisedDefenderStatsAbilityName: c.abilityRaisedDefenderStatsAbilityName, angerPointAbilityName: c.angerPointAbilityName, angerPointMaxedAbilityName: c.angerPointMaxedAbilityName, angerPointRaisedSpa: c.angerPointRaisedSpa, berryReducedDamageItemName: c.berryReducedDamageItemName, canceledTargetChargeMoveName: c.canceledTargetChargeMoveName, cheekPouchHeal: c.cheekPouchHeal, counterDamage: c.counterDamage, counterFailed: c.counterFailed, crashDamage: c.crashDamage, damage: c.damage, damagePercent: c.damagePercent, destinyBondTriggered: c.destinyBondTriggered, disguiseRecoilDamage: c.disguiseRecoilDamage, drainHealAmount: c.drainHealAmount, endeavorDamage: c.endeavorDamage, enduredAbilityName: c.enduredAbilityName, enduredItemName: c.enduredItemName, enduredProtectMoveName: c.enduredProtectMoveName, followUpHitDamage: c.followUpHitDamage, hitCount: c.hitCount, hitNegatedByAbilityName: c.hitNegatedByAbilityName, hitSubstitute: c.hitSubstitute, bodyHitAfterSubstitute: c.bodyHitAfterSubstitute, bodyHitCount: c.bodyHitCount, illusionBrokenSpeciesId: c.illusionBrokenSpeciesId, isCritical: c.isCritical, isDamaging: c.isDamaging, itemRecoilDamage: c.itemRecoilDamage, itemRecoilItemName: c.itemRecoilItemName, liquidOozeAbilityName: c.liquidOozeAbilityName, liquidOozeDamage: c.liquidOozeDamage, mummifiedAttackerAbilityName: c.mummifiedAttackerAbilityName, perHitLog: c.perHitLog, pickpocketAbilityName: c.pickpocketAbilityName, pickpocketStolenItemName: c.pickpocketStolenItemName, recoilDamage: c.recoilDamage, rockyHelmetDamage: c.rockyHelmetDamage, rockyHelmetItemName: c.rockyHelmetItemName, sandSpitWeather: c.sandSpitWeather, seedSowerField: c.seedSowerField, selfDamage: c.selfDamage, shellBellHealAmount: c.shellBellHealAmount, statusCureBerryItemName: c.statusCureBerryItemName, stolenItemName: c.stolenItemName, substituteBroke: c.substituteBroke, terrainSeedMessages: c.terrainSeedMessages, toxicDebrisAbilityName: c.toxicDebrisAbilityName, wanderingSpiritSwapped: c.wanderingSpiritSwapped, syncOnDefender: c.syncOnDefender, reactionStatusCuredItemName: c.reactionStatusCuredItemName, reactionStatusCuredSource: c.reactionStatusCuredSource, beakBlastBurnedAttacker: c.beakBlastBurnedAttacker };
+  return { abilityDamageAbilityName: c.abilityDamageAbilityName, lostTypeAfterUse: c.lostTypeAfterUse, abilityDamageToAttacker: c.abilityDamageToAttacker, abilityDisableAbilityName: c.abilityDisableAbilityName, abilityDisabledMoveName: c.abilityDisabledMoveName, abilityInflictedStatusAbilityName: c.abilityInflictedStatusAbilityName, abilityInflictedStatusOnAttacker: c.abilityInflictedStatusOnAttacker, abilityInflictedVolatileAbilityName: c.abilityInflictedVolatileAbilityName, abilityInflictedVolatileOnAttacker: c.abilityInflictedVolatileOnAttacker, abilityLoweredAttackerStats: c.abilityLoweredAttackerStats, abilityLoweredAttackerDropCount: c.abilityLoweredAttackerDropCount, abilityLoweredAttackerStatsAbilityName: c.abilityLoweredAttackerStatsAbilityName, abilityLoweredDefenderStats: c.abilityLoweredDefenderStats, abilityRaisedDefenderStats: c.abilityRaisedDefenderStats, abilityRaisedDefenderStatsAbilityName: c.abilityRaisedDefenderStatsAbilityName, angerPointAbilityName: c.angerPointAbilityName, angerPointMaxedAbilityName: c.angerPointMaxedAbilityName, angerPointRaisedSpa: c.angerPointRaisedSpa, berryReducedDamageItemName: c.berryReducedDamageItemName, canceledTargetChargeMoveName: c.canceledTargetChargeMoveName, cheekPouchHeal: c.cheekPouchHeal, counterDamage: c.counterDamage, counterFailed: c.counterFailed, crashDamage: c.crashDamage, damage: c.damage, damagePercent: c.damagePercent, destinyBondTriggered: c.destinyBondTriggered, disguiseRecoilDamage: c.disguiseRecoilDamage, drainHealAmount: c.drainHealAmount, enduredAbilityName: c.enduredAbilityName, enduredItemName: c.enduredItemName, enduredProtectMoveName: c.enduredProtectMoveName, followUpHitDamage: c.followUpHitDamage, hitCount: c.hitCount, hitNegatedByAbilityName: c.hitNegatedByAbilityName, hitSubstitute: c.hitSubstitute, bodyHitAfterSubstitute: c.bodyHitAfterSubstitute, bodyHitCount: c.bodyHitCount, illusionBrokenSpeciesId: c.illusionBrokenSpeciesId, isCritical: c.isCritical, isDamaging: c.isDamaging, itemRecoilDamage: c.itemRecoilDamage, itemRecoilItemName: c.itemRecoilItemName, liquidOozeAbilityName: c.liquidOozeAbilityName, liquidOozeDamage: c.liquidOozeDamage, mummifiedAttackerAbilityName: c.mummifiedAttackerAbilityName, perHitLog: c.perHitLog, pickpocketAbilityName: c.pickpocketAbilityName, pickpocketStolenItemName: c.pickpocketStolenItemName, recoilDamage: c.recoilDamage, rockyHelmetDamage: c.rockyHelmetDamage, rockyHelmetItemName: c.rockyHelmetItemName, sandSpitWeather: c.sandSpitWeather, seedSowerField: c.seedSowerField, selfDamage: c.selfDamage, shellBellHealAmount: c.shellBellHealAmount, statusCureBerryItemName: c.statusCureBerryItemName, stolenItemName: c.stolenItemName, substituteBroke: c.substituteBroke, terrainSeedMessages: c.terrainSeedMessages, toxicDebrisAbilityName: c.toxicDebrisAbilityName, wanderingSpiritSwapped: c.wanderingSpiritSwapped, syncOnDefender: c.syncOnDefender, reactionStatusCuredItemName: c.reactionStatusCuredItemName, reactionStatusCuredSource: c.reactionStatusCuredSource, beakBlastBurnedAttacker: c.beakBlastBurnedAttacker };
 }
 
 export function resolveHitAndApplyDamage(input: HitResolutionInput) {
@@ -1280,7 +1272,7 @@ export function resolveHitAndApplyDamage(input: HitResolutionInput) {
   // 나이트헤드처럼 fixedDamage 기술은 power가 null(가변형과 동일한 "수치 없음" 표기)이라
   // power !== null 조건만으로는 걸러진다 — fixedDamage가 있으면 power 유무와 무관하게 데미지 기술로 취급한다.
   c.isDamaging = c.effectiveMove.category !== "status" &&
-    (c.effectiveMove.power !== null || c.effectiveMove.fixedDamage !== undefined);
+    (c.effectiveMove.power !== null || c.effectiveMove.fixedDamage !== undefined || !!c.effectiveMove.setsTargetHpToUserHp);
   // 나무열매(카리열매 등)가 이번 행동 중 발동했으면 그 나무열매 이름 — resolveHit 클로저 안에서 채운다
 
   c.damage = 0;
