@@ -1,6 +1,6 @@
 import { getPokemon, getMove } from "../../lib/data";
 import { eulReul, eunNeun } from "../../lib/josa";
-import { choiceLockedMoveOf, hasUsableMove, moveRestrictionOf, type BattleSide, type BattleState } from "../../lib/battle/state";
+import { choiceLockedMoveOf, hasUsableMove, isLastResortLocked, moveRestrictionOf, type BattleSide, type BattleState } from "../../lib/battle/state";
 import type { PartySlot } from "../../types/party";
 import { forcedLockedAction } from "../../lib/battle/lockedAction";
 import type { BattleBoardProps } from "./battleBoardTypes";
@@ -113,6 +113,9 @@ export function battleRules(battleState: BattleState | null, partySlots: { a: Pa
     if (getMove(moveId)?.cannotUseConsecutively && fighter.lastMoveId === moveId) {
       const movename = getMove(moveId)?.name ?? "그 기술";
       return `${movename}${eunNeun(movename)} 연속으로 쓸 수 없다!`;
+    }
+    if (move && isLastResortLocked(fighter, move)) {
+      return `${pokemonName}${eunNeun(pokemonName)} 다른 기술을 모두 쓰기 전에는 ${move.name}${eulReul(move.name)} 쓸 수 없다!`;
     }
     const opponent = battleState[side === "a" ? "b" : "a"];
     if (opponent.volatile.active.imprison && opponent.remainingPp[moveId] !== undefined) {

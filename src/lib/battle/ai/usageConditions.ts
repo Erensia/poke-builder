@@ -1,16 +1,17 @@
 import { type Move } from "@/types/move";
 import { hasVolatile } from "@/lib/volatileConditions";
-import { abilityOf, activeWeather, isHealingMove, type BattleFighterState, type BattleState } from "../state";
+import { abilityOf, activeWeather, isHealingMove, isLastResortLocked, type BattleFighterState, type BattleState } from "../state";
 import { effectiveHeldItem } from "../turnOrderInputs";
 
 /**
- * 고를 수조차 없는 경우(Showdown도 선택을 막는다): 중력·회복봉인·지옥찌르기·연속 금지(거대해머).
+ * 고를 수조차 없는 경우(Showdown도 선택을 막는다): 중력·회복봉인·지옥찌르기·연속 금지(거대해머)·비장의무기(8.5 B7).
  * 여기 걸리지 않고 사용 조건만 안 맞는 기술은 "고를 수는 있지만 실패"다(8.3 D3-fix-106 S-a).
  */
 export function isSelectionBlocked(state: BattleState, fighter: BattleFighterState, move: Move): boolean {
   if (move.blockedByGravity && state.gravityTurnsRemaining !== undefined) return true;
   if (hasVolatile(fighter.volatile, "healBlock") && isHealingMove(move)) return true;
   if (hasVolatile(fighter.volatile, "throatChop") && (move.classification ?? []).includes("소리")) return true;
+  if (isLastResortLocked(fighter, move)) return true;
   return !!move.cannotUseConsecutively && fighter.lastMoveId === move.id;
 }
 
@@ -47,11 +48,6 @@ export function isUsageBlocked(state: BattleState, fighter: BattleFighterState, 
     case "not-no-retreat":
       if (hasVolatile(fighter.volatile, "noRetreat")) return true;
       break;
-    case "all-other-moves-used": {
-      const others = Object.keys(fighter.remainingPp).filter((id) => id !== move.id);
-      if (others.length === 0 || fighter.remainingPp[move.id] === undefined || !others.every((id) => fighter.usedMoveIds?.[id])) return true;
-      break;
-    }
   }
   if (move.spitUpPower && (fighter.stockpileCount ?? 0) === 0) return true;
   if (move.addsStockpile && (fighter.stockpileCount ?? 0) >= 3) return true;

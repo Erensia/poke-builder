@@ -223,7 +223,7 @@ export interface Move {
    * 자신이 상대보다 늦게 움직이면 실패. 두 조건 모두 "동시 비공개 선택" 특성상 행동 실행 시점에만
    * 판정 가능해 UI에서 사전 경고를 줄 수 없다),
    * "weather-required"(오로라베일 — 현재 날씨가 requiresWeather와 다르면 실패),
-   * "all-other-moves-used"(비장의무기 — 자신의 나머지 기술을 전부 한 번씩 사용하기 전까지는 실패.
+   * "all-other-moves-used"(비장의무기 — 자신의 나머지 기술을 전부 한 번씩 사용하기 전까지는 고를 수 없고, 불려 나오면 실패.
    * 사용 여부는 BattleFighterState.usedMoveIds로 추적하며, 명중/빗나감과 무관하게 "그 기술로
    * 행동을 실제로 개시하면" 사용한 것으로 친다).
    * 조건을 안 채우면 배틀 엔진이 blockedReason: "usageCondition"으로 실패시킨다.
