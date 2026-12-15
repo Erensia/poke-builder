@@ -178,7 +178,7 @@ interface AbilityTypeAbsorb {
   /** 무효화한 그 즉시 자신의 랭크를 이 목록만큼 바꾼다(피뢰침: 특공 +1) */
   selfStatChanges?: { stat: BattleStatKey; delta: number }[];
   /**
-   * 타오르는불꽃처럼, 무효화한 이후로 배틀이 끝날 때까지(1v1이라 교체로 초기화될 일이 없음) 자신이
+   * 타오르는불꽃처럼, 무효화한 이후로 교체 전까지(특성이 바뀌어도 유지) 자신이
    * 쓰는 이 타입(=absorbsType.type과 동일) 기술의 위력을 이 배수로 올린다. 실제 활성화 여부는
    * BattleFighterState.ownMoveTypeBoosts 런타임 플래그로 추적한다 — 정적 데이터만 다루는
    * AbilityModifier로는 "배틀 중 발동한 적 있는지"를 표현할 수 없어 별도 필드로 분리했다.
