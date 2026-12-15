@@ -1,0 +1,55 @@
+diff --git a/src/data/abilities.json b/src/data/abilities.json
+index 58ef7835..3bf810be 100644
+--- a/src/data/abilities.json
++++ b/src/data/abilities.json
+@@ -438,7 +438,8 @@
+   {
+     "id": "굳건한신념",
+     "name": "굳건한신념",
+-    "description": "따라와·눈길끌기 등 상대의 기술을 자신에게 끌어모으는 특성이나 기술의 영향을 받지 않는다."
++    "description": "따라와·눈길끌기 등 상대의 기술을 자신에게 끌어모으는 특성이나 기술의 영향을 받지 않는다. 상대의 대타출동을 무시하고 기술을 사용할 수 있다.",
++    "bypassesSubstitute": true
+   },
+   {
+     "id": "프레셔",
+diff --git a/src/lib/battle/ai/turnRates.ts b/src/lib/battle/ai/turnRates.ts
+index c6d2fc2c..d63e3bb9 100644
+--- a/src/lib/battle/ai/turnRates.ts
++++ b/src/lib/battle/ai/turnRates.ts
+@@ -381,7 +381,8 @@ export function turnsToKo(
+   const substitute = target.substituteHp ?? 0;
+   // attackRate는 "현재 HP 대비"라 HP가 낮으면 한 방 데미지가 현재 HP로 잘린다 — 대타는 절대량(absoluteRate)으로 본다.
+   const perTurn = absoluteRate !== undefined ? absoluteRate * target.maxHp : attackRate * hp;
+-  if (substitute > 0 && perTurn > 0 && !abilityOf(attacker)?.bypassesScreensAndSubstitute) {
++  const attackerAbility = abilityOf(attacker);
++  if (substitute > 0 && perTurn > 0 && !attackerAbility?.bypassesScreensAndSubstitute && !attackerAbility?.bypassesSubstitute) {
+     turns += Math.max(1, substitute / perTurn) / Math.max(actionFactor(attacker), 1e-9);
+   }
+   // 혼란(공격측): 혼란인 동안 행동의 1/3을 자멸로 날린다 — 남은 혼란 턴 t 안에서 잃는 턴 = min(t/3, 필요 턴/2).
+diff --git a/src/lib/fieldEffects.ts b/src/lib/fieldEffects.ts
+index f456f2f3..3f932a4e 100644
+--- a/src/lib/fieldEffects.ts
++++ b/src/lib/fieldEffects.ts
+@@ -120,7 +120,8 @@ export function substituteBlocksMove(
+     target.substituteHp !== undefined &&
+     !(move.classification ?? []).includes("소리") &&
+     !move.bypassesSubstitute &&
+-    !userAbility?.bypassesScreensAndSubstitute
++    !userAbility?.bypassesScreensAndSubstitute &&
++    !userAbility?.bypassesSubstitute
+   );
+ }
+ 
+diff --git a/src/types/ability.ts b/src/types/ability.ts
+index adc7cb99..8adcf6cf 100644
+--- a/src/types/ability.ts
++++ b/src/types/ability.ts
+@@ -457,6 +457,8 @@ export interface Ability {
+   statusMovePriorityBoost?: number;
+   /** 틈새포착: 자신이 공격할 때 상대의 스크린(리플렉터/빛의장막)과 대타출동을 전부 무시한다. */
+   bypassesScreensAndSubstitute?: boolean;
++  /** 굳건한신념: 자신이 쓰는 모든 기술이 상대의 대타출동을 지나간다(스크린·신비의부적·흰안개는 그대로). Showdown champions `stalwart` bypasssub. */
++  bypassesSubstitute?: boolean;
+   /**
+    * 천진: 데미지 계산에서 상대의 능력 랭크 변화를 전부 무시한다 — 공격할 때는 상대(방어측)의
+    * 방어/특방 랭크를, 공격받을 때는 상대(공격측)의 공격/특공 랭크를 항상 0랭크로 취급한다.

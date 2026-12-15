@@ -1,0 +1,42 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import React from "react";
+export default async function ({ server, data, mon, battle, check }) {
+  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+  const AML = await server.ssrLoadModule("/src/components/turnLog/ActionMainLine.tsx");
+  const act = (m) => ({ kind: "move", move: data.getMove(m) });
+  const B = "반짝가루";
+  const run = (move, r, { item = B, ab = null, aItem = null, aAb = null, bMove = "칼춤", aName = "한카리아스", bName = "잠만보", setup } = {}) => {
+    const st = battle([mon(aName, [move, "칼춤"], aAb, aItem)], [mon(bName, [bMove], ab, item)]);
+    setup?.(st);
+    let n = 0;
+    const out = rt.runTurn(st, act(move), act(bMove), () => (n++, r));
+    const a = out.result.actions.find((x) => x.actor === "a");
+    const lines = renderToStaticMarkup(React.createElement(AML.ActionLines, { action: a, actorName: aName, defenderName: bName, headDamage: 0, headDamagePercent: 0 })).replace(/<\/div>/g, "\n").replace(/<[^>]+>/g, "").split("\n").filter(Boolean);
+    return { hit: a.hit, item: a.dodgedByItemName, lines, n };
+  };
+  const t = (name, r, hit, item) => check(`B6 ${name}`, r.hit === hit && r.item === item, JSON.stringify(r));
+  const show = (n, r) => console.log("SCENE", n, JSON.stringify(r));
+  let r;
+  r = run("지진", 0.95); show("1", r); t("1 0.95", r, false, B);
+  r = run("지진", 0.90); show("1b", r); t("1b 0.90", r, false, B);
+  r = run("지진", 0.89); t("1c 0.89", r, true, undefined);
+  r = run("지진", 0.5); t("2", r, true, undefined);
+  const M80 = data.MOVES.find((m) => m.accuracy === 80 && m.category === "physical" && !m.minHits && !m.chargeHideType && m.type !== "고스트").name;
+  console.log("M80", M80);
+  r = run(M80, 0.95); show("3", r); t("3 80 0.95", r, false, undefined);
+  r = run(M80, 0.8); t("3b 80 0.80", r, false, undefined);
+  r = run(M80, 0.79); t("3c 80 0.79", r, false, B);
+  r = run(M80, 0.72); t("3d 80 0.72", r, false, B);
+  r = run(M80, 0.71); t("3e 80 0.71", r, true, undefined);
+  r = run(M80, 0.95, { item: null }); t("4", r, false, undefined);
+  r = run("지진", 0.95, { setup: (s) => { s.magicRoomTurnsRemaining = 5; } }); show("매직룸", r);
+  r = run("지진", 0.95, { ab: "서투름" }); show("서투름", r);
+  r = run("뿔드릴", 0.95, { aName: "코뿌리" in {} ? "" : "한카리아스" }); show("일격기", r); t("일격기", r, false, undefined);
+  r = run("지진", 0.95, { setup: (s) => { s.b.accuracyStages.evasion = 1; } }); show("회피+1 0.95", r); t("회피+1 0.95", r, false, undefined);
+  r = run("지진", 0.70, { setup: (s) => { s.b.accuracyStages.evasion = 1; } }); t("회피+1 0.70", r, false, B);
+  r = run("지진", 0.995, { aItem: "광각렌즈" }); show("광각", r); t("광각렌즈 0.995", r, false, B);
+  r = run("트리플악셀", 0.85); show("트리플악셀", r); t("트리플악셀 1타", r, false, B);
+  r = run("도깨비불", 0.80); show("변화기", r); t("변화기", r, false, B);
+  r = run("지진", 0.95, { bMove: "방어" }); show("방어", r); t("방어", r, true, undefined);
+  r = run("무릎차기", 0.85); show("무릎차기", r);
+}
