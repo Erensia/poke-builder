@@ -303,6 +303,8 @@ export interface ActionLogEntry {
   futureSightFailed?: boolean;
   /** 상대가 차지 기술로 무적인 동안 그 무적을 못 뚫는 기술을 써서 빗나갔으면 true */
   evadedByCharge?: boolean;
+  /** 방어측 도구(반짝가루)가 없었으면 맞았을 빗나감이면 그 도구 이름 */
+  dodgedByItemName?: string;
   /** 생명의구슬처럼 도구 때문에 입은 반동 데미지(최대 HP 비율 고정) — recoilDamage와 계산 기준이 달라 분리 */
   itemRecoilDamage?: number;
   /** itemRecoilDamage를 준 도구 이름(UI 문구용) */
