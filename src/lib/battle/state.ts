@@ -225,7 +225,7 @@ export interface BattleFighterState {
   destinyBondArmed?: boolean;
   /**
    * 타오르는불꽃처럼 "이 타입 기술을 무효화한 이후로 자신이 쓰는 그 타입 기술 위력이 오른다"는
-   * 특성이 실제로 발동한 적 있으면 그 배수가 채워진다(교체가 없는 1v1이라 배틀 끝까지 유지).
+   * 특성이 실제로 발동한 적 있으면 그 배수가 채워진다(교체 전까지, 특성이 바뀌어도 유지).
    * 정적 데이터(Ability.absorbsType)만으로는 "발동한 적 있는지"를 표현할 수 없어 런타임 상태로 분리했다.
    */
   ownMoveTypeBoosts: Partial<Record<PokemonType, number>>;
@@ -507,8 +507,6 @@ export function setEffectiveAbility(fighter: BattleFighterState, abilityId: stri
   const before = fighter.effectiveAbilityId;
   fighter.effectiveAbilityId = abilityId;
   if (before !== abilityId && before && getAbility(before)?.doublesSpeedOnItemLoss) fighter.unburdenActive = undefined;
-  // 타오르는불꽃: 특성이 떠나면 불꽃 강화도 끝난다(Showdown flashfire `onEnd` → removeVolatile)
-  if (before !== abilityId) fighter.ownMoveTypeBoosts = {};
 }
 
 /**
