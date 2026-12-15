@@ -480,11 +480,9 @@ export interface ActionLogEntry {
   selfDamageOnUse?: number;
   /** 떨어뜨리기 등 cancelsTargetCharge 기술이 상대의 차징(공중날기 등)을 캔슬시켰으면 그 기술 이름 */
   canceledTargetChargeMoveName?: string;
-  /** 죽기살기(Endeavor)가 상대 HP를 사용자 HP와 같게 깎았으면, 실제로 깎은 양 */
-  endeavorDamage?: number;
   /** 미러코트/카운터가 되받아친 데미지(받은 데미지 ×2) */
   counterDamage?: number;
-  /** 미러코트/카운터가 실패했으면(받은 데미지 없음·상대 면역 타입) true */
+  /** 미러코트/카운터가 실패했으면(받은 데미지 없음·상대 면역 타입), 죽기살기가 실패했으면(사용자 HP가 상대 본체 HP 이상) true */
   counterFailed?: boolean;
   /** 멸망의노래가 이번에 새로 걸렸으면 true */
   perishSongStarted?: boolean;

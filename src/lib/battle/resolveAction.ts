@@ -118,7 +118,6 @@ interface ActionCtx {
   destinyBondTriggered: boolean;
   disguiseRecoilDamage: number | undefined;
   drainHealAmount: number;
-  endeavorDamage: number;
   enduredAbilityName: string | undefined;
   enduredItemName: string | undefined;
   enduredProtectMoveName: string | undefined;
@@ -812,7 +811,6 @@ function collectResult(c: ActionCtx) {
     crashDamage: c.crashDamage || undefined,
     selfDamageOnUse: c.selfDamageOnUse || undefined,
     canceledTargetChargeMoveName: c.canceledTargetChargeMoveName,
-    endeavorDamage: c.endeavorDamage || undefined,
     counterDamage: c.counterDamage || undefined,
     counterFailed: c.counterFailed || undefined,
     perishSongStarted: c.perishSongStarted || undefined,
@@ -1175,7 +1173,6 @@ export function resolveAction(
   c.destinyBondTriggered = _d0.destinyBondTriggered;
   c.disguiseRecoilDamage = _d0.disguiseRecoilDamage;
   c.drainHealAmount = _d0.drainHealAmount;
-  c.endeavorDamage = _d0.endeavorDamage;
   c.enduredAbilityName = _d0.enduredAbilityName;
   c.enduredItemName = _d0.enduredItemName;
   c.enduredProtectMoveName = _d0.enduredProtectMoveName;

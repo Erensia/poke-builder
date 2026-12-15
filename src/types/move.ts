@@ -530,8 +530,8 @@ export interface Move {
    */
   selfDamageFractionOnUse?: number;
   /**
-   * 죽기살기(Endeavor): 명중하면 상대의 현재 HP를 사용자의 현재 HP와 같게 만든다(상대 HP가
-   * 사용자보다 많을 때만 — 적으면 아무 일도 없다). 데미지·상성·랭크 전부 무시.
+   * 죽기살기(Endeavor): 피해 = 상대 본체 HP − 사용자 HP인 일반 피해 기술(Showdown damageCallback).
+   * 위력·급소·랭크·도구 배율은 받지 않고, 상대 HP가 사용자보다 많지 않으면 실패한다. 대타·반응·도구는 보통 기술과 같다.
    */
   setsTargetHpToUserHp?: boolean;
   /**

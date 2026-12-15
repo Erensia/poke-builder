@@ -1290,9 +1290,11 @@ function recordUsageEffects(c: PreHitCtx) {
     c.effectiveMove.category !== "status" &&
     (c.effectiveMove.power !== null || c.effectiveMove.fixedDamage !== undefined);
   c.gemMultiplier = 1;
+  if (isDamagingMove) consumeTypeGem(c);
+}
 
+function consumeTypeGem(c: PreHitCtx) {
   if (
-    isDamagingMove &&
     c.effectiveMove.type &&
     c.attackerItem?.oneTimeGemMultiplier?.type === c.effectiveMove.type &&
     !c.attacker.itemConsumed
@@ -1596,6 +1598,8 @@ export function resolvePreHitEffects(
     const r = rollHit(c);
     if (r) return r.value;
   }
+  // 죽기살기: 실제로 맞을 때만 주얼을 쓴다(Showdown onSourceTryPrimaryHit — 실패·무효·방어면 남는다). 피해는 배율을 받지 않는다(8.5 B9)
+  if (c.effectiveMove.setsTargetHpToUserHp && !c.blockedByProtect && c.typeEffectiveness !== 0 && c.attacker.currentHp < c.defender.currentHp) consumeTypeGem(c);
   applyHitReactions(c);
   applyProtectReactions(c);
   return collectResult(c);
