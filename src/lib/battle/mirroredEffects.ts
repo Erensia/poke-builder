@@ -11,7 +11,7 @@ import { abilityOf, refreshMimicryTypes, transformBlocked } from "./state";
 import { applyMoveStatChanges, applyStageDelta } from "@/lib/statStages";
 import { applyMoveAccuracyEvasionChanges, applyMoveCritStageChanges } from "@/lib/accuracyCrit";
 import { inflictRestSleep, inflictStatus, isImmuneToStatus } from "@/lib/statusConditions";
-import { hasVolatile, inflictVolatile } from "@/lib/volatileConditions";
+import { hasTrappedVolatile, hasVolatile, inflictVolatile } from "@/lib/volatileConditions";
 import { rankStageMultiplier } from "@/lib/battlePower";
 import { moveHealAmount, swallowHealAmount, weatherHealAmount } from "@/lib/weatherEffects";
 import { FIELD_DURATION, isConfusionBlockedByField, isOpponentTargetingMove, isStatusBlockedByField, opponentEffectBlockers, type OpponentEffectBlockers } from "@/lib/fieldEffects";
@@ -921,7 +921,7 @@ function statusCureAndVolatile(c: MirroredCtx) {
           effect.volatile === "healBlock" ||
           effect.volatile === "throatChop") &&
           hasVolatile(target.volatile, effect.volatile)) ||
-        (effect.volatile === "meanLook" && target.types.includes("고스트"))
+        (effect.volatile === "meanLook" && (target.types.includes("고스트") || hasTrappedVolatile(target.volatile)))
       ) {
         // 그림자꿰매기(ver.1.9)처럼 데미지 기술의 추가효과면 조용히 무산 — "실패했다"는 변화기만
         if (c.effectiveMove.category === "status") c.statusInflictFailed = true;
@@ -1150,11 +1150,13 @@ function bindingAndFlinch(c: MirroredCtx) {
     !c.opponentEffectsBlocked &&
     !c.secondaryEffectsBlockedByAbility &&
     !c.sheerForceAbilityName &&
-    !isFainted(c.defender) &&
-    !hasVolatile(c.defender.volatile, "octolock")
+    !isFainted(c.defender)
   ) {
-    c.defender.volatile = inflictVolatile(c.defender.volatile, "octolock", c.random);
-    c.octolockApplied = true;
+    if (c.defender.types.includes("고스트") || hasVolatile(c.defender.volatile, "octolock")) c.statusInflictFailed = true;
+    else {
+      c.defender.volatile = inflictVolatile(c.defender.volatile, "octolock", c.random);
+      c.octolockApplied = true;
+    }
   }
 
   // 물고버티기(Move.jawLock): 데미지 기술. 명중 시 사용자와 대상 양쪽을 jawLock 상태로 만든다
@@ -1168,8 +1170,7 @@ function bindingAndFlinch(c: MirroredCtx) {
     !c.opponentEffectsBlocked &&
     !isFainted(c.defender) &&
     !isFainted(c.attacker) &&
-    !hasVolatile(c.defender.volatile, "jawLock") &&
-    !hasVolatile(c.attacker.volatile, "jawLock")
+    ![c.attacker, c.defender].some((f) => f.types.includes("고스트") || hasTrappedVolatile(f.volatile))
   ) {
     c.defender.volatile = inflictVolatile(c.defender.volatile, "jawLock", c.random);
     c.attacker.volatile = inflictVolatile(c.attacker.volatile, "jawLock", c.random);
