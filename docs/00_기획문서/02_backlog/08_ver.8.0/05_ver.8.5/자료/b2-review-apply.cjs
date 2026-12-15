@@ -7,7 +7,9 @@ const T = {
   치근거리기: '샤미드 쥬피썬더 부스터 에브이 블래키 리피아 글레이시아',
   날개쉬기: '독침붕 삼삼드래', 게으름피우기: '염무왕', 순풍: '에몽가', 원더룸: '블래키',
 };
-let lines = fs.readFileSync(file, 'utf8').split('\n');
+const raw = fs.readFileSync(file, 'utf8');
+const eol = raw.includes('\r\n') ? '\r\n' : '\n'; // 작업 트리는 CRLF일 수 있다
+let lines = raw.split(eol);
 const data = JSON.parse(lines.join('\n'));
 const cmp = (a, b) => a.localeCompare(b, 'ko');
 let n = 0;
@@ -15,6 +17,7 @@ for (const [mv, list] of Object.entries(T)) for (const sp of list.split(' ')) {
   const p = data.find((x) => x.id === sp);
   const idLine = lines.findIndex((l) => l === `    "id": "${sp}",`);
   const ls = lines.findIndex((l, i) => i > idLine && l === '    "learnset": [');
+  if (idLine < 0 || ls < 0) throw new Error('못 찾음 ' + sp);
   let end = ls + 1; while (lines[end] !== '    ]' && lines[end] !== '    ],') end++;
   const items = lines.slice(ls + 1, end).map((l) => JSON.parse(l.trim().replace(/,$/, '')));
   if (items.includes(mv)) throw new Error('이미 있음 ' + sp + mv);
@@ -26,5 +29,5 @@ for (const [mv, list] of Object.entries(T)) for (const sp of list.split(' ')) {
   else lines.splice(ls + 1 + pos, 0, `${ind}"${mv}",`);
   n++;
 }
-fs.writeFileSync(file, lines.join('\n'));
+fs.writeFileSync(file, lines.join(eol));
 console.log('inserted', n);
