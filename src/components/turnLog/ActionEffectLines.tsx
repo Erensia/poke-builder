@@ -85,6 +85,11 @@ export function ActionEffectLines({
         </div>
       )}
       {/* C-5 명중 빗나감 — 메인 줄은 "OO의 기합구슬 — !"로 끝내고 여기서 별도 줄 */}
+      {!action.blockedReason && action.dodgedByItemName && (
+        <div className="battle-turn-line is-muted">
+          {defenderName}의 {action.dodgedByItemName}!
+        </div>
+      )}
       {!action.blockedReason && !action.charging && !action.evadedByCharge && !action.hit && (
         <div className="battle-turn-line is-muted">
           {defenderName}

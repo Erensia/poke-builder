@@ -116,6 +116,7 @@ interface PreHitCtx {
   perHitChance: number | null;
   defenderHideType: ChargeHideType | undefined;
   evadedByCharge: boolean;
+  dodgedByItemName?: string;
   hit: boolean;
   selfDamageOnUse: number;
   /** (8.3 D3-fix-83) 철제광선 자해로 실제로 줄어든 HP(HP 상한 적용) */
@@ -1306,6 +1307,19 @@ function recordUsageEffects(c: PreHitCtx) {
   }
 }
 
+/**
+ * 명중 굴림(난수 1번). 빗나갔는데 방어측의 명중 감소 도구(반짝가루)가 없었으면 맞았을 값이면 도구 이름을 남긴다(8.5 B6).
+ * 도구를 뺀 확률은 같은 함수를 다시 불러 구한다 — ÷0.9는 정수 절삭 때문에 어긋난다.
+ */
+function rollAccuracy(c: PreHitCtx, hitChance: number, input: Parameters<typeof computeBattleHitChance>[0]): boolean {
+  const roll = c.random();
+  if (roll < hitChance) return true;
+  if (c.defenderItem?.opponentAccuracyMultiplier) {
+    const without = computeBattleHitChance({ ...input, defenderItem: undefined });
+    if (without === null || roll < without) c.dodgedByItemName = c.defenderItem.name;
+  }
+  return false;
+}
 /** 명중 굴림과 빗나감 처리(록온·철제광선·무릎차기) */
 function rollHit(c: PreHitCtx) {
 
@@ -1354,7 +1368,7 @@ function rollHit(c: PreHitCtx) {
         ? true
         : glaiveRushGuaranteesHit
           ? true
-          : c.random() < c.hitChance;
+          : rollAccuracy(c, c.hitChance, hitChanceInput);
   // 페인트·고스트다이브(8.3 D3-fix-103): 명중·무효 아님·흡수 아님이면 방어류를 해제하고 연속 카운터를 지운다(Showdown hitStepBreakProtect). 버티기는 남는다.
   const guard = c.defender.activeProtect;
   if (c.hit && c.effectiveMove.breaksProtect && c.typeEffectiveness > 0 && !c.absorbedByDefenderAbility &&
@@ -1410,6 +1424,7 @@ function rollHit(c: PreHitCtx) {
       selfFainted: isFainted(c.attacker),
       recoilDamage: 0,
       evadedByCharge: c.evadedByCharge,
+      dodgedByItemName: c.dodgedByItemName,
       crashDamage: crashDamage || undefined,
       selfDamageOnUse: c.selfDamageOnUse || undefined,
       leppaRestoredPpItemName: c.leppaRestoredPpItemName,
