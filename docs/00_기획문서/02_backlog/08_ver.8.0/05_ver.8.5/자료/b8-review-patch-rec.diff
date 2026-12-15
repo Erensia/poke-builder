@@ -1,0 +1,88 @@
+diff --git a/src/lib/battle/ai/statusMoveEffects.ts b/src/lib/battle/ai/statusMoveEffects.ts
+index b3b3517f..ec584819 100644
+--- a/src/lib/battle/ai/statusMoveEffects.ts
++++ b/src/lib/battle/ai/statusMoveEffects.ts
+@@ -6,7 +6,7 @@ import { resolveEffectiveDefenderAbility } from "@/lib/abilityModifiers";
+ import { isConfusionBlockedByField, isMagicBounceReflectable, isOpponentTargetingMove, isStatusBlockedByField, powderBlocks, substituteBlocksMove } from "@/lib/fieldEffects";
+ import { inflictStatus, isImmuneToStatus } from "@/lib/statusConditions";
+ import { FIELD_DURATION } from "@/lib/fieldEffects";
+-import { hasVolatile, inflictVolatile } from "@/lib/volatileConditions";
++import { hasTrappedVolatile, hasVolatile, inflictVolatile } from "@/lib/volatileConditions";
+ import { getConfusionCureBerryResult, getMentalHerbCureResult, isOwnMegaStone } from "@/lib/itemEffects";
+ import { BATTLE_STAT_KEYS, NEUTRAL_ACCURACY_STAGES, NEUTRAL_STAGES, type AccuracyEvasionKey, type BattleStatKey } from "@/types/battleStats";
+ import {
+@@ -415,9 +415,9 @@ export function effectMoveFails(state: BattleState, key: FighterKey, move: Move)
+     const hasBerry = (f: BattleFighterState) => !!effectiveHeldItem(f, state)?.name.endsWith("열매");
+     return !hasBerry(me) && !hasBerry(target);
+   }
+-  if (kind === "octolock") return hasVolatile(target.volatile, "octolock");
++  if (kind === "octolock") return hasVolatile(target.volatile, "octolock") || target.types.includes("고스트");
+   // 로드맵 3: 이미 갇힘(교체 봉쇄 중)·고스트 타입(엔진과 같이 면제)
+-  if (kind === "trap") return isTrappedFromSwitching(target) || target.types.includes("고스트");
++  if (kind === "trap") return isTrappedFromSwitching(target) || hasTrappedVolatile(target.volatile) || target.types.includes("고스트");
+   // 페어리록: 이미 걸려 있으면 실패(엔진 resolveAction)
+   if (kind === "fairyLock") return state.fairyLockTurnsRemaining !== undefined;
+   // 트랙 M6: 록온 이미 있음 · 자기장조작(플러스·마이너스가 아니거나 둘 다 +6) · 치유소원(교대할 포켓몬 없음)
+diff --git a/src/lib/battle/mirroredEffects.ts b/src/lib/battle/mirroredEffects.ts
+index 587102af..8c9664e3 100644
+--- a/src/lib/battle/mirroredEffects.ts
++++ b/src/lib/battle/mirroredEffects.ts
+@@ -11,7 +11,7 @@ import { abilityOf, refreshMimicryTypes, transformBlocked } from "./state";
+ import { applyMoveStatChanges, applyStageDelta } from "@/lib/statStages";
+ import { applyMoveAccuracyEvasionChanges, applyMoveCritStageChanges } from "@/lib/accuracyCrit";
+ import { inflictRestSleep, inflictStatus, isImmuneToStatus } from "@/lib/statusConditions";
+-import { hasVolatile, inflictVolatile } from "@/lib/volatileConditions";
++import { hasTrappedVolatile, hasVolatile, inflictVolatile } from "@/lib/volatileConditions";
+ import { rankStageMultiplier } from "@/lib/battlePower";
+ import { moveHealAmount, swallowHealAmount, weatherHealAmount } from "@/lib/weatherEffects";
+ import { FIELD_DURATION, isConfusionBlockedByField, isOpponentTargetingMove, isStatusBlockedByField, opponentEffectBlockers, type OpponentEffectBlockers } from "@/lib/fieldEffects";
+@@ -921,7 +921,7 @@ function statusCureAndVolatile(c: MirroredCtx) {
+           effect.volatile === "healBlock" ||
+           effect.volatile === "throatChop") &&
+           hasVolatile(target.volatile, effect.volatile)) ||
+-        (effect.volatile === "meanLook" && target.types.includes("고스트"))
++        (effect.volatile === "meanLook" && (target.types.includes("고스트") || hasTrappedVolatile(target.volatile)))
+       ) {
+         // 그림자꿰매기(ver.1.9)처럼 데미지 기술의 추가효과면 조용히 무산 — "실패했다"는 변화기만
+         if (c.effectiveMove.category === "status") c.statusInflictFailed = true;
+@@ -1150,11 +1150,13 @@ function bindingAndFlinch(c: MirroredCtx) {
+     !c.opponentEffectsBlocked &&
+     !c.secondaryEffectsBlockedByAbility &&
+     !c.sheerForceAbilityName &&
+-    !isFainted(c.defender) &&
+-    !hasVolatile(c.defender.volatile, "octolock")
++    !isFainted(c.defender)
+   ) {
+-    c.defender.volatile = inflictVolatile(c.defender.volatile, "octolock", c.random);
+-    c.octolockApplied = true;
++    if (c.defender.types.includes("고스트") || hasVolatile(c.defender.volatile, "octolock")) c.statusInflictFailed = true;
++    else {
++      c.defender.volatile = inflictVolatile(c.defender.volatile, "octolock", c.random);
++      c.octolockApplied = true;
++    }
+   }
+ 
+   // 물고버티기(Move.jawLock): 데미지 기술. 명중 시 사용자와 대상 양쪽을 jawLock 상태로 만든다
+@@ -1168,8 +1170,7 @@ function bindingAndFlinch(c: MirroredCtx) {
+     !c.opponentEffectsBlocked &&
+     !isFainted(c.defender) &&
+     !isFainted(c.attacker) &&
+-    !hasVolatile(c.defender.volatile, "jawLock") &&
+-    !hasVolatile(c.attacker.volatile, "jawLock")
++    ![c.attacker, c.defender].some((f) => f.types.includes("고스트") || hasTrappedVolatile(f.volatile))
+   ) {
+     c.defender.volatile = inflictVolatile(c.defender.volatile, "jawLock", c.random);
+     c.attacker.volatile = inflictVolatile(c.attacker.volatile, "jawLock", c.random);
+diff --git a/src/lib/volatileConditions.ts b/src/lib/volatileConditions.ts
+index 947fcd49..220d1675 100644
+--- a/src/lib/volatileConditions.ts
++++ b/src/lib/volatileConditions.ts
+@@ -112,3 +112,8 @@ export function consumeVolatileTurn(
+   }
+   return { active };
+ }
++
++/** Showdown `trapped` 상태: 블록·검은눈빛·그림자꿰매기(meanLook)·물고버티기·배수의진이 함께 쓴다. 이미 있으면 새로 걸리지 않는다 */
++export function hasTrappedVolatile(state: VolatileConditionState): boolean {
++  return hasVolatile(state, "meanLook") || hasVolatile(state, "jawLock") || hasVolatile(state, "noRetreat");
++}
