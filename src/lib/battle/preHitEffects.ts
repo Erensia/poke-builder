@@ -21,7 +21,7 @@ import { WEIGHT_MOVE_FALLBACK_POWER, absoluteWeightPowerValue, computeDamage, sh
 import { applyWeatherBall, solarPowerHalved } from "@/lib/weatherEffects";
 import { applyFieldPulse, getFieldPowerMultiplier, isMagicBounceReflectable, isOpponentTargetingMove, isPriorityMoveBlockedByField, isStatusBlockedByField, opponentEffectBlockers, targetsFoePokemon } from "@/lib/fieldEffects";
 import { computeBattleHitChance, toxicNeverMisses } from "./hitChance";
-import { CONFUSION_SELF_HIT_MOVE, STRUGGLE_MOVE, abilityOf, healFighter, moveRestrictionOf, choiceLockedMoveOf, activeWeather, consumeItem, contraryDelta, contraryMoveFor, releaseStockpileStages, hasSheerForceSecondaryEffect, fighterWeightKg, isFainted, opponentKey, sideOf, statusImmunitiesOf, type BattleFighterState, type BattleState } from "./state";
+import { CONFUSION_SELF_HIT_MOVE, STRUGGLE_MOVE, abilityOf, healFighter, isLastResortLocked, moveRestrictionOf, choiceLockedMoveOf, activeWeather, consumeItem, contraryDelta, contraryMoveFor, releaseStockpileStages, hasSheerForceSecondaryEffect, fighterWeightKg, isFainted, opponentKey, sideOf, statusImmunitiesOf, type BattleFighterState, type BattleState } from "./state";
 
 /** resolvePreHitEffects의 단계 사이에서 공유되는 값 — 한 단계 안에서만 쓰는 변수는 각 단계 함수의 지역 변수다 */
 interface PreHitCtx {
@@ -361,12 +361,8 @@ function checkMoveTryGates(c: PreHitCtx) {
     return { value: c.blocked("usageCondition") };
   }
   // 비장의무기: 자신의 다른 기술(remainingPp에 등록된 id들)을 전부 한 번씩 사용하기 전까지는 실패.
-  if (c.move.usageCondition === "all-other-moves-used") {
-    const otherMoveIds = Object.keys(c.attacker.remainingPp).filter((id) => id !== c.move.id);
-    const allUsed = otherMoveIds.every((id) => c.attacker.usedMoveIds?.[id]);
-    // 배우지 않은 채 부른(흉내쟁이) 비장의무기는 실패(Showdown lastresort.onTry, 8.3 D3-fix-104)
-    if (otherMoveIds.length === 0 || !allUsed || c.attacker.remainingPp[c.move.id] === undefined) return { value: c.blocked("usageCondition") };
-  }
+  // 배우지 않은 채 부른(흉내쟁이) 비장의무기도 실패(Showdown lastresort.onTry, 8.3 D3-fix-104)
+  if (isLastResortLocked(c.attacker, c.move)) return { value: c.blocked("usageCondition") };
   // 소란피기(ver.1.9): 소란 중에는 잠자기가 실패한다(잠들 수 없음)
   if (c.move.restSleep && c.attacker.sleepBlockedByUproar) {
     return { value: c.blocked("usageCondition") };

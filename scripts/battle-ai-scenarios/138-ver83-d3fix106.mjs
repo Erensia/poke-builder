@@ -88,6 +88,6 @@ export default async function ({ server, mon, battle, pts, check, ev, ai }) {
     return ai.chooseAiAction(x.st, "a", 0.5).action.move?.id;
   };
   eq("D3-fix106 S-a: 깨어 있는 잠꼬대만 있으면 잠꼬대", pick(LAX(["잠꼬대"])), "잠꼬대");
-  eq("D3-fix106 S-a: 비장의무기 하나면 비장의무기", pick(LAX(["비장의무기"])), "비장의무기");
+  eq("D3-fix106 S-a: 비장의무기 하나면 발버둥(8.5 B7, bbd68c4f)", pick(LAX(["비장의무기"])), bs.STRUGGLE_MOVE.id);
   eq("D3-fix106 S-a 대조: 연속 금지 거대해머만 남으면 발버둥", pick(TINK(["거대해머"]), (x) => x.turn("거대해머", "칼춤")), bs.STRUGGLE_MOVE.id);
 }

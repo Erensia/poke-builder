@@ -832,6 +832,16 @@ export function moveRestrictionOf(fighter: BattleFighterState, move: Move, state
   return undefined;
 }
 
+/**
+ * 비장의무기(usageCondition "all-other-moves-used")를 아직 못 쓰는가 — 다른 기술이 없거나, 안 쓴 것이 있거나, 배우지 않은 채 불려 나왔다.
+ * Showdown champions `onDisableMove`(선택)와 `onTry`(실행)의 공통 조건. 화면·AI·엔진이 모두 이 함수를 본다(8.5 B7).
+ */
+export function isLastResortLocked(fighter: BattleFighterState, move: Move): boolean {
+  if (move.usageCondition !== "all-other-moves-used") return false;
+  const others = Object.keys(fighter.remainingPp).filter((id) => id !== move.id);
+  return others.length === 0 || fighter.remainingPp[move.id] === undefined || !others.every((id) => fighter.usedMoveIds?.[id]);
+}
+
 /** 구멍파기·다이빙·공중날기·고스트다이브 등으로 숨은 상태(Showdown isSemiInvulnerable) — 필드의 회복·상태 면역을 받지 않는다(8.3 D3-fix-100) */
 export function isSemiInvulnerable(fighter: BattleFighterState): boolean {
   return !!(fighter.chargingMoveId && getMove(fighter.chargingMoveId)?.chargeHideType);
