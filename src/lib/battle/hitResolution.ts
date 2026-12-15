@@ -335,7 +335,7 @@ function defineResolveHit(c: HitCtx) {
     // 절반으로 줄이고 대전 중 1회만 발동하도록 소모 처리한다. 다단히트면 첫 타에서만 소모되고,
     // 이후 타수는 이미 소모된 상태라 다시 발동하지 않는다.
     const berryResult = getBerryDefenseResult(
-      // 대타가 맞을 때는 본체가 맞은 게 아니라 발동하지 않는다(Showdown !substitute || bypasssub — 소리 기술·틈새포착은 blockedBySubstitute가 거짓, 8.3 D3-fix-76 R1)
+      // 대타가 맞을 때는 본체가 맞은 게 아니라 발동하지 않는다(Showdown !substitute || bypasssub — 소리 기술·틈새포착·굳건한신념은 blockedBySubstitute가 거짓, 8.3 D3-fix-76 R1)
       c.defenderBerriesBlocked || (c.blockedBySubstitute && c.defender.substituteHp !== undefined) ? undefined : c.defenderItem,
       c.effectiveMove.type,
       c.typeEffectiveness,

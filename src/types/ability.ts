@@ -457,6 +457,8 @@ export interface Ability {
   statusMovePriorityBoost?: number;
   /** 틈새포착: 자신이 공격할 때 상대의 스크린(리플렉터/빛의장막)과 대타출동을 전부 무시한다. */
   bypassesScreensAndSubstitute?: boolean;
+  /** 굳건한신념: 자신이 쓰는 모든 기술이 상대의 대타출동을 지나간다(스크린·신비의부적·흰안개는 그대로). Showdown champions `stalwart` bypasssub. */
+  bypassesSubstitute?: boolean;
   /**
    * 천진: 데미지 계산에서 상대의 능력 랭크 변화를 전부 무시한다 — 공격할 때는 상대(방어측)의
    * 방어/특방 랭크를, 공격받을 때는 상대(공격측)의 공격/특공 랭크를 항상 0랭크로 취급한다.

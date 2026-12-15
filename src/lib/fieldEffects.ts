@@ -109,7 +109,7 @@ export function isMagicBounceReflectable(move: Move): boolean {
 
 /**
  * 대타가 이 기술의 상대 방향 효과를 막는가(8.3 D3-fix-45). Showdown은 `bypasssub` 플래그로 정한다 — 소리 기술·`bypassesSubstitute` 기술(도발·트집 등)·
- * 틈새포착은 대타를 무시한다. 엔진(직접 사용·매직미러 반사)과 AI가 같은 판정을 쓴다.
+ * 틈새포착·굳건한신념은 대타를 무시한다. 엔진(직접 사용·매직미러 반사)과 AI가 같은 판정을 쓴다.
  */
 export function substituteBlocksMove(
   move: Move,
@@ -120,7 +120,8 @@ export function substituteBlocksMove(
     target.substituteHp !== undefined &&
     !(move.classification ?? []).includes("소리") &&
     !move.bypassesSubstitute &&
-    !userAbility?.bypassesScreensAndSubstitute
+    !userAbility?.bypassesScreensAndSubstitute &&
+    !userAbility?.bypassesSubstitute
   );
 }
 
