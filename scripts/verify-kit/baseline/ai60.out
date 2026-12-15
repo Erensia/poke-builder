@@ -1,1 +1,1 @@
-{"battles":60,"results":{"aiVsRandom":{"a":55,"b":5,"draw":0,"timeout":0},"aiVsAi":{"a":6,"b":9,"draw":0,"timeout":0}},"avgTurnMs":21.1,"maxTurnMs":148.5,"nanScores":0}
+{"battles":60,"results":{"aiVsRandom":{"a":54,"b":6,"draw":0,"timeout":0},"aiVsAi":{"a":7,"b":8,"draw":0,"timeout":0}},"avgTurnMs":24.13,"maxTurnMs":140.7,"nanScores":0}
