@@ -112,3 +112,8 @@ export function consumeVolatileTurn(
   }
   return { active };
 }
+
+/** Showdown `trapped` 상태: 블록·검은눈빛·그림자꿰매기(meanLook)·물고버티기·배수의진이 함께 쓴다. 이미 있으면 새로 걸리지 않는다 */
+export function hasTrappedVolatile(state: VolatileConditionState): boolean {
+  return hasVolatile(state, "meanLook") || hasVolatile(state, "jawLock") || hasVolatile(state, "noRetreat");
+}
