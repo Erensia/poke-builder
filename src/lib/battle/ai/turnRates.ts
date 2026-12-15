@@ -377,11 +377,12 @@ export function turnsToKo(
     turns = hp - selfLoss <= 0 ? 1 : (hp - selfLoss + berryHp) / hp / base;
   }
   // 대타(대상): 대타 HP를 깨는 동안의 공격은 본체에 안 들어간다(넘친 데미지도 사라짐) — 그 턴 수만큼 더 걸린다.
-  // 틈새포착(대타 무시)이면 없음. 소리 기술의 대타 무시는 기술별이라 여기선 보지 않는다.
+  // 틈새포착·굳건한신념(대타 무시)이면 없음. 소리 기술의 대타 무시는 기술별이라 여기선 보지 않는다.
   const substitute = target.substituteHp ?? 0;
   // attackRate는 "현재 HP 대비"라 HP가 낮으면 한 방 데미지가 현재 HP로 잘린다 — 대타는 절대량(absoluteRate)으로 본다.
   const perTurn = absoluteRate !== undefined ? absoluteRate * target.maxHp : attackRate * hp;
-  if (substitute > 0 && perTurn > 0 && !abilityOf(attacker)?.bypassesScreensAndSubstitute) {
+  const attackerAbility = abilityOf(attacker);
+  if (substitute > 0 && perTurn > 0 && !attackerAbility?.bypassesScreensAndSubstitute && !attackerAbility?.bypassesSubstitute) {
     turns += Math.max(1, substitute / perTurn) / Math.max(actionFactor(attacker), 1e-9);
   }
   // 혼란(공격측): 혼란인 동안 행동의 1/3을 자멸로 날린다 — 남은 혼란 턴 t 안에서 잃는 턴 = min(t/3, 필요 턴/2).

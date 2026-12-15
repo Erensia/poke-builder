@@ -498,7 +498,7 @@ export interface Move {
   /**
    * 대타를 무시하는 소리가 아닌 기술에 표시한다(Showdown `bypasssub` — 8.3 D3-fix-45 R1). 도발·트집·사슬묶기·앙코르·헤롱헤롱·원한·안개제거·
    * 흑안개·스왑/복사 계열·저주·날려버리기 등. 소리 기술(classification "소리")은 전부 대타를 무시하므로 따로 표시하지 않는다.
-   * `substituteBlocksMove`(fieldEffects)가 소리·이 필드·틈새포착을 한 곳에서 판정한다.
+   * `substituteBlocksMove`(fieldEffects)가 소리·이 필드·틈새포착·굳건한신념을 한 곳에서 판정한다.
    */
   bypassesSubstitute?: boolean;
   /**
