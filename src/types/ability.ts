@@ -12,6 +12,8 @@ interface AbilityStatBoost {
 }
 
 export interface AbilityModifierCondition {
+  /** 공격자의 상태이상이 이 목록에 있을 때만 (독폭주) */
+  attackerStatusIn?: StatusCondition[];
   /** 이 위력 이하인 기술만 (테크니션: 60) */
   movePowerAtMost?: number;
   /** 기술 자신의 타입이 이 목록에 있을 때만 (모래의힘: 땅/바위/강철) */

@@ -932,6 +932,7 @@ function resolveDynamicMoveType(c: PreHitCtx) {
     defenderItem: c.defenderItem,
     defenderGrounded: isGrounded(c.state, c.defender, c.defenderAbility),
     attackerHpFraction: c.attacker.currentHp / c.attacker.maxHp,
+    attackerStatus: c.attacker.status.condition,
     defenderHpIsFull: c.defender.currentHp === c.defender.maxHp,
     defenderHasStatusCondition: c.defender.status.condition !== null,
     field: c.state.field,

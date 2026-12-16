@@ -1810,7 +1810,10 @@
   {
     "id": "독폭주",
     "name": "독폭주",
-    "description": "독·맹독 상태일 때 물리 기술의 위력이 2배가 된다."
+    "description": "독·맹독 상태일 때 물리 기술의 위력이 2배가 된다.",
+    "modifiers": [
+      { "scope": "offense", "multiplier": 2, "condition": { "moveCategoryIn": ["physical"], "attackerStatusIn": ["poison", "badly-poisoned"] } }
+    ]
   },
   {
     "id": "변색",
