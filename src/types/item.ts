@@ -135,8 +135,8 @@ export interface Item {
    */
   contactAttackerDamageDenominator?: number;
   /**
-   * 노말주얼 등 타입 젬 — 대전 중 처음 이 타입의 데미지 기술을 쓰면(명중 여부 무관, 사용하는
-   * 순간) 위력이 이 배율만큼 오르고 그 즉시 소모된다. 실크스카프류(moveTypeMultiplier)와 달리
+   * 노말주얼 등 타입 젬 — 이 타입의 데미지 기술이 처음 실제로 타격할 때(빗나감·방어·무효·실패면
+   * 남는다) 위력이 이 배율만큼 오르고 소모된다. 실크스카프류(moveTypeMultiplier)와 달리
    * "1회용"이라는 점이 다르다.
    */
   oneTimeGemMultiplier?: { type: PokemonType; multiplier: number };

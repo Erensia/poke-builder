@@ -1191,6 +1191,7 @@ function applyThiefAndSelfDestruct(c: HitCtx) {
     c.attackerAbility?.stealsItemOnDamagingHit &&
     !isFainted(c.attacker) &&
     !c.attacker.currentItemId &&
+    c.gemMultiplier === 1 && // 주얼을 쓴 행동에서는 못 훔친다(Showdown magician: source.volatiles.gem)
     isItemRemovable(c.defender, c.defenderAbility)
   ) {
     const stolenItem = getItem(c.defender.currentItemId!);
