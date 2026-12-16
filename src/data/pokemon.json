@@ -23894,6 +23894,16 @@
     "abilities": [
       "부유"
     ],
+    "megaEvolutions": [
+      {
+        "form": "라티아스-메가",
+        "megaStone": "라티아스나이트",
+        "types": ["드래곤", "에스퍼"],
+        "baseStats": { "hp": 80, "atk": 100, "def": 120, "spa": 140, "spd": 150, "spe": 110 },
+        "ability": "부유",
+        "weightKg": 52
+      }
+    ],
     "genderCategory": "female-only",
     "weightKg": 40,
     "learnset": [
@@ -23997,6 +24007,16 @@
     },
     "abilities": [
       "부유"
+    ],
+    "megaEvolutions": [
+      {
+        "form": "라티오스-메가",
+        "megaStone": "라티오스나이트",
+        "types": ["드래곤", "에스퍼"],
+        "baseStats": { "hp": 80, "atk": 130, "def": 100, "spa": 160, "spd": 120, "spe": 110 },
+        "ability": "부유",
+        "weightKg": 70
+      }
     ],
     "genderCategory": "male-only",
     "weightKg": 60,
@@ -24102,6 +24122,16 @@
       "타오르는불꽃"
     ],
     "hiddenAbility": "불꽃몸",
+    "megaEvolutions": [
+      {
+        "form": "히드런-메가",
+        "megaStone": "히드런나이트",
+        "types": ["불꽃", "강철"],
+        "baseStats": { "hp": 91, "atk": 120, "def": 106, "spa": 175, "spd": 141, "spe": 67 },
+        "ability": "꾸덕꾸덕굳기",
+        "weightKg": 570
+      }
+    ],
     "genderCategory": "both",
     "weightKg": 430,
     "learnset": [
@@ -24641,6 +24671,16 @@
     "abilities": [
       "유대변화"
     ],
+    "megaEvolutions": [
+      {
+        "form": "개굴닌자-메가",
+        "megaStone": "개굴닌자나이트",
+        "types": ["물", "악"],
+        "baseStats": { "hp": 72, "atk": 125, "def": 77, "spa": 133, "spd": 81, "spe": 142 },
+        "ability": "변환자재",
+        "weightKg": 40
+      }
+    ],
     "genderCategory": "male-only",
     "weightKg": 40,
     "learnset": [
@@ -24917,6 +24957,16 @@
       "사령탑"
     ],
     "hiddenAbility": "마중물",
+    "megaEvolutions": [
+      {
+        "form": "싸리용-메가",
+        "megaStone": "싸리용나이트",
+        "types": ["드래곤", "물"],
+        "baseStats": { "hp": 68, "atk": 65, "def": 90, "spa": 135, "spd": 125, "spe": 92 },
+        "ability": "특상",
+        "weightKg": 24
+      }
+    ],
     "cosmeticForms": [
       {
         "id": "curly",
