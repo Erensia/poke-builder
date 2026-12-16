@@ -888,6 +888,8 @@ export interface Move {
    * 예: "부리를 가열시켰다!"). runTurn의 turnStartAnnouncements에 포켓몬 이름을 붙여 push한다.
    */
   turnStartUserAnnouncement?: string;
+  /** 힘껏펀치: 이 기술을 고른 턴, 쓰기 전에 피해 기술을 몸(대타 제외)에 맞으면 집중이 흐트러져 기술이 나가지 않고, 풀죽음도 걸리지 않는다 */
+  losesFocusWhenHit?: boolean;
   /**
    * 마법가루(Magic Powder): 명중 시 상대의 타입을 이 타입 하나로 통째로 덮어쓴다(숲의저주의
    * addsTypeToTarget이 "추가"인 것과 달리 이건 "치환"). BattleFighterState.types를 [이 타입]으로

@@ -2364,6 +2364,8 @@
     "priority": -3,
     "priorityDisplay": "+5 / -3",
     "effect": "기술을 고른 턴의 맨 처음에 우선도 +5로 정신을 집중하고, 같은 턴 우선도 -3으로 강력한 펀치를 날린다. 펀치가 나가기 전에 데미지를 주는 기술에 맞으면 실패한다.",
+    "losesFocusWhenHit": true,
+    "turnStartUserAnnouncement": "정신을 집중하고 있다!",
     "tags": [
       "정신 집중",
       "펀치",

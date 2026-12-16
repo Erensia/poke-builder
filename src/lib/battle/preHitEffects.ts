@@ -533,6 +533,8 @@ function checkActionBlockers(c: PreHitCtx) {
   if (c.attacker.status.condition === "paralysis" && c.random() < PARALYSIS_ACTION_FAIL_CHANCE) {
     return { value: c.blocked("status", 0, { blockedByStatus: "paralysis" }) };
   }
+  // 힘껏펀치: BeforeMove 이벤트가 다 끝난 뒤의 beforeMoveCallback(Showdown) — 쓰기 전에 몸에 피해를 받았으면 기술이 나가지 않는다
+  if (c.attacker.focusPunch === "lost") return { value: c.blocked("focusLost") };
 
   // 구애 + 흉내쟁이 → 충전(8.3 D3-fix-104): 잠금은 흉내쟁이라 2턴째의 저장된 기술은 실패한다(Showdown choicelock.onBeforeMove, PP 없음)
   if (c.releasingCharge) {

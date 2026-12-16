@@ -532,6 +532,7 @@ function defineDamageHelpers(c: HitCtx) {
     }
     // 분노의주먹(Move.rageFistPower)용: 이 포켓몬이 기술로 데미지를 받은 누적 횟수(다단히트는 타수만큼).
     if (amount > 0) {
+      if (c.defender.focusPunch === "focusing") c.defender.focusPunch = "lost";
       c.defender.timesHitByMoves = (c.defender.timesHitByMoves ?? 0) + 1;
     }
     // 일루전(§6-1): 기술 데미지를 실제로 받는 순간 위장이 풀린다. 다단히트면 첫 타에서만 로그를 낸다.

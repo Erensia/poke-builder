@@ -84,6 +84,7 @@ export function ActionMainLineHead({ action, actorName, defenderName, headDamage
       {action.blockedReason === "moveRestricted" && "!"}
       {action.blockedReason === "status" && action.blockedByStatus === undefined && " — 상태이상으로 행동 불가"}
       {action.blockedReason === "flinch" && " — 풀이 죽어서 움직일 수 없었다!"}
+      {action.blockedReason === "focusLost" && " — 집중이 흐트러져 움직일 수 없었다!"}
       {action.blockedReason === "recharge" && " — 반동으로 움직일 수 없었다!"}
       {action.blockedReason === "confusion" &&
         ` — 자기자신을 공격했다! (${actorHp(action.selfDamage)} 데미지)`}
