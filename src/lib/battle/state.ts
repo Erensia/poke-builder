@@ -148,6 +148,8 @@ export interface BattleFighterState {
    * runTurn이 0으로 초기화한다. 대타로 흡수된 데미지는 포함하지 않는다.
    */
   damageTakenThisTurn?: { physical: number; special: number };
+  /** 힘껏펀치를 고른 턴: focusing = 집중 중, lost = 쓰기 전에 몸에 피해를 받아 집중이 흐트러짐. 매 턴 시작에 지운다 */
+  focusPunch?: "focusing" | "lost";
   /**
    * 멸망의노래 카운트(F-4). 걸리면 3, 매 턴 종료 시 로그를 찍고 1씩 줄어들며, 0에서 다음 감소
    * 시점에 HP가 0이 된다. undefined면 안 걸린 상태.

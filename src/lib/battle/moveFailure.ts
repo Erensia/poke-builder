@@ -12,6 +12,7 @@ import { type ActionLogEntry, type ActionBlockReason } from "@/types/battle";
 const FAILED_BLOCK_REASONS: ReadonlySet<ActionBlockReason> = new Set<ActionBlockReason>([
   "status",
   "flinch",
+  "focusLost",
   "confusion",
   "psychicFieldPriority",
   "queenlyMajesty",

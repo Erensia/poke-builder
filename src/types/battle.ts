@@ -57,6 +57,7 @@ export interface DropReactionRise {
 export type ActionBlockReason =
   | "status"
   | "flinch"
+  | "focusLost"
   | "recharge"
   | "confusion"
   | "attract"

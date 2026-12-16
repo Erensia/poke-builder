@@ -842,7 +842,7 @@ function statusCureAndVolatile(c: MirroredCtx) {
       )
         continue;
       // 정신력: 풀죽음 자체에 면역이라 발동 시도 자체가 무산된다(본가 규칙 — 확률 판정까지 가지 않음)
-      if (effect.volatile === "flinch" && effect.target !== "self" && c.defenderAbility?.immuneToFlinch) continue;
+      if (effect.volatile === "flinch" && effect.target !== "self" && (c.defenderAbility?.immuneToFlinch || c.defender.focusPunch)) continue;
       // 아로마베일: 방어측이 이 특성이면 헤롱헤롱·도발이 걸리지 않는다(마음을 옭아매는 기술 차단).
       if (
         effect.target !== "self" &&
@@ -1191,7 +1191,8 @@ function bindingAndFlinch(c: MirroredCtx) {
     c.isDamaging &&
     c.damage > 0 &&
     !isFainted(c.defender) &&
-    !c.defenderAbility?.immuneToFlinch
+    !c.defenderAbility?.immuneToFlinch &&
+    !c.defender.focusPunch
   ) {
     for (let i = 0; i < c.bodyHitCount; i++) if (c.random() * 100 < extraFlinchChance) extraFlinchRolled = true;
   }
