@@ -514,6 +514,7 @@ function computeOffense(c: SlotMatchupCtx) {
     defenderItem: c.defenderItem,
     // 매치업 페이지는 가정 토글로 넘긴다(생략하면 풀피/상태이상 없음). 특성 HP 조건은 abilityHpFraction 우선.
     attackerHpFraction: c.abilityHpFraction ?? c.attackerHpFraction,
+    attackerStatus: c.attackerStatus,
     defenderHpIsFull: c.defenderHpIsFull,
     defenderHasStatusCondition: c.defenderHasStatusCondition,
     field: c.field,
@@ -1055,7 +1056,7 @@ export function computeSoloOffensePower(
     fieldAdjustedMove,
     [],
     undefined,
-    { weather: effectiveWeather, field, attackerHpFraction: abilityHpFraction ?? attackerHpFraction, attackerItem, attackerSpeciesId: attackerSlot.pokemonId ?? undefined },
+    { weather: effectiveWeather, field, attackerHpFraction: abilityHpFraction ?? attackerHpFraction, attackerStatus, attackerItem, attackerSpeciesId: attackerSlot.pokemonId ?? undefined },
   );
   // 테크니션은 솔라빔 반감보다 먼저 판정(evaluateSlotMatchup과 같게, 8.3 D3-fix-65)
   const abilityOffenseMultiplier =

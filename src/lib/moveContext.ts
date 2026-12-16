@@ -4,6 +4,7 @@ import type { Move } from "../types/move";
 import type { PokemonType } from "../types/pokemon-type";
 import type { WeatherKind } from "../types/weather";
 import type { FieldKind } from "../types/field";
+import type { StatusCondition } from "../types/status";
 import { resolveAbilityOffense, resolveAbilityDefense, resolveStabMultiplier } from "./abilityModifiers";
 import { getEffectiveness } from "./typeEffectiveness";
 import { needsLivingTarget } from "./fieldEffects";
@@ -49,6 +50,8 @@ interface MoveContextOptions {
   defenderItem?: Item;
   /** 맹화·급류·심록·벌레의알림(HP 1/3 이하 조건)용. 안 넘기면 풀피로 간주 */
   attackerHpFraction?: number;
+  /** 독폭주(공격측 상태이상 조건)용. 안 넘기면 상태이상 없음으로 간주 */
+  attackerStatus?: StatusCondition | null;
   /** 멀티스케일(HP 풀피 조건)용. 안 넘기면 풀피로 간주 */
   defenderHpIsFull?: boolean;
   /** 이상한비늘(상태이상 조건)용. 안 넘기면 상태이상 없음으로 간주 */
@@ -74,8 +77,8 @@ export function resolveMoveContext(
 ): MoveContext {
   // 원격(Showdown longreach.onModifyMove): 접촉 판정을 지운다. 엔진 피해·평가기·AI가 모두 이 함수를 지나고, 셸암즈의 물리 판정보다도 뒤다(8.3 D3-fix-98)
   if (attackerAbility?.movesIgnoreContact && move.makesContact) move = { ...move, makesContact: false };
-  const { weather, defenderItem, attackerHpFraction, defenderHpIsFull = true, defenderHasStatusCondition = false, field, defenderGrounded, attackerItem, attackerSpeciesId } = options;
-  const abilityOffense = resolveAbilityOffense(attackerAbility, move, weather, attackerHpFraction);
+  const { weather, defenderItem, attackerHpFraction, defenderHpIsFull = true, defenderHasStatusCondition = false, field, defenderGrounded, attackerItem, attackerSpeciesId, attackerStatus } = options;
+  const abilityOffense = resolveAbilityOffense(attackerAbility, move, weather, attackerHpFraction, attackerStatus);
   const effectiveMove = abilityOffense.overrideMoveType ? { ...move, type: abilityOffense.overrideMoveType } : move;
 
   // 페어리오라(오라): 공격측·방어측 중 한쪽이라도 이 특성을 지녔고, 이 기술의 (타입 변경 반영 후)
