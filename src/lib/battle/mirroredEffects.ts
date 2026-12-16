@@ -49,6 +49,8 @@ interface MirroredMoveEffectsInput {
   defenderBerriesBlocked: boolean;
   attackerBerriesBlocked: boolean;
   blockedByProtect: boolean;
+  /** 이 행동에서 쓴 타입 젬 — 쓴 행동에서는 도구를 못 훔친다(Showdown covet: source.volatiles.gem) */
+  ateGemItemName: string | undefined;
   sheerForceAbilityName: string | undefined;
   isDamaging: boolean;
   selfCuredStatus: StatusCondition | null | undefined;
@@ -88,6 +90,8 @@ interface MirroredCtx {
   defenderBerriesBlocked: boolean;
   attackerBerriesBlocked: boolean;
   blockedByProtect: boolean;
+  /** 이 행동에서 쓴 타입 젬 — 쓴 행동에서는 도구를 못 훔친다(Showdown covet: source.volatiles.gem) */
+  ateGemItemName: string | undefined;
   sheerForceAbilityName: string | undefined;
   isDamaging: boolean;
   selfCuredStatus: StatusCondition | null | undefined;
@@ -1514,7 +1518,7 @@ function miscMoveEffects(c: MirroredCtx) {
       c.itemEffect = { kind: "knockOff", itemName: item.name };
       c.defender.currentItemId = null;
       c.defender.choiceLockedMoveId = undefined;
-    } else if (c.effectiveMove.stealsTargetItem && !c.attacker.currentItemId && !isOwnMegaStone(c.attacker.slot.pokemonId, item.id)) {
+    } else if (c.effectiveMove.stealsTargetItem && !c.attacker.currentItemId && !c.ateGemItemName && !isOwnMegaStone(c.attacker.slot.pokemonId, item.id)) {
       // 훔치는 쪽의 종 스톤은 못 받는다(Showdown thief·covet singleEvent TakeItem(source)). 매지션은 이 판정이 없다(hitResolution).
       c.itemEffect = { kind: "steal", itemName: item.name };
       c.attacker.currentItemId = item.id;
@@ -2008,6 +2012,7 @@ export function resolveMirroredMoveEffects(input: MirroredMoveEffectsInput) {
   c.defenderBerriesBlocked = input.defenderBerriesBlocked;
   c.attackerBerriesBlocked = input.attackerBerriesBlocked;
   c.blockedByProtect = input.blockedByProtect;
+  c.ateGemItemName = input.ateGemItemName;
   c.sheerForceAbilityName = input.sheerForceAbilityName;
   c.isDamaging = input.isDamaging;
   c.selfCuredStatus = input.selfCuredStatus;
