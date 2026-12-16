@@ -141,7 +141,8 @@ function resolveIn(from: Record<string, string>, pokemon: Pokemon, opts: SpriteF
     pokemon.megaEvolutions?.find((m) => m.form === opts.activeMegaForm) ??
     findMegaFormByStone(pokemon, opts.item ?? null);
   if (mega) {
-    const hit = find(megaFormFullName(mega));
+    const cf = pickCosmeticForm(pokemon, opts.cosmeticForm);
+    const hit = (cf && find(`${megaFormFullName(mega)}(${cf.label})`)) ?? find(megaFormFullName(mega));
     if (hit) return hit;
   }
 

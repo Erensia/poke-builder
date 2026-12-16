@@ -1233,5 +1233,29 @@
     "description": "상대에게 공격받으면 곧바로 교체된다. 사용 후 사라진다.",
     "category": "held-item",
     "exitsFieldOnHit": true
+  },
+  {
+    "id": "라티아스나이트",
+    "name": "라티아스나이트",
+    "description": "",
+    "category": "mega-stone"
+  },
+  {
+    "id": "라티오스나이트",
+    "name": "라티오스나이트",
+    "description": "",
+    "category": "mega-stone"
+  },
+  {
+    "id": "히드런나이트",
+    "name": "히드런나이트",
+    "description": "",
+    "category": "mega-stone"
+  },
+  {
+    "id": "싸리용나이트",
+    "name": "싸리용나이트",
+    "description": "",
+    "category": "mega-stone"
   }
 ]

@@ -222,7 +222,7 @@ for (const p of POKEMON) {
   if (!baseOk) warn(`sprite: 포켓몬 "${p.id}" 기본 스프라이트 없음 (매니페스트 키 "${norm(p.id)}")`);
 
   for (const mega of p.megaEvolutions ?? [])
-    if (!allowM.has(mega.form) && !manifestHas(megaKey(mega.form)))
+    if (!allowM.has(mega.form) && !manifestHas(megaKey(mega.form)) && !(p.cosmeticForms?.length && p.cosmeticForms.every((f) => manifestHas(`${megaKey(mega.form)}(${f.label})`))))
       warn(`sprite: 메가폼 "${mega.form}" 없음 (매니페스트 키 "${norm(megaKey(mega.form))}")`);
 
   // 기준(standard)이 아닌 폼 변종·크기·겉모습은 전용 파일이 있어야 한다
