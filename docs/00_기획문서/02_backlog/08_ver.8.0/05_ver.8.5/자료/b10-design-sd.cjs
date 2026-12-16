@@ -10,7 +10,7 @@ const S = [
   ["3 대타가 대신 맞음", "Lucario", "Steadfast", FP, "Whimsicott", "Prankster", B, { sub: 60 }, [[0, 1]]],
   ["4 상대 기술이 빗나감", "Lucario", "Steadfast", FP, "Whimsicott", "Prankster", B, { miss: 1 }, [[0, 1]]],
   ["5 상대 기술이 무효(고스트)", "Gengar", "Cursed Body", FP, "Whimsicott", "Prankster", B, {}, [[0, 1]]],
-  ["6 기습(풀죽음 시도) + 불굴의마음", "Lucario", "Steadfast", FP, "Whimsicott", "Prankster", B, {}, [[0, 2]]],
+  ["6 속이기(풀죽음 시도) + 불굴의마음", "Lucario", "Steadfast", FP, "Whimsicott", "Prankster", B, {}, [[0, 2]]],
   ["7 맞은 다음 턴 분함의발구르기", "Lucario", "Steadfast", FP, "Whimsicott", "Prankster", B, {}, [[0, 1], [1, 0]]],
   ["7b (대조) 성공한 다음 턴 분함의발구르기", "Lucario", "Steadfast", FP, "Whimsicott", "Prankster", B, {}, [[0, 0], [1, 0]]],
   ["8 카운터(−5)보다 먼저 나감", "Lucario", "Steadfast", FP, "Whimsicott", "Prankster", B, {}, [[0, 3]]],

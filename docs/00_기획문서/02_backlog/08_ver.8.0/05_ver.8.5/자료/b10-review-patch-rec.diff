@@ -1,0 +1,181 @@
+diff --git a/src/components/turnLog/actionMainLineParts.tsx b/src/components/turnLog/actionMainLineParts.tsx
+index 6c969a14..35879a3e 100644
+--- a/src/components/turnLog/actionMainLineParts.tsx
++++ b/src/components/turnLog/actionMainLineParts.tsx
+@@ -84,6 +84,7 @@ export function ActionMainLineHead({ action, actorName, defenderName, headDamage
+       {action.blockedReason === "moveRestricted" && "!"}
+       {action.blockedReason === "status" && action.blockedByStatus === undefined && " — 상태이상으로 행동 불가"}
+       {action.blockedReason === "flinch" && " — 풀이 죽어서 움직일 수 없었다!"}
++      {action.blockedReason === "focusLost" && " — 집중이 흐트러져 움직일 수 없었다!"}
+       {action.blockedReason === "recharge" && " — 반동으로 움직일 수 없었다!"}
+       {action.blockedReason === "confusion" &&
+         ` — 자기자신을 공격했다! (${actorHp(action.selfDamage)} 데미지)`}
+diff --git a/src/data/moves.json b/src/data/moves.json
+index 558f708c..6c8bcc22 100644
+--- a/src/data/moves.json
++++ b/src/data/moves.json
+@@ -2364,6 +2364,8 @@
+     "priority": -3,
+     "priorityDisplay": "+5 / -3",
+     "effect": "기술을 고른 턴의 맨 처음에 우선도 +5로 정신을 집중하고, 같은 턴 우선도 -3으로 강력한 펀치를 날린다. 펀치가 나가기 전에 데미지를 주는 기술에 맞으면 실패한다.",
++    "losesFocusWhenHit": true,
++    "turnStartUserAnnouncement": "정신을 집중하고 있다!",
+     "tags": [
+       "정신 집중",
+       "펀치",
+diff --git a/src/lib/battle/fling.ts b/src/lib/battle/fling.ts
+index 98854488..bda78d86 100644
+--- a/src/lib/battle/fling.ts
++++ b/src/lib/battle/fling.ts
+@@ -38,7 +38,7 @@ export function applyFlingEffect(
+   }
+   if (item.flingFlinches) {
+     // 풀죽음은 상대가 이번 턴 아직 행동하지 않았을 때만 의미가 있다(정신력은 면역)
+-    if (!attackerMovedFirst || defenderAbility?.immuneToFlinch) return undefined;
++    if (!attackerMovedFirst || defenderAbility?.immuneToFlinch || defender.focusPunch) return undefined;
+     defender.volatile = inflictVolatile(defender.volatile, "flinch");
+     return { flinched: true };
+   }
+diff --git a/src/lib/battle/hitResolution.ts b/src/lib/battle/hitResolution.ts
+index d3a47f48..d6182735 100644
+--- a/src/lib/battle/hitResolution.ts
++++ b/src/lib/battle/hitResolution.ts
+@@ -532,6 +532,7 @@ function defineDamageHelpers(c: HitCtx) {
+     }
+     // 분노의주먹(Move.rageFistPower)용: 이 포켓몬이 기술로 데미지를 받은 누적 횟수(다단히트는 타수만큼).
+     if (amount > 0) {
++      if (c.defender.focusPunch === "focusing") c.defender.focusPunch = "lost";
+       c.defender.timesHitByMoves = (c.defender.timesHitByMoves ?? 0) + 1;
+     }
+     // 일루전(§6-1): 기술 데미지를 실제로 받는 순간 위장이 풀린다. 다단히트면 첫 타에서만 로그를 낸다.
+diff --git a/src/lib/battle/mirroredEffects.ts b/src/lib/battle/mirroredEffects.ts
+index 8c9664e3..9bc887db 100644
+--- a/src/lib/battle/mirroredEffects.ts
++++ b/src/lib/battle/mirroredEffects.ts
+@@ -842,7 +842,7 @@ function statusCureAndVolatile(c: MirroredCtx) {
+       )
+         continue;
+       // 정신력: 풀죽음 자체에 면역이라 발동 시도 자체가 무산된다(본가 규칙 — 확률 판정까지 가지 않음)
+-      if (effect.volatile === "flinch" && effect.target !== "self" && c.defenderAbility?.immuneToFlinch) continue;
++      if (effect.volatile === "flinch" && effect.target !== "self" && (c.defenderAbility?.immuneToFlinch || c.defender.focusPunch)) continue;
+       // 아로마베일: 방어측이 이 특성이면 헤롱헤롱·도발이 걸리지 않는다(마음을 옭아매는 기술 차단).
+       if (
+         effect.target !== "self" &&
+@@ -1191,7 +1191,8 @@ function bindingAndFlinch(c: MirroredCtx) {
+     c.isDamaging &&
+     c.damage > 0 &&
+     !isFainted(c.defender) &&
+-    !c.defenderAbility?.immuneToFlinch
++    !c.defenderAbility?.immuneToFlinch &&
++    !c.defender.focusPunch
+   ) {
+     for (let i = 0; i < c.bodyHitCount; i++) if (c.random() * 100 < extraFlinchChance) extraFlinchRolled = true;
+   }
+diff --git a/src/lib/battle/moveFailure.ts b/src/lib/battle/moveFailure.ts
+index eee47bd3..6775b37d 100644
+--- a/src/lib/battle/moveFailure.ts
++++ b/src/lib/battle/moveFailure.ts
+@@ -12,6 +12,7 @@ import { type ActionLogEntry, type ActionBlockReason } from "@/types/battle";
+ const FAILED_BLOCK_REASONS: ReadonlySet<ActionBlockReason> = new Set<ActionBlockReason>([
+   "status",
+   "flinch",
++  "focusLost",
+   "confusion",
+   "psychicFieldPriority",
+   "queenlyMajesty",
+diff --git a/src/lib/battle/preHitEffects.ts b/src/lib/battle/preHitEffects.ts
+index 5798ec50..bdb796b1 100644
+--- a/src/lib/battle/preHitEffects.ts
++++ b/src/lib/battle/preHitEffects.ts
+@@ -533,6 +533,8 @@ function checkActionBlockers(c: PreHitCtx) {
+   if (c.attacker.status.condition === "paralysis" && c.random() < PARALYSIS_ACTION_FAIL_CHANCE) {
+     return { value: c.blocked("status", 0, { blockedByStatus: "paralysis" }) };
+   }
++  // 힘껏펀치: BeforeMove 이벤트가 다 끝난 뒤의 beforeMoveCallback(Showdown) — 쓰기 전에 몸에 피해를 받았으면 기술이 나가지 않는다
++  if (c.attacker.focusPunch === "lost") return { value: c.blocked("focusLost") };
+ 
+   // 구애 + 흉내쟁이 → 충전(8.3 D3-fix-104): 잠금은 흉내쟁이라 2턴째의 저장된 기술은 실패한다(Showdown choicelock.onBeforeMove, PP 없음)
+   if (c.releasingCharge) {
+diff --git a/src/lib/battle/runTurn.ts b/src/lib/battle/runTurn.ts
+index 3fdfbd7a..ac82327f 100644
+--- a/src/lib/battle/runTurn.ts
++++ b/src/lib/battle/runTurn.ts
+@@ -191,6 +191,7 @@ export function runTurn(
+   // 미러코트/카운터/앙갚음/메탈버스트용 — 이번 턴 받은 카테고리별 데미지 누적기를 0으로 초기화한다(F-1).
+   state.a.damageTakenThisTurn = { physical: 0, special: 0 };
+   state.b.damageTakenThisTurn = { physical: 0, special: 0 };
++  state.a.focusPunch = state.b.focusPunch = undefined;
+   if (state.turnNumber !== 1) state.a.usedItemThisTurn = state.b.usedItemThisTurn = false; // Showdown `turn !== 1` — 배틀 시작 소비(시드 등)는 1턴 말에 줍힌다
+   // 질투의불꽃용 — 이번 턴이 시작된 시점의 랭크를 스냅샷해 둔다(턴 중 랭크가 올랐는지 판정).
+   state.a.statStagesAtTurnStart = { ...state.a.stages };
+@@ -229,14 +230,6 @@ export function runTurn(
+     }
+   }
+ 
+-  // 부리캐논(정신 집중류): 이 기술을 고른 턴 시작 시 "…은(는) 부리를 가열시켰다!"를 알린다.
+-  for (const [key, mv] of [["a", moveA], ["b", moveB]] as const) {
+-    if (mv.turnStartUserAnnouncement && !isFainted(state[key]) && !didSwitch[key]) {
+-      const nm = getPokemon(state[key].slot.pokemonId)?.name ?? "포켓몬";
+-      turnStartAnnouncements.push(`${nm}${eunNeun(nm)} ${mv.turnStartUserAnnouncement}`);
+-    }
+-  }
+-
+   // 스피드(마비·구애스카프/검은철구·엽록소류·곡예)와 우선도(그래스슬라이더류·짓궂은마음·질풍날개)는
+   // 배틀 AI의 speed_order 예측과 공유하는 turnOrderInputs에서 조립한다(턴 시작 시점 기준).
+   const actorA = buildTurnOrderActor(state, state.a, moveA);
+@@ -269,6 +262,17 @@ export function runTurn(
+   const order: [FighterKey, FighterKey] = firstIsA ? ["a", "b"] : ["b", "a"];
+   const moves: Record<FighterKey, Move> = { a: moveA, b: moveB };
+ 
++  // 부리캐논·힘껏펀치(정신 집중류): 이 기술을 고른 턴 시작 시 "…은(는) 부리를 가열시켰다!"를 알린다. 빠른 쪽부터(Showdown priorityChargeMove), 일루전이면 위장한 이름으로.
++  for (const key of order) {
++    const mv = moves[key];
++    if (isFainted(state[key]) || didSwitch[key]) continue;
++    if (mv.losesFocusWhenHit) state[key].focusPunch = "focusing";
++    if (mv.turnStartUserAnnouncement) {
++      const nm = getPokemon(state[key].illusionAs ?? state[key].slot.pokemonId)?.name ?? "포켓몬";
++      turnStartAnnouncements.push(`${nm}${eunNeun(nm)} ${mv.turnStartUserAnnouncement}`);
++    }
++  }
++
+   // 이번 턴 처리 컨텍스트. 유턴류 자체 교체(§7-2)로 턴 중간에 멈췄다가 resumeTurn으로 이어갈 때
+   // 그대로 넘겨받는다. 직렬화하지 않고 JS 메모리에만 들고 다닌다(random·Move 객체 포함).
+   const ctx: RunTurnContext = {
+diff --git a/src/lib/battle/state.ts b/src/lib/battle/state.ts
+index 69fa1ec0..cbcd919b 100644
+--- a/src/lib/battle/state.ts
++++ b/src/lib/battle/state.ts
+@@ -148,6 +148,8 @@ export interface BattleFighterState {
+    * runTurn이 0으로 초기화한다. 대타로 흡수된 데미지는 포함하지 않는다.
+    */
+   damageTakenThisTurn?: { physical: number; special: number };
++  /** 힘껏펀치를 고른 턴: focusing = 집중 중, lost = 쓰기 전에 몸에 피해를 받아 집중이 흐트러짐. 매 턴 시작에 지운다 */
++  focusPunch?: "focusing" | "lost";
+   /**
+    * 멸망의노래 카운트(F-4). 걸리면 3, 매 턴 종료 시 로그를 찍고 1씩 줄어들며, 0에서 다음 감소
+    * 시점에 HP가 0이 된다. undefined면 안 걸린 상태.
+diff --git a/src/types/battle.ts b/src/types/battle.ts
+index fbf950cf..d3168632 100644
+--- a/src/types/battle.ts
++++ b/src/types/battle.ts
+@@ -57,6 +57,7 @@ export interface DropReactionRise {
+ export type ActionBlockReason =
+   | "status"
+   | "flinch"
++  | "focusLost"
+   | "recharge"
+   | "confusion"
+   | "attract"
+diff --git a/src/types/move.ts b/src/types/move.ts
+index fc9de893..ee8879d6 100644
+--- a/src/types/move.ts
++++ b/src/types/move.ts
+@@ -888,6 +888,8 @@ export interface Move {
+    * 예: "부리를 가열시켰다!"). runTurn의 turnStartAnnouncements에 포켓몬 이름을 붙여 push한다.
+    */
+   turnStartUserAnnouncement?: string;
++  /** 힘껏펀치: 이 기술을 고른 턴, 쓰기 전에 피해 기술을 몸(대타 제외)에 맞으면 집중이 흐트러져 기술이 나가지 않고, 풀죽음도 걸리지 않는다 */
++  losesFocusWhenHit?: boolean;
+   /**
+    * 마법가루(Magic Powder): 명중 시 상대의 타입을 이 타입 하나로 통째로 덮어쓴다(숲의저주의
+    * addsTypeToTarget이 "추가"인 것과 달리 이건 "치환"). BattleFighterState.types를 [이 타입]으로
