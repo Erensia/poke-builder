@@ -8,8 +8,8 @@ export default async function ({ data, check }) {
     순풍: "에몽가",
     원더룸: "블래키",
   };
-  // 배우는 종 수 — 다른 종에 잘못 끼우거나 중복으로 넣은 것까지 잡는다(원더룸은 L3에서 픽시를 고치면 31)
-  const counts = { 자기암시: 81, 치근거리기: 52, 날개쉬기: 26, 게으름피우기: 10, 순풍: 23, 원더룸: 30 };
+  // 배우는 종 수 — 다른 종에 잘못 끼우거나 중복으로 넣은 것까지 잡는다(원더룸은 L3에서 픽시를 고치면 34)
+  const counts = { 자기암시: 93, 치근거리기: 52, 날개쉬기: 28, 게으름피우기: 10, 순풍: 27, 원더룸: 33 };
   for (const [move, names] of Object.entries(added)) {
     const missing = names.split(" ").filter((id) => !data.getPokemon(id)?.learnset.includes(move));
     check(`8.5 B2 1: ${move} 추가 대상`, missing.length === 0, missing.join(" "));

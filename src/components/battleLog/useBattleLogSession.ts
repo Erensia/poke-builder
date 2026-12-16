@@ -1,3 +1,4 @@
+import { duplicateSpecies } from "../../lib/dexOrder";
 import { useEffect, useState } from "react";
 import { buildRandomPartyFromSlots } from "../../lib/randomSlotParty";
 import { useBattleAi } from "./useBattleAi";
@@ -82,7 +83,7 @@ export function useBattleLogSession(mode: BattleMode) {
   }
   function loadRandomSample(side: Side) {
     // 기본 샘플 + 쓸 수 있는 내 샘플(3.1 S2)에서 무작위로 고른다
-    const pool = [...SAMPLE_PARTIES, ...mySamples.samples.filter(isUsableSample)];
+    const pool = [...SAMPLE_PARTIES, ...mySamples.samples.filter((s) => isUsableSample(s) && !duplicateSpecies(s.slots).length)];
     loadSample(side, pool[Math.floor(Math.random() * pool.length)]);
   }
   /** 저장 슬롯 프리셋 조합 랜덤 파티(2.2 B6) — 저장 파티·슬롯 프리셋 원본은 그대로, 사본만 진영에 채운다 */

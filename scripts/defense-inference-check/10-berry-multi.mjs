@@ -33,9 +33,9 @@ export default async function ({ server, trials, data, inf, ev, stat, form, fm, 
     console.log(`자뭉열매 왕복 ${ok}/${tried} 통과 · 열매를 빼면 어긋나는 경우 ${dropped}건`);
     if (tried < 10) fail("자뭉열매 왕복 시행 부족");
     if (dropped === 0) fail("열매를 빼도 항상 맞으면 열매가 쓰이는지 알 수 없음");
-    // 절반 초과 입력: 100% → 70%에 열매를 켜면 어떤 HP로도 불가능
+    // 절반 초과 입력: 100% → 80%에 열매를 켜면 어떤 HP로도 불가능
     const sample = slot(pick(species).id);
-    const impossible = inf.inferDefense({ attacker: slot(pick(species).id, { points: pts({ atk: 32, spa: 32 }) }), defender: sample, observations: [{ move: pick(usable), critical: false, before: 100, after: 70, endTurn: ["sitrus"] }] });
+    const impossible = inf.inferDefense({ attacker: slot(pick(species).id, { points: pts({ atk: 32, spa: 32 }) }), defender: sample, observations: [{ move: pick(usable), critical: false, before: 100, after: 80, endTurn: ["sitrus"] }] });
     if (impossible?.status === "ok") fail("절반 초과로 맞은 줄에 자뭉열매를 켰는데 가능으로 나옴");
     // 메가진화하는 포켓몬은 메가스톤을 들어 도구 효과(자뭉열매·먹다남은음식)가 무시된다 — 켜든 안 켜든 결과가 같다
     const megaSpecies = data.POKEMON.find((p) => p.megaEvolutions?.length);
