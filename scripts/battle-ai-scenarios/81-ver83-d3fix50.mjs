@@ -1,5 +1,5 @@
 // 8.3 D3-fix-50 (E8-32) 프레셔 PP 차감 정합. 설계 `8.3-D3-fix50-프레셔설계.md` §4, 검수 `…-검수.md`(515종 전수 실측 `fix50-review-run.cjs`).
-// 추가 차감 = 기술이 겨냥하는 상대 편 프레셔 수: 자기·자기편 진영·아군 대상은 0(면제 76종 `pressureExempt`), 상대·필드는 1, `mustpressure` 4종은 1, 저주는 비고스트 0.
+// 추가 차감 = 기술이 겨냥하는 상대 편 프레셔 수: 자기·자기편 진영·아군 대상은 0(면제 77종 `pressureExempt`), 상대·필드는 1, `mustpressure` 4종은 1, 저주는 비고스트 0.
 import { readFileSync } from "node:fs";
 export default async function ({ server, data, mon, battle, pts, check }) {
   const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
@@ -84,16 +84,16 @@ export default async function ({ server, data, mon, battle, pts, check }) {
     return bad.length === 0 ? true : bad.join(" | ");
   });
   // ── 10 데이터 대조 ──
-  const EXEMPT76 = ("토치카 소울비트 성장 킹실드 배수의진 방어 니들가드 볼가득넣기 희망사항 녹기 고속이동 사이드체인지 망각술 아쿠아링 배턴터치 배북 벌크업 명상 충전 똬리틀기 흉내쟁이 코스믹파워 코튼가드 길동무 판별 그림자분신 용의춤 버티기 기충전 날따름 치유소원 뿌리박기 철벽 전자부유 작아지기 달빛 아침햇살 나쁜음모 파워트릭 나비춤 분노가루 HP회복 리사이클 잠자기 회생의기도 록커트 날개쉬기 꼬리자르기 껍질깨기 농성 게으름피우기 잠꼬대 비축하기 대타출동 꿀꺽 칼춤 광합성 정리정돈 "
+  const EXEMPT77 = ("텍스처 토치카 소울비트 성장 킹실드 배수의진 방어 니들가드 볼가득넣기 희망사항 녹기 고속이동 사이드체인지 망각술 아쿠아링 배턴터치 배북 벌크업 명상 충전 똬리틀기 흉내쟁이 코스믹파워 코튼가드 길동무 판별 그림자분신 용의춤 버티기 기충전 날따름 치유소원 뿌리박기 철벽 전자부유 작아지기 달빛 아침햇살 나쁜음모 파워트릭 나비춤 분노가루 HP회복 리사이클 잠자기 회생의기도 록커트 날개쉬기 꼬리자르기 껍질깨기 농성 게으름피우기 잠꼬대 비축하기 대타출동 꿀꺽 칼춤 광합성 정리정돈 "
     + "오로라베일 빛의장막 자기장조작 패스트가드 리플렉터 신비의부적 순풍 와이드가드 드래곤옐 아로마미스트 코칭 도우미 멀리짖기 생명의물방울 우유마시기 경혈찌르기 치료방울 끈적끈적네트").split(" ");
-  guard("D3-fix50 10: 데이터 — pressureExempt 집합 = 부록 A 76종, 봉인·압정뿌리기·스텔스록·독압정·저주는 표시 없음, 엔진에 없는 3종(파워시프트·기어체인지·알낳기)은 moves.json에 없다", () => {
+  guard("D3-fix50 10: 데이터 — pressureExempt 집합 = 부록 A 76종 + 8.5 N1 텍스처, 봉인·압정뿌리기·스텔스록·독압정·저주는 표시 없음, 엔진에 없는 3종(파워시프트·기어체인지·알낳기)은 moves.json에 없다", () => {
     const moves = JSON.parse(readFileSync("src/data/moves.json", "utf8"));
     const got = moves.filter((m) => m.pressureExempt === true).map((m) => m.id).sort();
-    const want = [...EXEMPT76].sort();
+    const want = [...EXEMPT77].sort();
     const wrong = ["봉인", "압정뿌리기", "스텔스록", "독압정", "저주"].filter((n) => moves.find((m) => m.id === n)?.pressureExempt);
     const missing = ["파워시프트", "기어체인지", "알낳기"].filter((n) => moves.some((m) => m.id === n));
-    return EXEMPT76.length === 76 && JSON.stringify(got) === JSON.stringify(want) && wrong.length === 0 && missing.length === 0
-      ? true : JSON.stringify({ 기대수: EXEMPT76.length, 실제수: got.length, 빠짐: want.filter((x) => !got.includes(x)), 넘침: got.filter((x) => !want.includes(x)), 잘못표시: wrong, 엔진에있음: missing });
+    return EXEMPT77.length === 77 && JSON.stringify(got) === JSON.stringify(want) && wrong.length === 0 && missing.length === 0
+      ? true : JSON.stringify({ 기대수: EXEMPT77.length, 실제수: got.length, 빠짐: want.filter((x) => !got.includes(x)), 넘침: got.filter((x) => !want.includes(x)), 잘못표시: wrong, 엔진에있음: missing });
   });
   guard("D3-fix50 11: 로그 — 자기 대상 기술에는 pressureExtraPpAbilityName 없음 / 상대 대상에는 프레셔 이름", () => {
     const self = cost("칼춤").r.pressureExtraPpAbilityName, foe = cost("물의파동").r.pressureExtraPpAbilityName;

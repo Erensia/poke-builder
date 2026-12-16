@@ -7,6 +7,7 @@ import { eulReul } from "../lib/josa";
 import { MAX_IMPORT_BYTES, exportMySamples, parseMySamples } from "../lib/mySamples";
 import type { PartySlot, SamplePartyPreset } from "../types/party";
 import "./PresetListModal.css";
+import { duplicateSpecies } from "../lib/dexOrder";
 import "./SamplePartiesModal.css";
 
 type GroupFilter = "all" | SamplePartyPreset["group"] | "mine";
@@ -245,6 +246,11 @@ export function SamplePartiesModal({
   }
 
   function handleLoad(sample: SamplePartyPreset) {
+    const dup = duplicateSpecies(sample.slots);
+    if (dup.length) {
+      window.alert(`"${sample.name}"${eulReul(sample.name)} 불러올 수 없습니다. 같은 종은 한 마리만 넣을 수 있는데 ${dup.join("·")}이(가) 겹칩니다.`);
+      return;
+    }
     if (
       targetHasPokemon &&
       !window.confirm(`"${sample.name}"${eulReul(sample.name)} 불러올까요? ${loadTargetLabel}는 덮어써집니다.`)

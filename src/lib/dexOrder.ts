@@ -1,5 +1,5 @@
 /**
- * 전국도감 순서(ver.1.3 §5) — 현재 로스터(252종)의 전국도감 번호만 담는다.
+ * 전국도감 순서(ver.1.3 §5) — 현재 로스터(276종)의 전국도감 번호만 담는다.
  * 출처: 나무위키 "포켓몬스터(포켓몬스터)/목록/전국도감" 문서
  * (https://namu.wiki/w/포켓몬스터(포켓몬스터)/목록/전국도감, 사용자 제공, 2026-09-14 확인).
  *
@@ -264,11 +264,49 @@ const DEX_ORDER: Record<string, number> = {
   "그우린차": 1013,
   "브리두라스": 1018,
   "과미드라": 1019,
+  "피그킹": 326,
+  "플라이곤": 330,
+  "쟝고": 335,
+  "세비퍼": 336,
+  "켈리몬": 352,
+  "레지락": 377,
+  "레지아이스": 378,
+  "레지스틸": 379,
+  "라티아스": 380,
+  "라티오스": 381,
+  "히드런": 485,
+  "폴리곤Z": 474,
+  "레지기가스": 486,
+  "프리지오": 615,
+  "코바르온": 638,
+  "테라키온": 639,
+  "비리디온": 640,
+  "지우개굴닌자": 658,
+  "레지에레키": 894,
+  "레지드래고": 895,
+  "어써러셔": 977,
+  "싸리용": 978,
+  "꼬이밍고": 973,
+  "태깅구르": 945,
 };
 
 /** 전국도감 번호 — 리전폼·로토무 폼은 원종과 같다(Showdown baseSpecies.baseSpecies와 같은 묶음). 매핑에 없으면 undefined. */
 export function dexNumberOf(id: string): number | undefined {
   return DEX_ORDER[id];
+}
+
+/**
+ * 종 중복 제한(본가·Showdown Species Clause) — 도감 번호가 같은 포켓몬은 한 파티에 하나만. 앞 슬롯과 번호가 겹치는 종 id를 돌려준다(없으면 빈 배열).
+ */
+export function duplicateSpecies(slots: readonly ({ pokemonId: string } | null)[]): string[] {
+  const seen = new Set<number | undefined>();
+  return slots.flatMap((s) => {
+    if (!s) return [];
+    const dex = dexNumberOf(s.pokemonId);
+    if (seen.has(dex)) return [s.pokemonId];
+    seen.add(dex);
+    return [];
+  });
 }
 
 /** 도감 정렬 비교 함수 — 매핑에 없는 종은 맨 뒤로 보낸다(이론상 로스터 추가 시 매핑을 안 갱신한 경우만). */
