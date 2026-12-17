@@ -51,6 +51,8 @@ export interface SpeedConditions {
   oppAbilityId: string | null;
   /** 곡예 발동 후(도구를 잃은 뒤)라고 가정 — 상대 스피드 ×2. 상대 특성이 곡예일 때만 의미가 있다 */
   oppUnburden: boolean;
+  /** 상대 슬로스타트 5턴이 지났다고 가정 — 상대 특성이 슬로스타트일 때만 의미가 있다 */
+  oppSlowStartOver: boolean;
 }
 
 export const NEUTRAL_SPEED_CONDITIONS: SpeedConditions = {
@@ -65,6 +67,7 @@ export const NEUTRAL_SPEED_CONDITIONS: SpeedConditions = {
   oppItemId: null,
   oppAbilityId: null,
   oppUnburden: false,
+  oppSlowStartOver: false,
 };
 
 export interface SpeedObservation {
@@ -121,6 +124,7 @@ export const SPEED_ABILITY_CANDIDATES: Ability[] = ABILITIES.filter(
     a.fieldSpeedMultiplier !== undefined ||
     a.speedMultiplierWhenStatused !== undefined ||
     a.movesLastInPriorityBracket ||
+    a.slowStart ||
     a.id === "곡예",
 );
 
@@ -186,7 +190,7 @@ function prepareObservations(input: SpeedInferenceInput): { prepared: PreparedOb
       errors.push("스피드 랭크는 -6~+6 정수여야 해요");
       return;
     }
-    const base: EvaluatorSlot = { ...attacker, item: hasMega ? null : c.oppItemId, ability: mega ? mega.ability : c.oppAbilityId };
+    const base: EvaluatorSlot = { ...attacker, item: hasMega ? null : c.oppItemId, ability: mega ? mega.ability : c.oppAbilityId, slowStartOverAssumed: c.oppSlowStartOver };
     const atHit: EvaluatorSlot = mega ? { ...base, activeMegaForm: mega.form } : base;
     const baseSpe = getEffectiveForm(pokemon!, atHit).baseStats.spe;
     prepared.push({

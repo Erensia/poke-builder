@@ -10,7 +10,9 @@ import { NO_STATUS_CONDITION, NO_VOLATILE_CONDITIONS, type StatusCondition, type
 import { type Ability } from "@/types/ability";
 import { getAbility, getItem, getMove, getPokemon } from "@/lib/data";
 import { isOwnMegaStone } from "@/lib/itemEffects";
-import { eulReul, eunNeun, roEuro } from "@/lib/josa";
+import { eulReul, eunNeun, iGa, roEuro } from "@/lib/josa";
+import { STAT_LABELS } from "@/lib/statLabels";
+import { applyRankStage } from "@/lib/battlePower";
 import { findMegaFormByStone, getEffectiveForm, getEffectiveGender } from "@/lib/pokemonForm";
 import { computeRealStats } from "@/lib/statCalculator";
 import { computeSpeedWithEffects } from "@/lib/speedStat";
@@ -174,6 +176,10 @@ export interface BattleFighterState {
    * 동일하다(Ability.doublesSpeedOnItemLoss 참고).
    */
   unburdenActive?: boolean;
+  /** 슬로스타트 남은 턴. 없으면 5(아직 안 셈), 0이면 끝남. 특성을 잃거나 물러나면 지운다 */
+  slowStartTurnsLeft?: number;
+  /** 유대변화를 이미 썼다(배틀 1회 — 교체해도 유지) */
+  bondTriggered?: boolean;
   /**
    * 총대장: 등장할 때 센 "쓰러진 같은 편 수"(Ability.powerBoostPerFaintedAlly.maxCount로 상한).
    * 물러나면 초기화되고, 다시 등장하면 그 시점 기준으로 새로 센다. 0/undefined면 배율 없음.
@@ -509,6 +515,7 @@ export function setEffectiveAbility(fighter: BattleFighterState, abilityId: stri
   const before = fighter.effectiveAbilityId;
   fighter.effectiveAbilityId = abilityId;
   if (before !== abilityId && before && getAbility(before)?.doublesSpeedOnItemLoss) fighter.unburdenActive = undefined;
+  if (before !== abilityId) fighter.slowStartTurnsLeft = undefined;
 }
 
 /**
@@ -1141,6 +1148,7 @@ function resolveEntryAbilityEffects(
   const aAbility = aFighter.effectiveAbilityId ? getAbility(aFighter.effectiveAbilityId) : undefined;
   const bAbility = bFighter.effectiveAbilityId ? getAbility(bFighter.effectiveAbilityId) : undefined;
   if (
+    ![aAbility, bAbility].some((x) => x?.boostsStatOnEntry || x?.downloadBoostOnEntry || x?.slowStart) &&
     !aAbility?.lowersOpponentStatOnEntry &&
     !bAbility?.lowersOpponentStatOnEntry &&
     !aAbility?.setsFieldOnEntry &&
@@ -1190,6 +1198,7 @@ function resolveEntryAbilityEffects(
     if (ability.lowersOpponentStatOnEntry) {
       applyIntimidateWithReaction(opponent, fighter, ability, announcements);
     }
+    applyEntrySelfBoost(fighter, opponent, ability, false, pokemonName, announcements);
     // 감미로운꿀(포챔스판): 등장 시 상대의 회피율을 1랭크 떨어뜨린다(위협의 회피율 버전).
     if (ability.lowersOpponentEvasionOnEntry !== undefined) {
       applySyrupOnEntry(fighter, opponent, ability.lowersOpponentEvasionOnEntry, pokemonName, getPokemon(opponentSlot.pokemonId)?.name ?? "상대", announcements);
@@ -1468,3 +1477,31 @@ export function choiceLockedMoveOf(fighter: BattleFighterState, state?: BattleSt
 
 /** 순풍 지속 턴(쓴 턴 포함) */
 export const TAILWIND_DURATION = 4;
+
+/** 특상·다운로드·슬로스타트의 등장(획득) 처리 — 시작·교체·메가·스킬스왑 등이 같은 본문을 쓴다 */
+export function applyEntrySelfBoost(self: BattleFighterState, opponent: BattleFighterState, ability: Ability, wonderRoom: boolean, name: string, log: string[]): void {
+  if (ability.slowStart) log.push(`${name}${eunNeun(name)} 컨디션이 좋아지지 않는다!`);
+  let boost = ability.boostsStatOnEntry;
+  if (ability.downloadBoostOnEntry && !isFainted(opponent)) {
+    // 상대 랭크만 반영(도구·특성 제외). 원더룸은 실수치는 그대로 두고 랭크만 서로 바꿔 곱한다(Showdown getStat unmodified)
+    const { def, spd } = opponent.realStats;
+    const { stages } = opponent;
+    const higherDef = applyRankStage(def, wonderRoom ? stages.spd : stages.def) >= applyRankStage(spd, wonderRoom ? stages.def : stages.spd);
+    boost = { stat: higherDef ? "spa" : "atk", delta: 1 };
+  }
+  if (!boost) return;
+  const before = self.stages[boost.stat];
+  self.stages = applyStageDelta(self.stages, boost.stat, boost.delta);
+  const label = STAT_LABELS[boost.stat];
+  log.push(`${name}의 ${ability.name}! ${name}의 ${label}${iGa(label)} ${self.stages[boost.stat] > before ? "올라갔다" : "더 이상 올라가지 않는다"}!`);
+}
+
+/** 유대변화: 공격기로 상대를 쓰러뜨렸을 때 배틀당 1회. 마지막 상대·함께 기절·변신으로 얻은 특성은 미발동 */
+export function applyBattleBond(state: BattleState, key: FighterKey): boolean {
+  const fighter = state[key];
+  const stats = abilityOf(fighter)?.boostsStatsOnKoOnce;
+  if (!stats || fighter.bondTriggered || fighter.transformed || isFainted(fighter) || !hasLivingReserve(sideOf(state, opponentKey(key)))) return false;
+  fighter.bondTriggered = true;
+  for (const stat of stats) fighter.stages = applyStageDelta(fighter.stages, stat, 1);
+  return true;
+}

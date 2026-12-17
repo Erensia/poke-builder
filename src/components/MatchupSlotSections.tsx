@@ -91,6 +91,7 @@ export interface MatchupSlotCardProps {
   onToggleItemStolen: (value: boolean) => void;
   /** Phase 6.5 §1 — "곡예(Unburden) 발동 후 = 스피드 2배" 가정 토글 */
   onToggleUnburden: (value: boolean) => void;
+  onToggleSlowStart: (value: boolean) => void;
   /** ver.1.9 — 상태이상 가정(이전 "마비 가정" 토글 통합). 마비 = 스피드 0.5배, 화상 = 물리 반감, 조건부 2배 기술·특성 판정 */
   onSetStatus: (status: StatusCondition | null) => void;
   /** 공격 슬롯 전용 — 고른 기술(조건부 위력·HP 비례 위력 기술일 때만 관련 가정을 보인다) */
@@ -258,20 +259,21 @@ export function MatchupMetaRow({ slot, onPickAbility, onPickItem, onPickNature, 
 }
 
 /** 가정 토글 — 상태이상·도구 강탈·곡예·급소 */
-export function MatchupAssumeBasics({ role, slot, hideTurnAssumptions, statusExtra, onToggleItemStolen, onToggleUnburden, onSetStatus, onToggleCrit, critBlocked }: MatchupSlotCardProps & MatchupSlotDerived) {
+export function MatchupAssumeBasics({ role, slot, hideTurnAssumptions, statusExtra, onToggleItemStolen, onToggleUnburden, onToggleSlowStart, onSetStatus, onToggleCrit, critBlocked }: MatchupSlotCardProps & MatchupSlotDerived) {
   return (
     <>
       {/* 가정 토글 — 상태이상 → 도구 강탈·곡예·급소 한 줄. 켜기 전까지는 지금까지와 동일한 계산 */}
       <div className="matchup-assume-section">
         <PillRow ariaLabel="상태이상" rowClass="matchup-status-row" options={STATUS_OPTIONS} value={slot.statusAssumed ?? null} onChange={(v) => onSetStatus(v === (slot.statusAssumed ?? null) ? null : v)} />
         {statusExtra}
-        {(!hideTurnAssumptions || (role === "attacker" && onToggleCrit)) && (
+        {(!hideTurnAssumptions || slot.ability === "슬로스타트" || (role === "attacker" && onToggleCrit)) && (
           <div className="matchup-toggle-row">
             {/* 터치에는 호버가 없어 토글 설명(title)을 ⓘ 하나로 모았다(5.1 A5) — 말풍선이 오른쪽으로 잘리지 않게 줄 맨 앞에 둔다 */}
             <InfoTooltip
               text={[
                 !hideTurnAssumptions && "도구 강탈: 상대 도구를 빼앗은 것으로 계산(매지션·곡예)",
                 !hideTurnAssumptions && "곡예 발동: 곡예 발동 후라고 가정 — 스피드 2배",
+                slot.ability === "슬로스타트" && "슬로스타트 5턴 경과: 공격·스피드 반감이 끝난 것으로 계산",
                 role === "attacker" && onToggleCrit && (critBlocked ? "급소: 상대 특성으로 급소에 맞지 않음" : "급소: 급소에 맞았다고 가정"),
               ]
                 .filter(Boolean)
@@ -297,6 +299,12 @@ export function MatchupAssumeBasics({ role, slot, hideTurnAssumptions, statusExt
                 </label>
               </>
             )}
+          {slot.ability === "슬로스타트" && (
+            <label className="toggle-pill tap-target">
+              <input type="checkbox" checked={!!slot.slowStartOverAssumed} onChange={(e) => onToggleSlowStart(e.target.checked)} />
+              <span>슬로스타트 5턴 경과</span>
+            </label>
+          )}
           {role === "attacker" && onToggleCrit && (
             <label className="toggle-pill tap-target">
               <input type="checkbox" checked={!!slot.critAssumed} onChange={(e) => onToggleCrit(e.target.checked)} />

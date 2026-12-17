@@ -7,7 +7,7 @@ import { applyFlingEffect } from "./fling";
 import { applyStageDelta } from "@/lib/statStages";
 import { isOpponentTargetingMove, type OpponentEffectBlockers } from "@/lib/fieldEffects";
 import { getHpThresholdBerryHeal } from "@/lib/itemEffects";
-import { GRAVITY_DURATION, MAGIC_ROOM_DURATION, MAGNET_RISE_DURATION, SCREEN_DURATION, TAILWIND_DURATION, TRICK_ROOM_DURATION, WONDER_ROOM_DURATION, WEATHER_DURATION, refreshMimicryTypes, activeWeather, applyForecastForm, consumeItem, contraryDelta, hasLivingReserve, isFainted, isForcedSwitchBlocked, sideOf, type BattleState } from "./state";
+import { applyBattleBond, GRAVITY_DURATION, MAGIC_ROOM_DURATION, MAGNET_RISE_DURATION, SCREEN_DURATION, TAILWIND_DURATION, TRICK_ROOM_DURATION, WONDER_ROOM_DURATION, WEATHER_DURATION, refreshMimicryTypes, activeWeather, applyForecastForm, consumeItem, contraryDelta, hasLivingReserve, isFainted, isForcedSwitchBlocked, sideOf, type BattleState } from "./state";
 import { hasVolatile } from "@/lib/volatileConditions";
 import { isTrappedFromSwitching } from "./switching";
 import { resolvePreHitEffects } from "./preHitEffects";
@@ -250,6 +250,7 @@ interface ActionCtx {
   volatileBlockedByAbility: { abilityName: string; volatile: VolatileCondition; self: boolean; } | undefined;
   abilityChange: { kind: "swap" | "give" | "copy" | "suppress"; abilityName?: string; } | undefined;
   abilityChangeFailed: boolean;
+  battleBond?: boolean;
   copiedTypes: ("노말" | "불꽃" | "물" | "풀" | "전기" | "얼음" | "격투" | "독" | "땅" | "비행" | "에스퍼" | "벌레" | "바위" | "고스트" | "드래곤" | "악" | "강철" | "페어리")[] | undefined;
   smackedDownTarget: boolean;
   meltedItemName: string | undefined;
@@ -712,6 +713,7 @@ function triggerBerryHeals(c: ActionCtx, perHit = false): HitBerryHeal[] {
 
 /** 자기과신·천정부지·마지막일침·스크린 부수기·곡예 — 쓰러뜨린 뒤/도구를 잃은 뒤의 발동 */
 function applyKnockoutAbilities(c: ActionCtx) {
+  if (c.isDamaging && c.damage > 0 && isFainted(c.defender) && applyBattleBond(c.state, c.actorKey)) c.battleBond = true;
 
   // 자기과신: 자신의 데미지로 상대를 실제로 쓰러뜨렸을 때만 발동. 쓰러진 상대를 노리는 기술은
   // preHitEffects에서 실패해 데미지가 0이므로, 여기서 데미지가 있으면서 isFainted(defender)이면
@@ -913,6 +915,7 @@ function collectResult(c: ActionCtx) {
     volatileBlockedByAbility: c.volatileBlockedByAbility,
     abilityChange: c.abilityChange,
     abilityChangeFailed: c.abilityChangeFailed || undefined,
+    battleBond: c.battleBond || undefined,
     copiedTypes: c.copiedTypes,
     smackedDownTarget: c.smackedDownTarget || undefined,
     meltedItemName: c.meltedItemName,

@@ -554,6 +554,12 @@ export function ActionEffectLines({
           {defenderName}의 능력 변화가 모두 반대로 뒤집혔다!
         </div>
       )}
+      {action.battleBond && (
+        <div className="battle-turn-line is-muted">
+          {actorName}
+          {roEuro(actorName)}부터 유대의 힘이 넘쳐흐른다!
+        </div>
+      )}
       {/* 숲의저주·핼러윈 — 상대에게 타입 추가 */}
       {!action.blockedReason && action.addedTypeToTarget && (
         <div className="battle-turn-line is-muted">

@@ -41,6 +41,8 @@ export interface MatchupSlot {
   itemStolenFromOpponent?: boolean;
   /** 곡예(Unburden) 발동 후라고 가정 — 이 슬롯의 실효 스피드를 2배로 계산 */
   unburdenAssumed?: boolean;
+  /** 슬로스타트 5턴이 지났다고 가정 — 켜지 않으면 공격(물리)·스피드 반감 */
+  slowStartOverAssumed?: boolean;
   /**
    * ver.1.9 — 이 슬롯의 주 상태이상 가정(이전 "마비 가정" 체크박스를 통합). 마비면 실효 스피드 0.5배, 화상이면 물리 공격 반감
    * (근성·객기 제외), 객기(공격측 화상·독·마비 2배)·베놈쇼크·독침천발(방어측 독)·백귀야행(방어측 상태이상)·이상한비늘에 반영.

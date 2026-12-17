@@ -14,7 +14,7 @@ import { resolveMoveContext } from "@/lib/moveContext";
 import { computeFieldEndOfTurnHeal } from "@/lib/fieldEffects";
 import { calmRampageIfAsleep } from "./rampage";
 import { getHpThresholdBerryHeal, getStatusCureBerryResult, healWithBigRoot, shouldTriggerWhiteHerb } from "@/lib/itemEffects";
-import { NO_STATUS_SELF_CURE_ABILITY_NAMES, SANDSTORM_IMMUNE_ABILITY_NAMES, abilityOf, healFighter, activeWeather, applyForecastForm, refreshMimicryTypes, consumeItem, contraryDelta, hasLivingReserve, isFainted, isForcedSwitchBlocked, isSemiInvulnerable, isSideWiped, opponentKey, sideOf, statDropBlockStatsOf, type BattleFighterState, type BattleState, clearNegativeStages, countLoweredStats, ownStatDropRises } from "./state";
+import { applyBattleBond, NO_STATUS_SELF_CURE_ABILITY_NAMES, SANDSTORM_IMMUNE_ABILITY_NAMES, abilityOf, healFighter, activeWeather, applyForecastForm, refreshMimicryTypes, consumeItem, contraryDelta, hasLivingReserve, isFainted, isForcedSwitchBlocked, isSemiInvulnerable, isSideWiped, opponentKey, sideOf, statDropBlockStatsOf, type BattleFighterState, type BattleState, clearNegativeStages, countLoweredStats, ownStatDropRises } from "./state";
 import { statusBlockReason } from "./statusBlock";
 import { type RunTurnContext, type RunTurnOutcome } from "./runTurn";
 import { actionFailed } from "./moveFailure";
@@ -306,6 +306,7 @@ function applyFutureSight(ctx: EndOfTurnFighterContext): void {
     }
     // 쓰러뜨린 뒤 발동하는 특성(onSourceAfterFaint)은 필드에 있을 때 유지된다 — resolveAction.applyKnockoutAbilities와 같은 규칙
     if (onField && res.damage > 0 && entry.fainted) {
+      if (applyBattleBond(state, srcKey)) entry.battleBond = true;
       if (attackerAbility?.boostsStatOnKo) src.stages = applyStageDelta(src.stages, attackerAbility.boostsStatOnKo.stat, contraryDelta(src, attackerAbility.boostsStatOnKo.delta));
       if (attackerAbility?.boostsHighestStatOnKo) {
         const highest = BATTLE_STAT_KEYS.reduce((a, b) => (src.realStats[b] > src.realStats[a] ? b : a));
@@ -661,6 +662,13 @@ function applyAbilityImmunityCure(ctx: EndOfTurnFighterContext): void {
   });
 }
 
+/** 슬로스타트: 등장한 턴은 세지 않고 턴 끝마다 1씩, 0이 되면 끝 문구 */
+function tickSlowStart({ key, fighter, fighterAbility, endOfTurn }: EndOfTurnFighterContext): void {
+  if (!fighterAbility?.slowStart || isFainted(fighter) || fighter.enteredThisTurn || fighter.slowStartTurnsLeft === 0) return;
+  fighter.slowStartTurnsLeft = (fighter.slowStartTurnsLeft ?? 5) - 1;
+  if (fighter.slowStartTurnsLeft === 0) endOfTurn.push({ actor: key, damage: 0, remainingHp: fighter.currentHp, fainted: false, slowStartEnded: true });
+}
+
 /**
  * 가속(Speed Boost): 매 턴 종료 시 스피드 1랭크 상승. 이번 턴 도중에 등장한 포켓몬(자발 교체·유턴류·
  * 강제 교체(드래곤테일·레드카드 등) 포함)은 그 턴엔 발동하지 않는다 — Showdown
@@ -1004,6 +1012,7 @@ const EOT_HANDLERS: readonly EotHandler[] = [
     },
   },
   { order: 24, deferWipe: true, run: applyPerishSongCountdown },
+  { order: 28, sub: 2, run: tickSlowStart },
   { order: 28, sub: 2, run: applySpeedBoostAbility },
   { order: 28, sub: 2, run: applyMoodyRandomStages },
   { order: 28, sub: 2, run: applyHarvestRestore },

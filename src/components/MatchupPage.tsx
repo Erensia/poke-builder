@@ -88,6 +88,7 @@ function useMatchupPageState() {
       onOpenSamplePicker: () => setPicker({ kind: "slotPresets", side }),
       onToggleItemStolen: s.setItemStolen,
       onToggleUnburden: s.setUnburdenAssumed,
+      onToggleSlowStart: s.setSlowStartOverAssumed,
       onSetStatus: s.setStatusAssumed,
     };
   };
@@ -431,6 +432,7 @@ function MatchupCalcTab({ s }: { s: ReturnType<typeof useMatchupPageState> }) {
           onOpenSamplePicker={() => setPicker({ kind: "slotPresets", side: "attacker" })}
           onToggleItemStolen={attacker.setItemStolen}
           onToggleUnburden={attacker.setUnburdenAssumed}
+          onToggleSlowStart={attacker.setSlowStartOverAssumed}
           onSetStatus={attacker.setStatusAssumed}
           selectedMove={attackerMove ?? undefined}
           onSetPowerCondition={attacker.setPowerCondition}
@@ -476,6 +478,7 @@ function MatchupCalcTab({ s }: { s: ReturnType<typeof useMatchupPageState> }) {
           onOpenSamplePicker={() => setPicker({ kind: "slotPresets", side: "defender" })}
           onToggleItemStolen={defender.setItemStolen}
           onToggleUnburden={defender.setUnburdenAssumed}
+          onToggleSlowStart={defender.setSlowStartOverAssumed}
           onSetStatus={defender.setStatusAssumed}
           onToggleFullHp={defender.setFullHpAssumed}
         />

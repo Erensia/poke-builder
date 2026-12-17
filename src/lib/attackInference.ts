@@ -49,7 +49,8 @@ export const ATTACK_ABILITY_CANDIDATES: Ability[] = ABILITIES.filter(
     a.physicalAttackMultiplierWhenStatused !== undefined ||
     a.changesUserTypeToMoveType ||
     a.tradesSecondaryEffectForPower ||
-    a.powerMultiplierWhenMovingLast !== undefined,
+    a.powerMultiplierWhenMovingLast !== undefined ||
+    a.slowStart,
 );
 
 /** 공격에 영향을 주는 도구 — 생명의구슬·달인의띠·타입 강화·분류 강화·메트로놈 */

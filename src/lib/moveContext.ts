@@ -66,6 +66,8 @@ interface MoveContextOptions {
   /** 전기구슬(종 한정 공격 스탯 배율)용 공격측 실효 도구·종 */
   attackerItem?: Item;
   attackerSpeciesId?: string;
+  /** 슬로스타트 5턴이 지났으면 true. 안 넘기면 아직 절반 */
+  attackerSlowStartOver?: boolean;
 }
 
 export function resolveMoveContext(
@@ -169,7 +171,9 @@ export function resolveMoveContext(
     abilityDefenseMultiplier *= superEffectiveShare;
   }
 
-  const itemStat = getItemAttackStatMultiplier(attackerItem, attackerSpeciesId, effectiveMove.category);
+  // 슬로스타트는 도구 배율과 같은 자리(공격 스탯) — 바디프레스·속임수도 분류가 물리면 절반
+  const slowStart = attackerAbility?.slowStart && !options.attackerSlowStartOver && effectiveMove.category === "physical" ? 0.5 : 1;
+  const itemStat = getItemAttackStatMultiplier(attackerItem, attackerSpeciesId, effectiveMove.category) * slowStart;
   return {
     effectiveMove,
     abilityOffenseMultiplier: abilityOffense.multiplier * auraMultiplier * itemStat,

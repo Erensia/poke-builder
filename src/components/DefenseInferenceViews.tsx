@@ -491,7 +491,7 @@ export function SpeedConditionsEditor({
           상대 속도 보정 특성
           <select
             value={megaRow ? "" : (cond.oppAbilityId ?? "")}
-            onChange={(e) => onChange({ oppAbilityId: e.target.value || null, oppUnburden: false, oppOtherStatus: false })}
+            onChange={(e) => onChange({ oppAbilityId: e.target.value || null, oppUnburden: false, oppSlowStartOver: false, oppOtherStatus: false })}
             disabled={megaRow}
           >
             <option value="">{megaRow ? "메가폼 특성 사용" : "모름 (보정 특성 없음으로 가정)"}</option>
@@ -523,6 +523,12 @@ export function SpeedConditionsEditor({
         <label className="toggle-pill tap-target">
           <input type="checkbox" checked={cond.oppUnburden} onChange={(e) => onChange({ oppUnburden: e.target.checked })} />
           <span>곡예 발동 후 (도구를 잃어 상대 스피드 ×2)</span>
+        </label>
+      )}
+      {cond.oppAbilityId === "슬로스타트" && !megaRow && (
+        <label className="toggle-pill tap-target">
+          <input type="checkbox" checked={cond.oppSlowStartOver} onChange={(e) => onChange({ oppSlowStartOver: e.target.checked })} />
+          <span>슬로스타트 5턴 경과 (상대 스피드 반감 해제)</span>
         </label>
       )}
     </details>
