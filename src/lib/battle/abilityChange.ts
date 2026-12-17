@@ -11,10 +11,15 @@ import { NO_STATUS_SELF_CURE_ABILITY_NAMES, abilityOf, statusImmunitiesOf, type 
 const FIXED_ABILITY_IDS: ReadonlySet<string> = new Set(["일루전", "배틀스위치", "탈", "마이티체인지", "유대변화"]);
 
 /** 복사(역할·트레이스)·건네기(동료만들기)의 원본이 될 수 없는 특성 */
-const UNCOPYABLE_ABILITY_IDS: ReadonlySet<string> = new Set([...FIXED_ABILITY_IDS, "트레이스", "괴짜", "리시버", "사령탑"]);
+const UNCOPYABLE_ABILITY_IDS: ReadonlySet<string> = new Set([...FIXED_ABILITY_IDS, "트레이스", "괴짜", "리시버", "사령탑", "꼬르륵스위치", "기분파"]);
 
 export function isFixedAbility(abilityId: string | null | undefined): boolean {
   return !!abilityId && FIXED_ABILITY_IDS.has(abilityId);
+}
+
+/** 스킬스왑·떠도는영혼으로 바꿀 수 없는 특성(Showdown failskillswap) — 위액으로는 지울 수 있다 */
+export function isUnswappableAbility(abilityId: string | null | undefined): boolean {
+  return isFixedAbility(abilityId) || abilityId === "사령탑" || abilityId === "꼬르륵스위치";
 }
 
 export function isUncopyableAbility(abilityId: string | null | undefined): boolean {

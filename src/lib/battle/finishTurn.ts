@@ -14,7 +14,7 @@ import { resolveMoveContext } from "@/lib/moveContext";
 import { computeFieldEndOfTurnHeal } from "@/lib/fieldEffects";
 import { calmRampageIfAsleep } from "./rampage";
 import { getHpThresholdBerryHeal, getStatusCureBerryResult, healWithBigRoot, shouldTriggerWhiteHerb } from "@/lib/itemEffects";
-import { applyBattleBond, NO_STATUS_SELF_CURE_ABILITY_NAMES, SANDSTORM_IMMUNE_ABILITY_NAMES, abilityOf, healFighter, activeWeather, applyForecastForm, refreshMimicryTypes, consumeItem, contraryDelta, hasLivingReserve, isFainted, isForcedSwitchBlocked, isSemiInvulnerable, isSideWiped, opponentKey, sideOf, statDropBlockStatsOf, type BattleFighterState, type BattleState, clearNegativeStages, countLoweredStats, ownStatDropRises } from "./state";
+import { applyBattleBond, applyColorChange, NO_STATUS_SELF_CURE_ABILITY_NAMES, SANDSTORM_IMMUNE_ABILITY_NAMES, abilityOf, healFighter, activeWeather, applyForecastForm, refreshMimicryTypes, consumeItem, contraryDelta, hasLivingReserve, isFainted, isForcedSwitchBlocked, isSemiInvulnerable, isSideWiped, opponentKey, sideOf, statDropBlockStatsOf, type BattleFighterState, type BattleState, clearNegativeStages, countLoweredStats, ownStatDropRises } from "./state";
 import { statusBlockReason } from "./statusBlock";
 import { type RunTurnContext, type RunTurnOutcome } from "./runTurn";
 import { actionFailed } from "./moveFailure";
@@ -298,6 +298,7 @@ function applyFutureSight(ctx: EndOfTurnFighterContext): void {
     if (res.isCritical) entry.futureSightCritical = true;
     if (res.hitSubstitute) entry.futureSightSubstitute = res.substituteBroke ? "broke" : "hit";
     landedOnBody = !res.hitSubstitute;
+    if (landedOnBody && applyColorChange(fighter, mc.effectiveMove.type)) entry.colorChange = mc.effectiveMove.type ?? undefined;
     // 위기회피(8.3 A4-b): 정상 공격(resolveAction)과 같은 조건 — HP가 절반 초과 → 이하(0 초과). 대타가 맞으면 본체 HP가 안 변해 미발동.
     // 교체 요구는 턴 종료 효과가 끝난 뒤 settleFutureSightReactions가 확정한다(도망봉인·뿌리박기여도 발동, HP는 다시 보지 않는다).
     if (defenderAbility?.exitsFieldAtHalfHp && hasLivingReserve(sideOf(state, key)) && fighter.currentHp > 0 && hpBefore * 2 > fighter.maxHp && fighter.currentHp * 2 <= fighter.maxHp) {

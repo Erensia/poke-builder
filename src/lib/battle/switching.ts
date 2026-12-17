@@ -581,6 +581,7 @@ export function performSwitch(
   // 곡예(Unburden): 본가는 "도구를 잃은 뒤 교체하기 전까지"만 2배 유지 — 교체로 물러나면 해제(§8).
   outgoing.unburdenActive = undefined;
   outgoing.slowStartTurnsLeft = undefined;
+  outgoing.lastMoveUsedType = undefined;
   // 일루전(§6-1): 물러나면 위장 해제 — 다시 나올 때 파티 상태에 맞춰 재계산된다.
   outgoing.illusionAs = undefined;
   // 변신은 먼저 풀어야 아래 타입·특성 원복이 적용된다(8.3 D3-fix-119)

@@ -1818,7 +1818,8 @@
   {
     "id": "변색",
     "name": "변색",
-    "description": "공격을 받으면 그 기술의 타입으로 바뀐다."
+    "description": "공격을 받으면 그 기술의 타입으로 바뀐다.",
+    "changesTypeWhenHit": true
   },
   {
     "id": "꾸덕꾸덕굳기",

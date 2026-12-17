@@ -1,3 +1,4 @@
+import { typeLabel } from "../../types/pokemon-type";
 import type { FighterKey, TurnResult } from "../../types/battle";
 import type { EndOfTurnLogEntry } from "../../types/battle";
 import { STAT_LABELS } from "../../lib/statLabels";
@@ -98,6 +99,7 @@ export function EndOfTurnLine({
           {e.fainted && " · 기절!"}
           {e.futureSightRedCardItemName && <> {turnName(e.actor)}의 {e.futureSightRedCardItemName}{iGa(e.futureSightRedCardItemName)} 발동했다!</>}
           {e.futureSightExitAbilityName && <> {turnName(e.actor)}의 {e.futureSightExitAbilityName}{iGa(e.futureSightExitAbilityName)} 발동했다!</>}
+          {e.colorChange && <> {turnName(e.actor)}의 변색! {turnName(e.actor)}{eunNeun(turnName(e.actor))} {typeLabel(e.colorChange)} 타입이 되었다!</>}
           {e.battleBond && <> {turnName(e.actor === "a" ? "b" : "a")}{roEuro(turnName(e.actor === "a" ? "b" : "a"))}부터 유대의 힘이 넘쳐흐른다!</>}
         </>
       ) : e.wishHeal ? (

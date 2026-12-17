@@ -10725,7 +10725,8 @@
     "priority": 0,
     "effect": "자신의 타입을 첫 번째 기술과 같은 타입으로 바꾼다.",
     "pressureExempt": true,
-    "makesContact": false
+    "makesContact": false,
+    "changesUserTypeToFirstMoveType": true
   },
   {
     "id": "텍스처2",
@@ -10739,7 +10740,9 @@
     "effect": "상대가 마지막으로 쓴 기술에 강한 타입으로 자신의 타입을 바꾼다.",
     "bypassesSubstitute": true,
     "bypassesProtect": true,
-    "makesContact": false
+    "makesContact": false,
+    "changesUserTypeToResistLastMove": true,
+    "notReflectable": true
   },
   {
     "id": "묵사발",

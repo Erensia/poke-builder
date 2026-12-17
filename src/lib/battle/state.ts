@@ -180,6 +180,8 @@ export interface BattleFighterState {
   slowStartTurnsLeft?: number;
   /** 유대변화를 이미 썼다(배틀 1회 — 교체해도 유지) */
   bondTriggered?: boolean;
+  /** 실제로 나간 마지막 기술의 최종 타입(텍스처2). 타입 없는 기술이면 null, 나온 뒤 안 썼으면 undefined */
+  lastMoveUsedType?: PokemonType | null;
   /**
    * 총대장: 등장할 때 센 "쓰러진 같은 편 수"(Ability.powerBoostPerFaintedAlly.maxCount로 상한).
    * 물러나면 초기화되고, 다시 등장하면 그 시점 기준으로 새로 센다. 0/undefined면 배율 없음.
@@ -1503,5 +1505,13 @@ export function applyBattleBond(state: BattleState, key: FighterKey): boolean {
   if (!stats || fighter.bondTriggered || fighter.transformed || isFainted(fighter) || !hasLivingReserve(sideOf(state, opponentKey(key)))) return false;
   fighter.bondTriggered = true;
   for (const stat of stats) fighter.stages = applyStageDelta(fighter.stages, stat, 1);
+  return true;
+}
+
+/** 변색: 공격기에 맞은 뒤 그 기술의 타입이 된다. 타입 없는 기술·기절·이미 가진 타입(덧붙은 타입 포함)이면 그대로 */
+export function applyColorChange(target: BattleFighterState, type: PokemonType | null): boolean {
+  if (!type || isFainted(target) || !abilityOf(target)?.changesTypeWhenHit || target.types.includes(type)) return false;
+  target.types = [type];
+  target.addedType = undefined;
   return true;
 }

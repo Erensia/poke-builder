@@ -1,5 +1,5 @@
 import { type ChargeHideType, type Move } from "@/types/move";
-import { isFixedAbility } from "./abilityChange";
+import { isFixedAbility, isUnswappableAbility } from "./abilityChange";
 import { isGrounded } from "./grounding";
 import { type WeatherKind } from "@/types/weather";
 import { type PokemonType } from "@/types/pokemon-type";
@@ -819,7 +819,7 @@ function defineAbilityHitEffect(c: HitCtx) {
     if (
       trigger.swapsAbilityWithAttacker &&
       c.attacker.effectiveAbilityId !== c.defender.effectiveAbilityId &&
-      !isFixedAbility(c.attacker.effectiveAbilityId)
+      !isUnswappableAbility(c.attacker.effectiveAbilityId)
     ) {
       const tmp = c.attacker.effectiveAbilityId;
       setEffectiveAbility(c.attacker, c.defender.effectiveAbilityId);

@@ -812,6 +812,10 @@ export interface Move {
   suppressesTargetAbility?: boolean;
   /** 미러타입(트랙 M3): 자신의 타입을 상대와 같게 만든다 */
   copiesTargetTypes?: boolean;
+  /** 텍스처: 자신의 타입이 첫 번째 칸 기술의 타입이 된다 */
+  changesUserTypeToFirstMoveType?: boolean;
+  /** 텍스처2: 상대가 마지막에 쓴 기술의 타입을 반감·무효로 받는 타입이 된다 */
+  changesUserTypeToResistLastMove?: boolean;
   /** 흉내쟁이가 따라 쓸 수 없는 기술(방어류·강제교체·도구 바꾸기·다른 기술 부르기 등 — 본가 목록). */
   excludedFromCopycat?: boolean;
   /**
