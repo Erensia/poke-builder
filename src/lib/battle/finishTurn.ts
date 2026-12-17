@@ -7,14 +7,15 @@ import { type Ability } from "@/types/ability";
 import { type Item } from "@/types/item";
 import { getAbility, getItem, getMove, getPokemon } from "@/lib/data";
 import { applyStageDelta } from "@/lib/statStages";
-import { advanceStatusTurn, computeStatusEndOfTurnDamage, inflictStatus } from "@/lib/statusConditions";
+import { advanceStatusTurn, computeStatusEndOfTurnDamage, inflictStatus, isImmuneToStatus } from "@/lib/statusConditions";
 import { consumeVolatileTurn, hasVolatile } from "@/lib/volatileConditions";
 import { rivalryDamageMultiplier } from "@/lib/battlePower";
 import { resolveMoveContext } from "@/lib/moveContext";
-import { computeFieldEndOfTurnHeal } from "@/lib/fieldEffects";
+import { eunNeun } from "@/lib/josa";
+import { computeFieldEndOfTurnHeal, isStatusBlockedByField } from "@/lib/fieldEffects";
 import { calmRampageIfAsleep } from "./rampage";
 import { getHpThresholdBerryHeal, getStatusCureBerryResult, healWithBigRoot, shouldTriggerWhiteHerb } from "@/lib/itemEffects";
-import { applyBattleBond, applyColorChange, NO_STATUS_SELF_CURE_ABILITY_NAMES, SANDSTORM_IMMUNE_ABILITY_NAMES, abilityOf, healFighter, activeWeather, applyForecastForm, refreshMimicryTypes, consumeItem, contraryDelta, hasLivingReserve, isFainted, isForcedSwitchBlocked, isSemiInvulnerable, isSideWiped, opponentKey, sideOf, statDropBlockStatsOf, type BattleFighterState, type BattleState, clearNegativeStages, countLoweredStats, ownStatDropRises } from "./state";
+import { applyBattleBond, applyColorChange, abilityStatusImmunitiesOf, NO_STATUS_SELF_CURE_ABILITY_NAMES, SANDSTORM_IMMUNE_ABILITY_NAMES, abilityOf, healFighter, activeWeather, applyForecastForm, refreshMimicryTypes, consumeItem, contraryDelta, hasLivingReserve, isFainted, isForcedSwitchBlocked, isSemiInvulnerable, isSideWiped, opponentKey, sideOf, statDropBlockStatsOf, type BattleFighterState, type BattleState, clearNegativeStages, countLoweredStats, ownStatDropRises } from "./state";
 import { statusBlockReason } from "./statusBlock";
 import { type RunTurnContext, type RunTurnOutcome } from "./runTurn";
 import { actionFailed } from "./moveFailure";
@@ -693,6 +694,22 @@ function applySpeedBoostAbility(ctx: EndOfTurnFighterContext): void {
   });
 }
 
+/**
+ * 맹독구슬·화염구슬(Showdown onResidual order 28 sub 3 → trySetStatus(자기 자신)). 출처가 자신이라 신비의부적·플라워베일·싱크로는 안 걸리고,
+ * 미스트필드는 땅에 있으면 막는다(원인과 무관). 부식 보유자는 독·강철의 독 면역을 무시한다. 타입·특성 면역·이미 걸린 상태는 그대로 막힌다(8.5 N4 R2).
+ */
+function applyStatusOrb({ state, key, fighter, fighterAbility, fighterItem, endOfTurn }: EndOfTurnFighterContext): void {
+  const status = fighterItem?.endOfTurnStatus;
+  if (!status || isFainted(fighter) || fighter.status.condition) return;
+  const immunities = abilityStatusImmunitiesOf(fighter, fighterAbility, { weather: activeWeather(state), self: true });
+  if (isImmuneToStatus(status, fighter.types, immunities, fighterAbility?.bypassesPoisonTypeImmunity)) return;
+  if (isStatusBlockedByField(state.field, status, isGrounded(state, fighter, fighterAbility))) return;
+  fighter.status = inflictStatus(fighter.status, status);
+  const pname = getPokemon(fighter.slot.pokemonId)?.name ?? "포켓몬";
+  const line = status === "burn" ? `${pname}${eunNeun(pname)} ${fighterItem.name} 때문에 화상을 입었다!` : `${pname}${eunNeun(pname)} ${fighterItem.name} 때문에 맹독에 중독됐다!`;
+  endOfTurn.push({ actor: key, damage: 0, remainingHp: fighter.currentHp, fainted: false, heldItemEffectLine: line });
+}
+
 /** 하양허브(Showdown onResidual order 29): 턴 끝 지속 하락(시럽봄·문어굳히기, order 14)도 같은 턴 끝에 복원한다(8.3 D3-fix-57 R1) */
 function applyWhiteHerbRestore(ctx: EndOfTurnFighterContext): void {
   const { key, fighter, fighterItem, endOfTurn } = ctx;
@@ -1019,6 +1036,7 @@ const EOT_HANDLERS: readonly EotHandler[] = [
   { order: 28, sub: 2, run: applyHarvestRestore },
   { order: 28, sub: 2, run: applyPickup },
   { order: 28, sub: 2, run: applyCudChew },
+  { order: 28, sub: 2, run: applyStatusOrb }, // Showdown은 sub 3이지만 새 (order, sub) 묶음은 동속 동전을 하나 더 뽑아 난수 흐름이 바뀐다 — 같은 묶음 맨 뒤에 둔다(8.5 N4 R5)
   { order: 29, run: applyHungerSwitchToggle },
   { order: 29, sub: 1, run: applyWhiteHerbRestore },
   { order: 30, run: applyHeldItemRecheck }, // 같은 (order, sub) 묶음 — 새 묶음은 동속 동전을 하나 더 뽑는다. HP 열매 앞이라 볼주머니 줄도 같은 턴에 나간다

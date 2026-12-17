@@ -7,7 +7,7 @@ import type { FieldKind } from "../types/field";
 import type { PokemonType } from "../types/pokemon-type";
 import type { BaseStats } from "../types/stats";
 import { getPokemon, getAbility, getItem } from "./data";
-import { getBerryDefenseResult, getKnockOffPowerMultiplier, getItemBasePowerMultiplier, getItemFinalMultiplier, getItemOffenseMultiplier } from "./itemEffects";
+import { getItemDefenseStatMultiplier, getBerryDefenseResult, getKnockOffPowerMultiplier, getItemBasePowerMultiplier, getItemFinalMultiplier, getItemOffenseMultiplier } from "./itemEffects";
 import { getEffectiveForm, getEffectiveGender, type FormSource } from "./pokemonForm";
 import { computeRealStats } from "./statCalculator";
 import { computeSpeedWithEffects } from "./speedStat";
@@ -659,7 +659,7 @@ function computeBulk(c: SlotMatchupCtx) {
     c.effectiveWeather,
     c.defenderForm.types,
     c.move.hitsDefensiveStat ?? (c.resolvedCategory === "physical" ? "def" : "spd"),
-  );
+  ) * getItemDefenseStatMultiplier(c.defenderAbility?.disablesOwnItemEffects ? undefined : c.defenderItem, c.move.hitsDefensiveStat ?? (c.resolvedCategory === "physical" ? "def" : "spd"));
 
   // 반감 열매는 첫 타만(ver.1.9 6-1): 다단히트 전체 데미지 = 첫 타 몫 / 배율 + 나머지 몫 → 내구력 배율 = 1 / 그 비율
   c.berryHitsMultiplier = c.berryResult.bulkMultiplier === 1 ? 1 : 1 / (c.firstHitShare / c.berryResult.bulkMultiplier + (1 - c.firstHitShare));

@@ -1477,6 +1477,12 @@ export function choiceLockedMoveOf(fighter: BattleFighterState, state?: BattleSt
   return getItem(fighter.currentItemId)?.locksFirstMoveUsed ? fighter.choiceLockedMoveId : null;
 }
 
+/** 돌격조끼로 변화기를 고를 수 없는가(서투름·매직룸이면 아니다) — choiceLockedMoveOf와 같은 자리·같은 조건. 선택만 막는다(부른 기술은 안 막음) */
+export function blocksStatusMovesOf(fighter: BattleFighterState, state?: BattleState): boolean {
+  if (!fighter.currentItemId || abilityOf(fighter)?.disablesOwnItemEffects || state?.magicRoomTurnsRemaining !== undefined) return false;
+  return !!getItem(fighter.currentItemId)?.blocksStatusMoves;
+}
+
 /** 순풍 지속 턴(쓴 턴 포함) */
 export const TAILWIND_DURATION = 4;
 
