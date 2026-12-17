@@ -220,6 +220,9 @@ export function getItemSpeedMultiplier(item: Item | undefined): number {
 
 /** 전기구슬: 종 한정 공격 스탯 배율. 분류가 물리면 공격, 특수면 특공(바디프레스·속임수도 분류 기준 — Showdown getDamage). 종은 slot.pokemonId(변신 무관) */
 export function getItemAttackStatMultiplier(item: Item | undefined, holderSpeciesId: string | undefined, category: Move["category"]): number {
+  // 구애머리띠·구애안경: 바디프레스·속임수도 분류 기준이다 — Showdown은 스탯 값(바디프레스면 방어)을 구한 뒤 이벤트를 분류(Atk/SpA)로 다시 정한다(8.5 N4 R1)
+  const m = item?.statMultiplier;
+  if (m) return m.stat === (category === "special" ? "spa" : "atk") ? m.multiplier : 1;
   const b = item?.attackStatMultiplierForSpecies;
   if (!b || !holderSpeciesId || !b.speciesIds.includes(holderSpeciesId)) return 1;
   return b.stats.includes(category === "special" ? "spa" : "atk") ? b.multiplier : 1;
@@ -235,4 +238,9 @@ export function getItemCritStageBonus(item: Item | undefined, holderSpeciesId?: 
       ? item.critStageBonusForSpecies.bonus
       : 0;
   return (item?.critStageBonus ?? 0) + speciesBonus;
+}
+
+/** 돌격조끼: 이 기술이 실제로 때리는 방어 스탯(특방)에 곱하는 배율. 사이코쇼크류처럼 특수기가 물리 방어를 치면 안 붙는다 */
+export function getItemDefenseStatMultiplier(item: Item | undefined, defenseStat: "def" | "spd"): number {
+  return item?.statMultiplier?.stat === defenseStat ? item.statMultiplier.multiplier : 1;
 }

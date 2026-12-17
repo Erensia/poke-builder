@@ -185,4 +185,13 @@ export interface Item {
    * 확정됐으면(드래곤테일·위기회피 등) 발동하지 않는다.
    */
   exitsFieldOnHit?: boolean;
+  /**
+   * 구애머리띠(atk 1.5)·구애안경(spa 1.5)·돌격조끼(spd 1.5): 이 스탯에 곱하는 도구 배율. 공격 쪽은 기술 분류 기준으로 공격 스탯 체인에,
+   * 방어 쪽(spd)은 그 기술이 실제로 때리는 방어 스탯이 같을 때만 방어 스탯 체인에 곱한다(Showdown onModifyAtk·onModifySpA·onModifySpD).
+   */
+  statMultiplier?: { stat: "atk" | "spa" | "spd"; multiplier: number };
+  /** 돌격조끼: 변화기는 선택할 수 없다(선택만 막는다 — 흉내쟁이·잠꼬대가 부른 기술은 막지 않는다. Showdown onDisableMove) */
+  blocksStatusMoves?: true;
+  /** 맹독구슬(badly-poisoned)·화염구슬(burn): 턴 종료 때 자신이 이 상태이상에 걸린다 */
+  endOfTurnStatus?: StatusCondition;
 }

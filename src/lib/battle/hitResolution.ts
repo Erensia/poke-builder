@@ -20,7 +20,7 @@ import { DAMAGE_ROLL_MIN_PERCENT, DAMAGE_ROLL_STEP_COUNT, chain4096, roundHalfDo
 import { computeDamage, damageStages, hustleDamageMultiplier, screenMultiplierFromFlags, supremeOverlordMultiplier } from "@/lib/battlePower";
 import { getWeatherDamageMultiplier, getWeatherDefenseMultiplier } from "@/lib/weatherEffects";
 import { FIELD_DURATION, getFieldDamageMultiplier, isStatusBlockedByField } from "@/lib/fieldEffects";
-import { getBerryDefenseResult, getEnduranceResult, getItemCritStageBonus, getItemBasePowerMultiplier, getItemFinalMultiplier, getMentalHerbCureResult, healWithBigRoot } from "@/lib/itemEffects";
+import { getItemDefenseStatMultiplier, getBerryDefenseResult, getEnduranceResult, getItemCritStageBonus, getItemBasePowerMultiplier, getItemFinalMultiplier, getMentalHerbCureResult, healWithBigRoot } from "@/lib/itemEffects";
 import { effectiveHeldItem } from "./turnOrderInputs";
 import { STRUGGLE_MOVE, WEATHER_DURATION, layHazard, weatherRockBonusOfItem, setEffectiveAbility, activeWeather, refreshMimicryTypes, consumeItem, contraryDelta, hasLivingReserve, isFainted, isForcedSwitchBlocked, isItemRemovable, rollMultiHitCount, sideOf, statDropBlockStatsOf, statusImmunitiesOf, type BattleFighterState, type BattleState } from "./state";
 import { applyAbilityGainEntry, triggerTerrainSeeds } from "./switching";
@@ -393,7 +393,9 @@ function defineResolveHit(c: HitCtx) {
       bulkMultiplier:
         (abilityDefenseMultiplier / finalDefenseMultiplier / defenseShares.attackStatShare / defenseShares.powerShare) *
         // 모래바람 바위 특방·눈 얼음 방어 1.5배(날씨 무효 특성이면 activeWeather가 없음)
-        getWeatherDefenseMultiplier(activeWeather(c.state), c.defender.types, defenseStat),
+        getWeatherDefenseMultiplier(activeWeather(c.state), c.defender.types, defenseStat) *
+        // 돌격조끼(특방 ×1.5): 이 기술이 실제로 때리는 방어 스탯이 같을 때만 — 사이코쇼크류는 안 붙는다. c.defenderItem은 서투름·매직룸이 이미 걸러져 있다
+        getItemDefenseStatMultiplier(c.defenderItem, defenseStat as "def" | "spd"),
       // 화상(×0.5)은 상성 직후 별도 단계다(8.3 D3-fix-6, Showdown modifyDamage).
       burnMultiplier,
       // 최종 보정 체인(상성·화상 뒤, 4096분율 한 번): 도구(생명의구슬·달인의띠)·스나이퍼(급소일 때 ×1.5)와 방어측 하드록·반감 열매·벽·

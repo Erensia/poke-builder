@@ -1257,5 +1257,50 @@
     "name": "싸리용나이트",
     "description": "",
     "category": "mega-stone"
+  },
+  {
+    "id": "구애머리띠",
+    "flingPower": 10,
+    "name": "구애머리띠",
+    "description": "공격이 1.5배가 되지만, 한번 기술을 사용하면 교체하기 전까지 그 기술만 사용할 수 있다.",
+    "category": "held-item",
+    "statMultiplier": { "stat": "atk", "multiplier": 1.5 },
+    "locksFirstMoveUsed": true
+  },
+  {
+    "id": "구애안경",
+    "flingPower": 10,
+    "name": "구애안경",
+    "description": "특수공격이 1.5배가 되지만, 한번 기술을 사용하면 교체하기 전까지 그 기술만 사용할 수 있다.",
+    "category": "held-item",
+    "statMultiplier": { "stat": "spa", "multiplier": 1.5 },
+    "locksFirstMoveUsed": true
+  },
+  {
+    "id": "돌격조끼",
+    "flingPower": 80,
+    "name": "돌격조끼",
+    "description": "특수방어가 1.5배가 되지만, 변화 기술을 사용할 수 없다.",
+    "category": "held-item",
+    "statMultiplier": { "stat": "spd", "multiplier": 1.5 },
+    "blocksStatusMoves": true
+  },
+  {
+    "id": "맹독구슬",
+    "flingPower": 30,
+    "name": "맹독구슬",
+    "description": "지니게 하면 턴 종료 시 자신이 맹독 상태가 된다.",
+    "category": "held-item",
+    "flingStatus": "badly-poisoned",
+    "endOfTurnStatus": "badly-poisoned"
+  },
+  {
+    "id": "화염구슬",
+    "flingPower": 30,
+    "name": "화염구슬",
+    "description": "지니게 하면 턴 종료 시 자신이 화상 상태가 된다.",
+    "category": "held-item",
+    "flingStatus": "burn",
+    "endOfTurnStatus": "burn"
   }
 ]
