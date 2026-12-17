@@ -272,6 +272,7 @@
   color: var(--violet);
 }
 
+/* 학습표에 없는 기술(8.5 L3)도 같은 회색 — MovePip가 is-empty와 함께 is-unlearnable을 단다 */
 .party-move-pip.is-empty {
   color: var(--text-muted);
   font-weight: 400;

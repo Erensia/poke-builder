@@ -3,7 +3,7 @@ import { useLongPressDrag } from "../hooks/useLongPressDrag";
 import { useCardMotion } from "../hooks/usePop";
 import type { PartySlot } from "../types/party";
 import { getPokemon } from "../lib/data";
-import { getEffectiveForm, getEffectiveGender, megaBadgeLabel } from "../lib/pokemonForm";
+import { getEffectiveForm, getEffectiveGender, megaBadgeLabel, resolveLearnset } from "../lib/pokemonForm";
 import { TypeBadge } from "./TypeBadge";
 import { PokemonAvatarWithItem } from "./PokemonAvatarWithItem";
 import { SlotMetaRow, SlotBulkRow } from "./SlotMetaRow";
@@ -192,6 +192,7 @@ export function PartySlotCard({
             moveId={moveId}
             onPick={() => onPickMove(i as 0 | 1 | 2 | 3)}
             onSwap={onSwapMoves}
+            unlearnable={!!moveId && !!pokemon && !resolveLearnset(pokemon, slot!).includes(moveId)}
           />
         ))}
       </div>
