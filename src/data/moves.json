@@ -139,6 +139,34 @@
     "failsInstruct": true
   },
   {
+    "id": "기어체인지",
+    "pressureExempt": true,
+    "name": "기어체인지",
+    "type": "강철",
+    "category": "status",
+    "power": null,
+    "accuracy": null,
+    "pp": 12,
+    "priority": 0,
+    "effect": "톱니바퀴를 돌려서 자신의 공격을 1랭크, 스피드를 2랭크 올린다.",
+    "tags": [
+      "랭크"
+    ],
+    "statChanges": [
+      {
+        "target": "self",
+        "stat": "atk",
+        "delta": 1
+      },
+      {
+        "target": "self",
+        "stat": "spe",
+        "delta": 2
+      }
+    ],
+    "makesContact": false
+  },
+  {
     "id": "용의춤",
     "pressureExempt": true,
     "name": "용의춤",
