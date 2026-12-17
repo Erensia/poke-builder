@@ -941,6 +941,7 @@ function resolveDynamicMoveType(c: PreHitCtx) {
     attackerSlowStartOver: c.attacker.slowStartTurnsLeft === 0,
   });
   c.contextEffectiveMove = _d0.effectiveMove;
+  c.attacker.lastMoveUsedType = _d0.effectiveMove.type;
   // 애널라이즈는 위력이 아니라 특성 배율 — 뒤의 가변 위력 계산이 덮지 않고, 위력 체인에서 한 번만 반올림한다(8.3 D3-fix-100)
   c.abilityOffenseMultiplier = _d0.abilityOffenseMultiplier * stakeoutMultiplier * analyticMultiplier;
   c.contextBasePower = fieldAdjustedMove.power;
@@ -1232,6 +1233,7 @@ function recordChosenMove(c: PreHitCtx) {
   bindItems(c); // 구애 고정은 지금 지닌 도구(서투름·매직룸 반영)로 판정한다. 발버둥은 잠그지 않는다
   c.prevLastMoveId = c.attacker.lastMoveId;
   c.attacker.lastMoveId = c.move.id;
+  c.attacker.lastMoveUsedType = c.move.type; // 텍스처2 — 타입이 확정되기 전에 끝나는 기술(미래예지 예약·준비 턴)용 기본값
   (c.attacker.usedMoveIds ??= {})[c.move.id] = true;
   // 배틀의 직전 기술도 BeforeMove를 통과하면 남는다(Showdown clearActiveMove — 막힘·준비 턴·미래예지 포함, 8.3 D3-fix-104)
   c.previousMoveUsedId = c.state.lastMoveUsedId;

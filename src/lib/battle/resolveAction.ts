@@ -1,3 +1,4 @@
+import { type PokemonType } from "@/types/pokemon-type";
 import { type Move } from "@/types/move";
 import { type FieldKind } from "@/types/field";
 import { type ActionLogEntry, type DropReactionRise, type FighterKey, type ItemEffectLog, type SpinCleared } from "@/types/battle";
@@ -7,7 +8,7 @@ import { applyFlingEffect } from "./fling";
 import { applyStageDelta } from "@/lib/statStages";
 import { isOpponentTargetingMove, type OpponentEffectBlockers } from "@/lib/fieldEffects";
 import { getHpThresholdBerryHeal } from "@/lib/itemEffects";
-import { applyBattleBond, GRAVITY_DURATION, MAGIC_ROOM_DURATION, MAGNET_RISE_DURATION, SCREEN_DURATION, TAILWIND_DURATION, TRICK_ROOM_DURATION, WONDER_ROOM_DURATION, WEATHER_DURATION, refreshMimicryTypes, activeWeather, applyForecastForm, consumeItem, contraryDelta, hasLivingReserve, isFainted, isForcedSwitchBlocked, sideOf, type BattleState } from "./state";
+import { applyBattleBond, applyColorChange, GRAVITY_DURATION, MAGIC_ROOM_DURATION, MAGNET_RISE_DURATION, SCREEN_DURATION, TAILWIND_DURATION, TRICK_ROOM_DURATION, WONDER_ROOM_DURATION, WEATHER_DURATION, refreshMimicryTypes, activeWeather, applyForecastForm, consumeItem, contraryDelta, hasLivingReserve, isFainted, isForcedSwitchBlocked, sideOf, type BattleState } from "./state";
 import { hasVolatile } from "@/lib/volatileConditions";
 import { isTrappedFromSwitching } from "./switching";
 import { resolvePreHitEffects } from "./preHitEffects";
@@ -251,6 +252,9 @@ interface ActionCtx {
   abilityChange: { kind: "swap" | "give" | "copy" | "suppress"; abilityName?: string; } | undefined;
   abilityChangeFailed: boolean;
   battleBond?: boolean;
+  colorChange?: PokemonType;
+  changedUserType?: PokemonType;
+  typeChangeFailed?: boolean;
   copiedTypes: ("노말" | "불꽃" | "물" | "풀" | "전기" | "얼음" | "격투" | "독" | "땅" | "비행" | "에스퍼" | "벌레" | "바위" | "고스트" | "드래곤" | "악" | "강철" | "페어리")[] | undefined;
   smackedDownTarget: boolean;
   meltedItemName: string | undefined;
@@ -414,6 +418,8 @@ function resolveMirroredPhase(c: ActionCtx) {
   c.abilityChange = mirrorResult.abilityChange;
   c.abilityChangeFailed = mirrorResult.abilityChangeFailed;
   c.copiedTypes = mirrorResult.copiedTypes;
+  c.changedUserType = mirrorResult.changedUserType;
+  c.typeChangeFailed = mirrorResult.typeChangeFailed;
   c.smackedDownTarget = mirrorResult.smackedDownTarget;
   c.meltedItemName = mirrorResult.meltedItemName;
   c.meltFailed = mirrorResult.meltFailed;
@@ -711,6 +717,13 @@ function triggerBerryHeals(c: ActionCtx, perHit = false): HitBerryHeal[] {
   return eaten;
 }
 
+/** 변색: 추가 효과까지 끝난 뒤, 본체가 공격기에 맞았으면(피해 0 포함) 타입이 바뀐다 */
+function applyHitTypeChange(c: ActionCtx) {
+  const bodyHit = !c.hitSubstitute || c.bodyHitAfterSubstitute;
+  if (!c.isDamaging || !c.hit || !bodyHit || c.blockedByProtect || c.counterFailed || c.typeEffectiveness === 0 || c.abilityAbsorbedMoveType) return;
+  if (applyColorChange(c.defender, c.effectiveMove.type)) c.colorChange = c.effectiveMove.type ?? undefined;
+}
+
 /** 자기과신·천정부지·마지막일침·스크린 부수기·곡예 — 쓰러뜨린 뒤/도구를 잃은 뒤의 발동 */
 function applyKnockoutAbilities(c: ActionCtx) {
   if (c.isDamaging && c.damage > 0 && isFainted(c.defender) && applyBattleBond(c.state, c.actorKey)) c.battleBond = true;
@@ -916,6 +929,9 @@ function collectResult(c: ActionCtx) {
     abilityChange: c.abilityChange,
     abilityChangeFailed: c.abilityChangeFailed || undefined,
     battleBond: c.battleBond || undefined,
+    colorChange: c.colorChange,
+    changedUserType: c.changedUserType,
+    typeChangeFailed: c.typeChangeFailed || undefined,
     copiedTypes: c.copiedTypes,
     smackedDownTarget: c.smackedDownTarget || undefined,
     meltedItemName: c.meltedItemName,
@@ -1219,6 +1235,7 @@ export function resolveAction(
   applyWeatherAndSideMoves(c);
   triggerBerryHeals(c);
   applyKnockoutAbilities(c);
+  applyHitTypeChange(c);
   finalizeAction(c);
   return collectResult(c);
 }

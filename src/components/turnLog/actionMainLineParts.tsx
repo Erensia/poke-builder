@@ -206,7 +206,7 @@ export function ActionMainLineField({ action, actorName, defenderName }: ActionM
       {!action.blockedReason && action.abilityChange?.kind === "suppress" && (
         <> · {defenderName}의 특성이 효과를 잃었다!</>
       )}
-      {!action.blockedReason && action.abilityChangeFailed && <> · 그러나 실패했다!</>}
+      {!action.blockedReason && (action.abilityChangeFailed || action.typeChangeFailed) && <> · 그러나 실패했다!</>}
       {!action.blockedReason && action.copiedTypes && (
         <>
           {" "}

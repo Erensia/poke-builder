@@ -402,6 +402,11 @@ export interface ActionLogEntry {
   /** 트랙 M3: 스킬스왑(swap)·동료만들기(give)·역할(copy)·위액(suppress) 성공. abilityName은 건넨/복사한 특성 */
   abilityChange?: { kind: "swap" | "give" | "copy" | "suppress"; abilityName?: string };
   abilityChangeFailed?: boolean;
+  /** 변색: 맞은 쪽(대상)이 이 타입이 됐다 */
+  colorChange?: PokemonType;
+  /** 텍스처·텍스처2: 사용자가 이 타입이 됐다 */
+  changedUserType?: PokemonType;
+  typeChangeFailed?: boolean;
   /** 유대변화가 이번 행동에 발동했다 */
   battleBond?: boolean;
   /** 미러타입(트랙 M3): 복사한 타입 */
@@ -705,6 +710,8 @@ export interface EndOfTurnLogEntry {
   futureSightExitAbilityName?: string;
   /** 미래예지 지연 타격으로 유대변화가 발동했다 */
   battleBond?: true;
+  /** 미래예지 지연 타격으로 변색이 발동했다(actor가 맞은 쪽) */
+  colorChange?: PokemonType;
   /** 슬로스타트 5턴이 끝났다 */
   slowStartEnded?: true;
   /** 미래예지 적중으로 대상의 레드카드가 발동해 카드가 소모됐다(8.3 A4-b) — 그 도구 이름. 사용자 교체는 턴 종료 뒤 `SwitchLogEntry.endOfTurn` */

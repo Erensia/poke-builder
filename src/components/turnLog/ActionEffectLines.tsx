@@ -554,6 +554,18 @@ export function ActionEffectLines({
           {defenderName}의 능력 변화가 모두 반대로 뒤집혔다!
         </div>
       )}
+      {action.colorChange && (
+        <div className="battle-turn-line is-muted">
+          {defenderName}의 변색! {defenderName}
+          {eunNeun(defenderName)} {typeLabel(action.colorChange)} 타입이 되었다!
+        </div>
+      )}
+      {action.changedUserType && (
+        <div className="battle-turn-line is-muted">
+          {actorName}
+          {eunNeun(actorName)} {typeLabel(action.changedUserType)} 타입이 되었다!
+        </div>
+      )}
       {action.battleBond && (
         <div className="battle-turn-line is-muted">
           {actorName}

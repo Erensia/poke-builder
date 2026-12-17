@@ -41,7 +41,7 @@ import {
   transformBlocked,
 } from "../state";
 import { restFailure } from "../statusBlock";
-import { cureConditionsBlockedByAbility, isFixedAbility, isUncopyableAbility } from "../abilityChange";
+import { cureConditionsBlockedByAbility, isFixedAbility, isUncopyableAbility, isUnswappableAbility } from "../abilityChange";
 import { calcEntryHazardDamage } from "../entryCost";
 import { isGrounded } from "../grounding";
 import { isTrappedFromSwitching } from "../switching";
@@ -473,7 +473,7 @@ export function effectMoveFails(state: BattleState, key: FighterKey, move: Move)
   if (kind === "abilitySwap") {
     const mine = me.effectiveAbilityId;
     const theirs = target.effectiveAbilityId;
-    return isFixedAbility(mine) || isFixedAbility(theirs) || (!mine && !theirs) || mine === theirs;
+    return isUnswappableAbility(mine) || isUnswappableAbility(theirs) || (!mine && !theirs) || mine === theirs;
   }
   if (kind === "abilityGive") {
     const mine = me.effectiveAbilityId;
