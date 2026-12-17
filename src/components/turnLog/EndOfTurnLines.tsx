@@ -98,6 +98,7 @@ export function EndOfTurnLine({
           {e.fainted && " · 기절!"}
           {e.futureSightRedCardItemName && <> {turnName(e.actor)}의 {e.futureSightRedCardItemName}{iGa(e.futureSightRedCardItemName)} 발동했다!</>}
           {e.futureSightExitAbilityName && <> {turnName(e.actor)}의 {e.futureSightExitAbilityName}{iGa(e.futureSightExitAbilityName)} 발동했다!</>}
+          {e.battleBond && <> {turnName(e.actor === "a" ? "b" : "a")}{roEuro(turnName(e.actor === "a" ? "b" : "a"))}부터 유대의 힘이 넘쳐흐른다!</>}
         </>
       ) : e.wishHeal ? (
         <>
@@ -170,6 +171,11 @@ export function EndOfTurnLine({
         <>
           {turnName(e.actor)}의 {e.whiteHerbItemName}
           {roEuro(e.whiteHerbItemName)} 능력치를 원래대로 되돌렸다!
+        </>
+      ) : e.slowStartEnded ? (
+        <>
+          {turnName(e.actor)}
+          {eunNeun(turnName(e.actor))} 컨디션을 회복했다!
         </>
       ) : e.speedBoostAbilityName ? (
         <>

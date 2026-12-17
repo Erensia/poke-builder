@@ -71,6 +71,7 @@ export function buildAttackInput(p: {
   atkStage: number;
   spaStage: number;
   oppBurned: boolean;
+  oppSlowStartOver: boolean;
   weather: Weather;
   field: Field;
   myScreen: Slot["screen"] | "";
@@ -86,6 +87,8 @@ export function buildAttackInput(p: {
       activeMegaForm: undefined,
       ability: p.activeAtkAbilityId || null,
       item: p.anyMegaReceived ? null : p.atkItemId || null,
+      // 내 매치업 탭의 토글이 섞이지 않게 역산 화면 값으로 덮는다
+      slowStartOverAssumed: p.oppSlowStartOver,
     },
     defender: { ...attacker, pokemonId: attacker.pokemonId },
     observations: p.completeReceived.map((c) => c.obs),
@@ -124,6 +127,7 @@ export function buildSpeedInput(p: {
         ...r.cond,
         oppAbilityId,
         oppUnburden: oppAbilityId === "곡예" && r.cond.oppUnburden,
+        oppSlowStartOver: oppAbilityId === "슬로스타트" && r.cond.oppSlowStartOver,
         oppOtherStatus: oppAbilityId === "속보" && r.cond.oppOtherStatus,
         myOtherStatus: p.myQuickFeet && r.cond.myOtherStatus,
       },

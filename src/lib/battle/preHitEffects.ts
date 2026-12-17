@@ -938,6 +938,7 @@ function resolveDynamicMoveType(c: PreHitCtx) {
     field: c.state.field,
     attackerItem: c.attackerItem,
     attackerSpeciesId: c.attacker.slot.pokemonId,
+    attackerSlowStartOver: c.attacker.slowStartTurnsLeft === 0,
   });
   c.contextEffectiveMove = _d0.effectiveMove;
   // 애널라이즈는 위력이 아니라 특성 배율 — 뒤의 가변 위력 계산이 덮지 않고, 위력 체인에서 한 번만 반올림한다(8.3 D3-fix-100)

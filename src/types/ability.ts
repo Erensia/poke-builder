@@ -530,6 +530,14 @@ export interface Ability {
    * 배틀 끝까지 유지되는 것과 같은 이유.
    */
   doublesSpeedOnItemLoss?: boolean;
+  /** 특상: 등장(획득)할 때 자신의 능력 랭크 변화 */
+  boostsStatOnEntry?: AbilityStatBoost;
+  /** 다운로드: 등장(획득)할 때 상대 방어 >= 특방이면 특공, 아니면 공격 +1 */
+  downloadBoostOnEntry?: boolean;
+  /** 슬로스타트: 등장 후 5턴 동안 물리 공격·스피드 x0.5 */
+  slowStart?: boolean;
+  /** 유대변화: 공격기로 쓰러뜨리면 배틀당 1회 오르는 능력들 */
+  boostsStatsOnKoOnce?: BattleStatKey[];
   /**
    * 변환자재: 기술을 실제로 쓸 때마다(명중 여부·카테고리 무관, 타입이 없는 발버둥 등은 예외)
    * 그 기술과 같은 타입으로 자신의 타입이 바뀐다(사용자 확인 — "배틀에 나올 때 단 한 번"이 아니라

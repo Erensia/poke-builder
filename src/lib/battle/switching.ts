@@ -17,7 +17,7 @@ import { inflictStatus, isImmuneToStatus } from "@/lib/statusConditions";
 import { hasVolatile } from "@/lib/volatileConditions";
 import { calcSpikesDamage, calcStealthRockDamage } from "./entryCost";
 import { FIELD_DURATION, FIELD_ENTRY_ANNOUNCEMENT, isStatusBlockedByField } from "@/lib/fieldEffects";
-import { clearNegativeStages, applySyrupOnEntry, WEATHER_DURATION, setEffectiveAbility, abilityOf, activeWeather, applyForecastForm, applyMimicryForm, refreshMimicryTypes, applyTransform, revertTransform, transformBlocked, balloonEntryAnnouncement, cloneSide, consumeItem, contraryDelta, hazardEntryOrder, isFainted, opponentKey, sideOf, statDropBlockStatsOf, statusImmunitiesOf, weatherRockBonusOfItem, type BattleFighterState, type BattleSide, type BattleState, applyOwnStatDropReaction, countLoweredStats } from "./state";
+import { applyEntrySelfBoost, clearNegativeStages, applySyrupOnEntry, WEATHER_DURATION, setEffectiveAbility, abilityOf, activeWeather, applyForecastForm, applyMimicryForm, refreshMimicryTypes, applyTransform, revertTransform, transformBlocked, balloonEntryAnnouncement, cloneSide, consumeItem, contraryDelta, hazardEntryOrder, isFainted, opponentKey, sideOf, statDropBlockStatsOf, statusImmunitiesOf, weatherRockBonusOfItem, type BattleFighterState, type BattleSide, type BattleState, applyOwnStatDropReaction, countLoweredStats } from "./state";
 
 export function isTrappedFromSwitching(fighter: BattleFighterState, state?: BattleState): boolean {
   if (isFainted(fighter)) return false;
@@ -345,6 +345,7 @@ function applyEntryAbilityOnSwitchIn(state: BattleState, key: FighterKey, log: s
   if (ability.lowersOpponentStatOnEntry && !isFainted(opponent)) {
     applyIntimidateWithReaction(opponent, self, ability, log);
   }
+  applyEntrySelfBoost(self, opponent, ability, state.wonderRoomTurnsRemaining !== undefined, selfName, log);
   // 감미로운꿀(8.3 D3-fix-49 E8-38): 등장 시 상대 회피율 −1 — 포켓몬당 배틀 1회·대타 면역(시작 경로와 같은 본문)
   if (ability.lowersOpponentEvasionOnEntry !== undefined && !isFainted(opponent)) {
     applySyrupOnEntry(self, opponent, ability.lowersOpponentEvasionOnEntry, selfName, getPokemon(opponent.slot.pokemonId)?.name ?? "상대", log);
@@ -579,6 +580,7 @@ export function performSwitch(
   outgoing.usedMoveIds = {};
   // 곡예(Unburden): 본가는 "도구를 잃은 뒤 교체하기 전까지"만 2배 유지 — 교체로 물러나면 해제(§8).
   outgoing.unburdenActive = undefined;
+  outgoing.slowStartTurnsLeft = undefined;
   // 일루전(§6-1): 물러나면 위장 해제 — 다시 나올 때 파티 상태에 맞춰 재계산된다.
   outgoing.illusionAs = undefined;
   // 변신은 먼저 풀어야 아래 타입·특성 원복이 적용된다(8.3 D3-fix-119)

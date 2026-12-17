@@ -28,6 +28,7 @@ const EMPTY_MATCHUP_SLOT: MatchupSlot = {
   moveId: null,
   itemStolenFromOpponent: false,
   unburdenAssumed: false,
+  slowStartOverAssumed: false,
   statusAssumed: null,
   graveVisitFaintedAllies: 0,
   stockpileCount: 3,
@@ -148,6 +149,7 @@ function useMatchupSlot(saved: unknown) {
   const setStockpileCount = slotField("stockpileCount");
   const setItemStolen = slotField("itemStolenFromOpponent");
   const setUnburdenAssumed = slotField("unburdenAssumed");
+  const setSlowStartOverAssumed = slotField("slowStartOverAssumed");
   const setStatusAssumed = slotField("statusAssumed");
   const setCritAssumed = slotField("critAssumed");
   const setTypeShiftAssumed = slotField("typeShiftAssumed");
@@ -192,6 +194,7 @@ function useMatchupSlot(saved: unknown) {
     setStockpileCount,
     setItemStolen,
     setUnburdenAssumed,
+    setSlowStartOverAssumed,
     setStatusAssumed,
     setPowerCondition,
     setCritAssumed,

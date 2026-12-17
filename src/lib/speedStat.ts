@@ -29,13 +29,15 @@ export interface SpeedEffectInput {
   unburdenActive: boolean;
   /** 이 포켓몬이 속한 편에 순풍이 불고 있는가 */
   tailwind: boolean;
+  /** 슬로스타트 5턴이 지났으면 true. 안 넘기면 아직 절반 */
+  slowStartOver?: boolean;
 }
 
 /**
  * 스피드 효과 전체를 반영한 실효 스피드(최종 정수) — Showdown `getStat('spe')`(8.3 D3-fix-11·12).
  * 랭크 floor → 구애스카프·검은철구·날씨 특성·서핑테일·곡예·순풍·속보를 4096 체인 → 마비는 체인 뒤 floor.
  * 엔진(computeTurnOrderSpeed)·매치업(evaluateSpeedMatchup·가변 위력 입력)이 이 함수 하나로 배율 목록을 조립한다.
- * 챔피언스 M-C에서 Past인 고대활성·쿼크차지·Slow Start·풀의서약·파워 계열·Quick Powder·우산·Embargo는 구현 범위 밖이다.
+ * 챔피언스 M-C에서 Past인 고대활성·쿼크차지·풀의서약·파워 계열·Quick Powder·우산·Embargo는 구현 범위 밖이다.
  */
 export function computeSpeedWithEffects(i: SpeedEffectInput): number {
   const ability = i.ability;
@@ -48,7 +50,7 @@ export function computeSpeedWithEffects(i: SpeedEffectInput): number {
   return computeSpeedStat({
     baseSpe: i.realSpe,
     stage: i.stage,
-    multipliers: [status.multiplier, fieldMultiplier, getItemSpeedMultiplier(i.item), weatherMultiplier, i.unburdenActive ? 2 : 1, i.tailwind ? 2 : 1],
+    multipliers: [status.multiplier, fieldMultiplier, getItemSpeedMultiplier(i.item), weatherMultiplier, i.unburdenActive ? 2 : 1, i.tailwind ? 2 : 1, ability?.slowStart && !i.slowStartOver ? 0.5 : 1],
     halvedByParalysis: status.halved,
   });
 }

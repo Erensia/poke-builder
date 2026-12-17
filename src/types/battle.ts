@@ -402,6 +402,8 @@ export interface ActionLogEntry {
   /** 트랙 M3: 스킬스왑(swap)·동료만들기(give)·역할(copy)·위액(suppress) 성공. abilityName은 건넨/복사한 특성 */
   abilityChange?: { kind: "swap" | "give" | "copy" | "suppress"; abilityName?: string };
   abilityChangeFailed?: boolean;
+  /** 유대변화가 이번 행동에 발동했다 */
+  battleBond?: boolean;
   /** 미러타입(트랙 M3): 복사한 타입 */
   copiedTypes?: PokemonType[];
   volatileBlockedByAbility?: { abilityName: string; volatile: VolatileCondition; self: boolean };
@@ -701,6 +703,10 @@ export interface EndOfTurnLogEntry {
   futureSightImmune?: true;
   /** 미래예지 적중으로 대상의 위기회피가 발동했다(8.3 A4-b) — 그 특성 이름. 교체 요구는 턴 종료 뒤 `forcedSwitch`로 전달된다 */
   futureSightExitAbilityName?: string;
+  /** 미래예지 지연 타격으로 유대변화가 발동했다 */
+  battleBond?: true;
+  /** 슬로스타트 5턴이 끝났다 */
+  slowStartEnded?: true;
   /** 미래예지 적중으로 대상의 레드카드가 발동해 카드가 소모됐다(8.3 A4-b) — 그 도구 이름. 사용자 교체는 턴 종료 뒤 `SwitchLogEntry.endOfTurn` */
   futureSightRedCardItemName?: string;
   /** 사용자가 필드에 있을 때 생명의구슬 같은 도구 때문에 입은 반동(damage·remainingHp는 사용자 쪽 값) — actor는 사용자 쪽 */

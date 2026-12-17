@@ -1823,22 +1823,26 @@
   {
     "id": "꾸덕꾸덕굳기",
     "name": "꾸덕꾸덕굳기",
-    "description": "물타입 기술을 받으면 방어가 2랭크 올라간다."
+    "description": "물타입 기술을 받으면 방어가 2랭크 올라간다.",
+    "hitTrigger": { "on": "damaging", "moveTypeIn": ["물"], "selfStatChanges": [{ "stat": "def", "delta": 2 }] }
   },
   {
     "id": "다운로드",
     "name": "다운로드",
-    "description": "등장하면 상대의 방어와 특수방어를 비교해 더 약한 쪽을 노려 공격이나 특수공격이 1랭크 올라간다."
+    "description": "등장하면 상대의 방어와 특수방어를 비교해 더 약한 쪽을 노려 공격이나 특수공격이 1랭크 올라간다.",
+    "downloadBoostOnEntry": true
   },
   {
     "id": "슬로스타트",
     "name": "슬로스타트",
-    "description": "등장하고 5턴 동안 공격과 스피드가 절반이 된다."
+    "description": "등장하고 5턴 동안 공격과 스피드가 절반이 된다.",
+    "slowStart": true
   },
   {
     "id": "유대변화",
     "name": "유대변화",
-    "description": "상대를 쓰러뜨리면 공격·특수공격·스피드가 1랭크씩 올라간다. 배틀 중 한 번만 발동한다."
+    "description": "상대를 쓰러뜨리면 공격·특수공격·스피드가 1랭크씩 올라간다. 배틀 중 한 번만 발동한다.",
+    "boostsStatsOnKoOnce": ["atk", "spa", "spe"]
   },
   {
     "id": "트랜지스터",
@@ -1904,7 +1908,8 @@
   {
     "id": "특상",
     "name": "특상",
-    "description": "등장하면 특수공격이 1랭크 올라간다."
+    "description": "등장하면 특수공격이 1랭크 올라간다.",
+    "boostsStatOnEntry": { "stat": "spa", "delta": 1 }
   },
   {
     "id": "협연",

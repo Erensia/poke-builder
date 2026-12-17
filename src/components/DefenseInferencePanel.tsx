@@ -29,7 +29,7 @@ export function DefenseInferencePanel({
 }: DefenseInferencePanelProps) {
   const session = useDefenseInferenceState({ attackerCard, attacker, defender, defenderActions, onSwapDrop, weather, field, onReset });
   // 6.5 M1 D — 상대 포켓몬이 바뀌어 카드가 채워지면 튕겨 자리를 잡는다(비울 때는 없음). 훅은 session 구조분해 뒤에서 호출
-  const { defenderPokemon, defenderForm, dragOverClass, dropProps, dragProps, hasDealtRows, activeAbilityId, anyMega, itemId, tolerant, hasReceivedRows, activeAtkAbilityId, anyMegaReceived, atkItemId, atkStage, spaStage, oppBurned, rows, attackerPokemon, updateRow, setMovePickerRow, pending, attackPending, speedPending, result, attackResult, speedResult, rowIdsByObservation, receivedRowNos, combined, speedRowNos, complete, myScreen, movePickerRow } = session;
+  const { defenderPokemon, defenderForm, dragOverClass, dropProps, dragProps, hasDealtRows, activeAbilityId, anyMega, itemId, tolerant, hasReceivedRows, activeAtkAbilityId, anyMegaReceived, atkItemId, atkStage, spaStage, oppBurned, oppSlowStartOver, activeAtkAbilityId: atkAbilityNow, rows, attackerPokemon, updateRow, setMovePickerRow, pending, attackPending, speedPending, result, attackResult, speedResult, rowIdsByObservation, receivedRowNos, combined, speedRowNos, complete, myScreen, movePickerRow } = session;
   const [cardRef, cardMotion] = useCardMotion(defenderPokemon?.id ?? null, defenderActions.onClear);
   const popClass = cardMotion.motionClass;
 
@@ -163,7 +163,7 @@ export function DefenseInferencePanel({
           <p className="dinf-assume">
             가정(내가 받은 데미지): 상대 공격 보정 특성 {activeAtkAbilityId ? getAbility(activeAtkAbilityId)?.name : "없음(모름)"}
             {anyMegaReceived ? " (메가 후 관측은 메가폼 특성)" : ""} · 상대 공격 보정 도구 {anyMegaReceived ? "메가스톤" : atkItemId ? getItem(atkItemId)?.name : "없음(모름)"} · 상대 공격{" "}
-            {atkStage > 0 ? `+${atkStage}` : atkStage}·특공 {spaStage > 0 ? `+${spaStage}` : spaStage}랭크{oppBurned ? " · 상대 화상" : ""}
+            {atkStage > 0 ? `+${atkStage}` : atkStage}·특공 {spaStage > 0 ? `+${spaStage}` : spaStage}랭크{oppBurned ? " · 상대 화상" : ""}{oppSlowStartOver && atkAbilityNow === "슬로스타트" ? " · 슬로스타트 5턴 경과" : ""}
             {myScreen ? ` · 내 쪽 ${{ reflect: "리플렉터", lightScreen: "빛의장막", auroraVeil: "오로라베일" }[myScreen]}` : ""}
           </p>
         )}
