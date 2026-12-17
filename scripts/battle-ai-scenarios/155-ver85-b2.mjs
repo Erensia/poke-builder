@@ -9,13 +9,13 @@ export default async function ({ data, check }) {
     원더룸: "블래키",
   };
   // 배우는 종 수 — 다른 종에 잘못 끼우거나 중복으로 넣은 것까지 잡는다(원더룸은 L3에서 픽시를 고치면 34)
-  const counts = { 자기암시: 93, 치근거리기: 52, 날개쉬기: 28, 게으름피우기: 10, 순풍: 27, 원더룸: 33 };
+  const counts = { 자기암시: 94, 치근거리기: 52, 날개쉬기: 28, 게으름피우기: 10, 순풍: 27, 원더룸: 34 };
   for (const [move, names] of Object.entries(added)) {
     const missing = names.split(" ").filter((id) => !data.getPokemon(id)?.learnset.includes(move));
     check(`8.5 B2 1: ${move} 추가 대상`, missing.length === 0, missing.join(" "));
     const n = data.POKEMON.reduce((sum, p) => sum + p.learnset.filter((m) => m === move).length, 0);
     check(`8.5 B2 3: ${move} 배우는 종 ${counts[move]}`, n === counts[move], String(n));
   }
-  // Showdown bbd68c4f에는 있지만 공식 이력에 없어 게임 확인 대기(검수 Q5)
-  check("8.5 B2 2: 화강돌은 자기암시 없음", !data.getPokemon("화강돌").learnset.includes("자기암시"));
+  // 화강돌 자기암시: 게임 확인 대기였으나 L3 검수에서 SD·Serebii 확인 → 추가
+  check("8.5 B2 2: 화강돌은 자기암시 있음(8.5 L3 B Q1 — SD·Serebii 모두 배운다)", data.getPokemon("화강돌").learnset.includes("자기암시"));
 }
