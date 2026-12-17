@@ -194,4 +194,10 @@ export interface Item {
   blocksStatusMoves?: true;
   /** 맹독구슬(badly-poisoned)·화염구슬(burn): 턴 종료 때 자신이 이 상태이상에 걸린다 */
   endOfTurnStatus?: StatusCondition;
+  /** 약점보험: 효과가 굉장한 공격(고정 피해 제외)을 본체가 맞고 쓰러지지 않으면 공격·특공이 이만큼 오르고 소비된다(1회) */
+  boostsOnSuperEffectiveHitOnce?: { atk: number; spa: number };
+  /** 흉내허브: 상대가 올린 능력 랭크(상승분만)를 다음 체크포인트(행동 끝·등장·메가진화·턴 종료)에 따라 올리고 소비된다(1회) */
+  copiesFoeStatRisesOnce?: true;
+  /** 주눅구슬: 위협을 받으면(막혀도, 공격이 더 내려갈 수 없거나 대타면 제외) 이 스탯이 오르고 소비된다(1회) */
+  boostsWhenIntimidatedOnce?: { stat: "spe"; delta: number };
 }

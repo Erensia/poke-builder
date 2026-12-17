@@ -6,7 +6,7 @@ import { hasVolatile } from "@/lib/volatileConditions";
 import { compareTurnOrder } from "@/lib/turnOrder";
 import { buildTurnOrderActor, itemsSuppressedByRoom, orderBySpeed, quickFirstChances } from "./turnOrderInputs";
 import { STRUGGLE_MOVE, SWITCH_PASS_MOVE_ID, activeWeather, applyForecastForm, cloneSide, consumeItem, hasLivingReserve, isFainted, isForcedSwitchBlocked, isSideWiped, opponentKey, sideOf, type BattleState } from "./state";
-import { applyMegaEvolution, finishEntryBundle, forceRandomSwitch, hazardField, isTrappedFromSwitching, performSwitch, runEntryEffects } from "./switching";
+import { applyMegaEvolution, finishEntryBundle, forceRandomSwitch, hazardField, isTrappedFromSwitching, performSwitch, runEntryEffects, settleMirrorHerb } from "./switching";
 import { resolveAction } from "./resolveAction";
 import { finishTurn } from "./finishTurn";
 import { refreshUproar, updateRampage } from "./rampage";
@@ -622,6 +622,10 @@ function runActionPhase(ctx: RunTurnContext): RunTurnOutcome | RunTurnPaused {
     // 난동(ver.1.9): 시작·이어가기·끝나면 혼란 / 소란이면 잠든 포켓몬 깨움
     updateRampage(state, key, action, random);
     refreshUproar(state, action);
+    // 흉내허브 체크포인트(행동 끝) — 레드카드·교체 판정보다 앞이다. 약점보험이 쌓은 문구도 여기서 이 행동에 붙인다
+    const itemLines: string[] = [];
+    settleMirrorHerb(state, itemLines);
+    if (itemLines.length) action.itemTriggerLines = itemLines;
 
     // 방어측 효과 판정 → 교체 선택 대기열(8.3 A7). 판정 순서는 Showdown: 탈출버튼 → 레드카드 → 위기회피. 탈출버튼과 레드카드는 한 도구라 겹치지 않아
     // 레드카드 → 드래곤테일류 → 탈출버튼 순으로 두어도 같다(탈출버튼은 드래곤테일로 이미 끌려 나갔으면 건너뛰는 기존 가드를 유지한다).

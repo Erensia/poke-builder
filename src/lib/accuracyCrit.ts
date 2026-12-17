@@ -129,6 +129,16 @@ interface ApplyStatusStagesOptions {
   includeChanceBased?: boolean;
 }
 
+/** 흉내허브용 명중·회피 상승 누적(statStages.ts GAINS와 같은 방식, 명중·회피는 stages와 별도 객체) */
+const ACC_GAINS = Symbol("accuracyGains");
+type AccGains = Partial<Record<AccuracyEvasionKey, number>>;
+export const accGainsOf = (s: AccuracyEvasionStages): AccGains | undefined => (s as { [ACC_GAINS]?: AccGains })[ACC_GAINS];
+export const dropAccGains = (s: AccuracyEvasionStages): AccuracyEvasionStages => ({ accuracy: s.accuracy, evasion: s.evasion });
+function withAccGain(s: AccuracyEvasionStages, key: AccuracyEvasionKey, up: number): AccuracyEvasionStages {
+  const g = accGainsOf(s);
+  return { ...s, [ACC_GAINS]: { ...g, [key]: (g?.[key] ?? 0) + up } } as AccuracyEvasionStages;
+}
+
 /** move.statChanges 중 target에 해당하는 accuracy/evasion 항목만 골라 적용한다 */
 export function applyMoveAccuracyEvasionChanges(
   stages: AccuracyEvasionStages,
@@ -149,7 +159,10 @@ export function applyMoveAccuracyEvasionChanges(
 
     const key: AccuracyEvasionKey = effect.stat;
     const value = effect.setTo !== undefined ? effect.setTo : next[key] + (effect.delta ?? 0);
-    next = { ...next, [key]: clampAccuracyStage(value) };
+    const clamped = clampAccuracyStage(value);
+    const up = clamped - next[key];
+    next = { ...next, [key]: clamped };
+    if (up > 0) next = withAccGain(next, key, up);
   }
   return next;
 }
