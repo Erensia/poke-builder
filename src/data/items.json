@@ -1302,5 +1302,29 @@
     "category": "held-item",
     "flingStatus": "burn",
     "endOfTurnStatus": "burn"
+  },
+  {
+    "id": "약점보험",
+    "flingPower": 80,
+    "name": "약점보험",
+    "description": "효과가 굉장한 공격을 받으면 공격과 특수공격이 크게 오른다. 한 번만 쓸 수 있다.",
+    "category": "held-item",
+    "boostsOnSuperEffectiveHitOnce": { "atk": 2, "spa": 2 }
+  },
+  {
+    "id": "흉내허브",
+    "flingPower": 30,
+    "name": "흉내허브",
+    "description": "상대의 능력이 오르면 자신도 같은 만큼 올린다. 한 번만 쓸 수 있다.",
+    "category": "held-item",
+    "copiesFoeStatRisesOnce": true
+  },
+  {
+    "id": "주눅구슬",
+    "flingPower": 30,
+    "name": "주눅구슬",
+    "description": "위협을 받으면 스피드가 오른다. 한 번만 쓸 수 있다.",
+    "category": "held-item",
+    "boostsWhenIntimidatedOnce": { "stat": "spe", "delta": 1 }
   }
 ]

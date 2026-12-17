@@ -16,7 +16,7 @@ import { applyRankStage } from "@/lib/battlePower";
 import { findMegaFormByStone, getEffectiveForm, getEffectiveGender } from "@/lib/pokemonForm";
 import { computeRealStats } from "@/lib/statCalculator";
 import { computeSpeedWithEffects } from "@/lib/speedStat";
-import { applyStageDelta, clampStagesToNonNegative } from "@/lib/statStages";
+import { applyStageDelta, clampStagesToNonNegative, dropGains } from "@/lib/statStages";
 import { CONFUSION_SELF_HIT_POWER, hasVolatile } from "@/lib/volatileConditions";
 import { getEffectiveness } from "@/lib/typeEffectiveness";
 import { FIELD_DURATION, FIELD_ENTRY_ANNOUNCEMENT } from "@/lib/fieldEffects";
@@ -112,6 +112,8 @@ export interface BattleFighterState {
   currentHp: number;
   maxHp: number;
   stages: StatStages;
+  /** 이번 행동·턴 중 도구가 발동해 쌓인 로그 줄(약점보험) — 행동 끝·턴 종료에 비워 찍는다 */
+  itemLines?: string[];
   accuracyStages: AccuracyEvasionStages;
   critStage: CritStage;
   /** 주 상태이상(화상/독/맹독/마비/잠듦/얼음). 한 번에 하나만 */
@@ -1117,7 +1119,7 @@ export function applyTransform(self: BattleFighterState, target: BattleFighterSt
     spe: target.realStats.spe,
   };
   setEffectiveAbility(self, target.effectiveAbilityId);
-  self.stages = { ...target.stages };
+  self.stages = dropGains(target.stages);
   self.accuracyStages = { ...target.accuracyStages };
   self.critStage = target.critStage;
   self.remainingPp = Object.fromEntries(

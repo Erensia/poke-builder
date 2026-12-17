@@ -9,8 +9,8 @@ import { type BattleStatKey } from "@/types/battleStats";
 import { type StatusCondition, type StatusConditionState, type VolatileCondition } from "@/types/status";
 import { type Ability } from "@/types/ability";
 import { type Item } from "@/types/item";
-import { getItem, getMove } from "@/lib/data";
-import { applyStageDelta } from "@/lib/statStages";
+import { getItem, getMove, getPokemon } from "@/lib/data";
+import { applyStageDelta, setStage } from "@/lib/statStages";
 import { hitTriggerMatchesMove } from "@/lib/abilityHitTriggers";
 import { critChance } from "@/lib/accuracyCrit";
 import { defenseChangeWhenHpNotFull, resolveAbilityDefense } from "@/lib/abilityModifiers";
@@ -251,6 +251,20 @@ function burnAttackerForBeakBlast(c: HitCtx) {
   if (c.attacker.status.condition === before) return;
   c.beakBlastBurnedAttacker = true;
   afterAttackerStatusInflicted(c, "burn", "beakBlast");
+}
+
+/**
+ * 약점보험(Showdown onDamagingHit): 본체가 굉장한 타를 맞고 살아 있으면 1회 — 대타·탈이 막은 타(lastHitTookHp)는 제외, 피해 0(버티기)이어도 발동한다.
+ * 고정 피해·반격은 다른 분기라 이 함수를 부르는 세 곳(다단·단타·부자유친 둘째 타)에 안 들어와 저절로 빠진다. 문구는 fighter.itemLines에 쌓았다가 행동 끝·턴 종료에 찍는다.
+ */
+function applyWeaknessPolicy(c: HitCtx): void {
+  const boost = c.defenderItem?.boostsOnSuperEffectiveHitOnce;
+  if (!boost || !c.lastHitTookHp || c.typeEffectiveness <= 1 || isFainted(c.defender) || c.defender.currentItemId !== c.defenderItem!.id) return;
+  const itemName = c.defenderItem!.name;
+  consumeItem(c.defender);
+  for (const stat of ["atk", "spa"] as const) c.defender.stages = applyStageDelta(c.defender.stages, stat, contraryDelta(c.defender, boost[stat]));
+  const name = getPokemon(c.defender.slot.pokemonId)?.name ?? "포켓몬";
+  c.defender.itemLines = [...(c.defender.itemLines ?? []), `${name}의 ${itemName}! 공격과 특수공격이 크게 ${c.defender.effectiveAbilityId === "심술꾸러기" ? "떨어졌다" : "올랐다"}!`];
 }
 
 /** 한 타의 접촉/피격 반응(방어측 특성 hitTrigger + 부리캐논 화상) */
@@ -606,7 +620,7 @@ function defineDamageHelpers(c: HitCtx) {
   /** 분노의경혈(ver.1.9 A5): 급소에 맞았고 쓰러지지 않았으면(대타가 아닐 때) 공격 +6 */
   c.applyAngerPoint = function applyAngerPoint(critical: boolean): void {
     if (!critical || c.typeEffectiveness === 0 || c.subAbsorbedThisHit || isFainted(c.defender) || !c.defenderAbility?.maxesAttackOnCrit || c.defender.stages.atk >= 6) return;
-    c.defender.stages = { ...c.defender.stages, atk: 6 };
+    c.defender.stages = setStage(c.defender.stages, "atk", 6);
     c.angerPointMaxedAbilityName = c.defenderAbility.name;
   };
 }
@@ -959,6 +973,7 @@ function resolveMainHit(c: HitCtx) {
       // 이 타에서 방어측 on-hit 특성이 한 일을 그 타 레코드에 붙인다(로그를 타별로 찍기 위함).
       c.perHitLog[c.perHitLog.length - 1].abilityEvent = triggerHitReactions(c, hitResult.damage);
       c.applyContactItemRecoil(hitResult.damage);
+      applyWeaknessPolicy(c);
       const berries = c.afterEachHit?.(true);
       if (berries?.length) c.perHitLog[c.perHitLog.length - 1].berries = berries; // 화면이 이 타 뒤에 찍는다(D3)
       // 상대가 쓰러지거나, 1타 반응(까칠한피부·울퉁불퉁멧 등)으로 공격측이 쓰러지면 남은 타수는 진행하지 않는다(8.3 D3-fix-48).
@@ -986,6 +1001,7 @@ function resolveMainHit(c: HitCtx) {
     }
     triggerHitReactions(c, c.damage);
     c.applyContactItemRecoil(c.damage);
+    applyWeaknessPolicy(c);
   }
 
   // 무릎차기·썬더다이브(crashFraction, E-2): 명중은 했지만 방어류에 막혔거나 타입 면역(격투→고스트)으로
@@ -1101,6 +1117,7 @@ function resolveCountersAndFollowUp(c: HitCtx) {
     applyDrainHeal(c);
     c.triggerAbilityHitEffect(c.followUpHitDamage);
     c.applyContactItemRecoil(c.followUpHitDamage);
+    applyWeaknessPolicy(c);
   }
 }
 

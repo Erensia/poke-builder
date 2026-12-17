@@ -272,6 +272,8 @@ export interface ActionLogEntry {
    * 0(면역 등)이면 반동도 자연히 0.
    */
   recoilDamage: number;
+  /** 이 행동 직후 발동한 도구 문구(약점보험·흉내허브) — 화면이 행동 줄 뒤에 그대로 찍는다 */
+  itemTriggerLines?: string[];
   /** 기합의띠·기합의머리띠 덕분에 기절할 데미지를 버티고 HP 1로 남았으면 그 도구 이름 */
   enduredItemName?: string;
   /** 옹골참 덕분에 기절할 데미지를 버티고 HP 1로 남았으면 그 특성 이름 */

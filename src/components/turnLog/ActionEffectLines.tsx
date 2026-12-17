@@ -1127,6 +1127,12 @@ export function ActionEffectLines({
           {roEuro(action.restoredStatsOpponentItemName)} 능력치를 원래대로 되돌렸다!
         </div>
       )}
+      {/* 약점보험·흉내허브 — 행동 직후 발동한 도구 문구(엔진이 완성된 문장을 준다) */}
+      {action.itemTriggerLines?.map((line, i) => (
+        <div key={`item-${i}`} className="battle-turn-line is-muted">
+          {line}
+        </div>
+      ))}
       {/* 상대가 쓰러졌는지 여부 — 데미지 수치와 분리된 별도 상태 줄 */}
       {!action.blockedReason && action.fainted && (
         <div className="battle-turn-line is-fainted">

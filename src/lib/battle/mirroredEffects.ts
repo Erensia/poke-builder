@@ -10,8 +10,8 @@ import { POKEMON_TYPES } from "@/types/pokemon-type";
 import { getEffectiveness } from "@/lib/typeEffectiveness";
 import { isOwnMegaStone } from "@/lib/itemEffects";
 import { abilityOf, refreshMimicryTypes, transformBlocked } from "./state";
-import { applyMoveStatChanges, applyStageDelta } from "@/lib/statStages";
-import { applyMoveAccuracyEvasionChanges, applyMoveCritStageChanges } from "@/lib/accuracyCrit";
+import { applyMoveStatChanges, applyStageDelta, dropGains, gainsOf, withGains } from "@/lib/statStages";
+import { dropAccGains, applyMoveAccuracyEvasionChanges, applyMoveCritStageChanges } from "@/lib/accuracyCrit";
 import { inflictRestSleep, inflictStatus, isImmuneToStatus } from "@/lib/statusConditions";
 import { hasTrappedVolatile, hasVolatile, inflictVolatile } from "@/lib/volatileConditions";
 import { rankStageMultiplier } from "@/lib/battlePower";
@@ -511,7 +511,8 @@ function opportunistAndAccuracyChanges(c: MirroredCtx) {
       const gain = riser.stages[stat] - riserBefore[stat];
       if (gain <= 0) continue;
       const before = copier.stages[stat];
-      copier.stages = applyStageDelta(copier.stages, stat, contraryDelta(copier, gain));
+      // 편승이 복사한 상승은 상대 흉내허브가 세지 않는다(Showdown onFoeAfterBoost: effect가 Opportunist면 무시) — 복사 전 누적으로 되돌린다
+      copier.stages = withGains(applyStageDelta(copier.stages, stat, contraryDelta(copier, gain)), gainsOf(copier.stages));
       const applied = copier.stages[stat] - before;
       if (applied !== 0) copied.push({ stat, delta: applied });
     }
@@ -1428,8 +1429,8 @@ function statSwapEffects(c: MirroredCtx) {
   // 자기암시(copiesTargetStages, 트랙 M2): 상대의 능력·명중·회피·급소 랭크를 그대로 복사한다(변신과 같은 복사).
 
   if (!c.opponentEffectsBlocked && c.effectiveMove.copiesTargetStages) {
-    c.attacker.stages = { ...c.defender.stages };
-    c.attacker.accuracyStages = { ...c.defender.accuracyStages };
+    c.attacker.stages = dropGains(c.defender.stages);
+    c.attacker.accuracyStages = dropAccGains(c.defender.accuracyStages);
     c.attacker.critStage = c.defender.critStage;
     c.copiedStagesFromName = getPokemon(c.defender.slot.pokemonId)?.name ?? "상대";
   }

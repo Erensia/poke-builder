@@ -21,7 +21,7 @@ import { type RunTurnContext, type RunTurnOutcome } from "./runTurn";
 import { actionFailed } from "./moveFailure";
 import { computeBattleHitChance } from "./hitChance";
 import { resolveHitAndApplyDamage } from "./hitResolution";
-import { forceRandomSwitch, triggerTerrainSeeds } from "./switching";
+import { forceRandomSwitch, settleMirrorHerb, triggerTerrainSeeds } from "./switching";
 import { type ActionLogEntry, type MegaEvolutionLogEntry, type SwitchLogEntry } from "@/types/battle";
 
 interface EndOfTurnFighterContext {
@@ -710,6 +710,13 @@ function applyStatusOrb({ state, key, fighter, fighterAbility, fighterItem, endO
   endOfTurn.push({ actor: key, damage: 0, remainingHp: fighter.currentHp, fainted: false, heldItemEffectLine: line });
 }
 
+/** 흉내허브 체크포인트(턴 종료 order 29) + 미래예지로 약점보험이 쌓은 문구. 전역 판정이라 두 번째 호출은 할 일이 없다 */
+function applyMirrorHerbCheckpoint({ state, key, fighter, endOfTurn }: EndOfTurnFighterContext): void {
+  const lines: string[] = [];
+  settleMirrorHerb(state, lines);
+  for (const heldItemEffectLine of lines) endOfTurn.push({ actor: key, damage: 0, remainingHp: fighter.currentHp, fainted: false, heldItemEffectLine });
+}
+
 /** 하양허브(Showdown onResidual order 29): 턴 끝 지속 하락(시럽봄·문어굳히기, order 14)도 같은 턴 끝에 복원한다(8.3 D3-fix-57 R1) */
 function applyWhiteHerbRestore(ctx: EndOfTurnFighterContext): void {
   const { key, fighter, fighterItem, endOfTurn } = ctx;
@@ -1039,6 +1046,7 @@ const EOT_HANDLERS: readonly EotHandler[] = [
   { order: 28, sub: 2, run: applyStatusOrb }, // Showdown은 sub 3이지만 새 (order, sub) 묶음은 동속 동전을 하나 더 뽑아 난수 흐름이 바뀐다 — 같은 묶음 맨 뒤에 둔다(8.5 N4 R5)
   { order: 29, run: applyHungerSwitchToggle },
   { order: 29, sub: 1, run: applyWhiteHerbRestore },
+  { order: 29, sub: 1, run: applyMirrorHerbCheckpoint }, // 새 묶음은 동속 동전을 하나 더 뽑으므로 하양허브와 같은 묶음에 둔다(8.5 N4 R5)
   { order: 30, run: applyHeldItemRecheck }, // 같은 (order, sub) 묶음 — 새 묶음은 동속 동전을 하나 더 뽑는다. HP 열매 앞이라 볼주머니 줄도 같은 턴에 나간다
   { order: 30, run: applyBerryHpThresholdHeal },
 ];
