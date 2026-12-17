@@ -1,0 +1,571 @@
+diff --git a/src/components/battleLog/battleRules.ts b/src/components/battleLog/battleRules.ts
+index 7b81e612..328f66c0 100644
+--- a/src/components/battleLog/battleRules.ts
++++ b/src/components/battleLog/battleRules.ts
+@@ -1,6 +1,6 @@
+-import { getPokemon, getMove } from "../../lib/data";
++import { getPokemon, getItem, getMove } from "../../lib/data";
+ import { eulReul, eunNeun } from "../../lib/josa";
+-import { choiceLockedMoveOf, hasUsableMove, isLastResortLocked, moveRestrictionOf, type BattleSide, type BattleState } from "../../lib/battle/state";
++import { blocksStatusMovesOf, choiceLockedMoveOf, hasUsableMove, isLastResortLocked, moveRestrictionOf, type BattleSide, type BattleState } from "../../lib/battle/state";
+ import type { PartySlot } from "../../types/party";
+ import { forcedLockedAction } from "../../lib/battle/lockedAction";
+ import type { BattleBoardProps } from "./battleBoardTypes";
+@@ -85,11 +85,14 @@ export function battleRules(battleState: BattleState | null, partySlots: { a: Pa
+     const locked = choiceLockedMoveId(side);
+     if (locked !== null && moveId !== locked) {
+       const lockedName = getMove(locked)?.name ?? "그 기술";
+-      return `${pokemonName}${eunNeun(pokemonName)} 구애스카프 때문에 ${lockedName}만 쓸 수 있다!`;
++      return `${pokemonName}${eunNeun(pokemonName)} ${getItem(fighter.currentItemId!)!.name} 때문에 ${lockedName}만 쓸 수 있다!`;
+     }
+     if (fighter.volatile.active.taunt && getMove(moveId)?.category === "status") {
+       return `${pokemonName}${eunNeun(pokemonName)} 도발에 걸려 변화기를 쓸 수 없다!`;
+     }
++    if (blocksStatusMovesOf(fighter, battleState) && getMove(moveId)?.category === "status") {
++      return `${pokemonName}${eunNeun(pokemonName)} 돌격조끼 때문에 변화기를 쓸 수 없다!`;
++    }
+     const disableEntry = fighter.volatile.active.disable;
+     if (disableEntry && disableEntry.moveId === moveId) {
+       const disabledName = getMove(moveId)?.name ?? "그 기술";
+diff --git a/src/data/items.json b/src/data/items.json
+index b183ef76..1c3c3607 100644
+--- a/src/data/items.json
++++ b/src/data/items.json
+@@ -1257,5 +1257,13 @@
+     "name": "싸리용나이트",
+     "description": "",
+     "category": "mega-stone"
+-  }
++  },
++  {"id": "구애머리띠", "flingPower": 10, "name": "구애머리띠", "description": "구애머리띠", "category": "held-item", "statMultiplier": {"stat": "atk", "multiplier": 1.5}, "locksFirstMoveUsed": true},
++  {"id": "구애안경", "flingPower": 10, "name": "구애안경", "description": "구애안경", "category": "held-item", "statMultiplier": {"stat": "spa", "multiplier": 1.5}, "locksFirstMoveUsed": true},
++  {"id": "돌격조끼", "flingPower": 80, "name": "돌격조끼", "description": "돌격조끼", "category": "held-item", "statMultiplier": {"stat": "spd", "multiplier": 1.5}, "blocksStatusMoves": true},
++  {"id": "약점보험", "flingPower": 80, "name": "약점보험", "description": "약점보험", "category": "held-item", "boostsOnSuperEffectiveHitOnce": {"atk": 2, "spa": 2}},
++  {"id": "흉내허브", "flingPower": 30, "name": "흉내허브", "description": "흉내허브", "category": "held-item", "copiesFoeStatRisesOnce": true},
++  {"id": "주눅구슬", "flingPower": 30, "name": "주눅구슬", "description": "주눅구슬", "category": "held-item", "boostsWhenIntimidatedOnce": {"stat": "spe", "delta": 1}},
++  {"id": "맹독구슬", "flingPower": 30, "name": "맹독구슬", "description": "맹독구슬", "category": "held-item", "flingStatus": "badly-poisoned", "endOfTurnStatus": "badly-poisoned"},
++  {"id": "화염구슬", "flingPower": 30, "name": "화염구슬", "description": "화염구슬", "category": "held-item", "flingStatus": "burn", "endOfTurnStatus": "burn"}
+ ]
+diff --git a/src/lib/accuracyCrit.ts b/src/lib/accuracyCrit.ts
+index ec834e96..e0d09ac4 100644
+--- a/src/lib/accuracyCrit.ts
++++ b/src/lib/accuracyCrit.ts
+@@ -129,6 +129,16 @@ interface ApplyStatusStagesOptions {
+   includeChanceBased?: boolean;
+ }
+ 
++/** 흉내허브용 명중·회피 상승 누적(statStages.ts GAINS와 같은 방식) */
++const ACC_GAINS = Symbol("accuracyGains");
++type AccGains = Partial<Record<AccuracyEvasionKey, number>>;
++export const accGainsOf = (s: AccuracyEvasionStages): AccGains | undefined => (s as { [ACC_GAINS]?: AccGains })[ACC_GAINS];
++export const dropAccGains = (s: AccuracyEvasionStages): AccuracyEvasionStages => ({ accuracy: s.accuracy, evasion: s.evasion });
++function withAccGain(s: AccuracyEvasionStages, key: AccuracyEvasionKey, up: number): AccuracyEvasionStages {
++  const g = accGainsOf(s);
++  return { ...s, [ACC_GAINS]: { ...g, [key]: (g?.[key] ?? 0) + up } } as AccuracyEvasionStages;
++}
++
+ /** move.statChanges 중 target에 해당하는 accuracy/evasion 항목만 골라 적용한다 */
+ export function applyMoveAccuracyEvasionChanges(
+   stages: AccuracyEvasionStages,
+@@ -149,7 +159,10 @@ export function applyMoveAccuracyEvasionChanges(
+ 
+     const key: AccuracyEvasionKey = effect.stat;
+     const value = effect.setTo !== undefined ? effect.setTo : next[key] + (effect.delta ?? 0);
+-    next = { ...next, [key]: clampAccuracyStage(value) };
++    const clamped = clampAccuracyStage(value);
++    const up = clamped - next[key];
++    next = { ...next, [key]: clamped };
++    if (up > 0) next = withAccGain(next, key, up);
+   }
+   return next;
+ }
+diff --git a/src/lib/battle/ai/opponentMoveModel.ts b/src/lib/battle/ai/opponentMoveModel.ts
+index ffdc7d9c..092a6419 100644
+--- a/src/lib/battle/ai/opponentMoveModel.ts
++++ b/src/lib/battle/ai/opponentMoveModel.ts
+@@ -6,7 +6,7 @@ import { rankStageMultiplier } from "@/lib/battlePower";
+ import { resolveEffectiveDefenderAbility } from "@/lib/abilityModifiers";
+ import { isMagicBounceReflectable, isOpponentTargetingMove, powderBlocks, substituteBlocksMove } from "@/lib/fieldEffects";
+ import { hasVolatile } from "@/lib/volatileConditions";
+-import { abilityOf, abilityStatusImmunitiesOf, activeWeather, choiceLockedMoveOf, type BattleFighterState, type BattleSide, type BattleState } from "../state";
++import { abilityOf, abilityStatusImmunitiesOf, activeWeather, blocksStatusMovesOf, choiceLockedMoveOf, type BattleFighterState, type BattleSide, type BattleState } from "../state";
+ import { estimateMoveHits, type MoveHitEstimate } from "./moveDamage";
+ import { blockedTurns, turnsToKo } from "./turnRates";
+ import { isUsageBlocked } from "./usageConditions";
+@@ -51,12 +51,14 @@ export function allowedByVolatiles(fighter: BattleFighterState, moves: Move[], o
+   const imprisoner = opponent?.volatile.active.imprison ? opponent : undefined;
+   // 구애류 잠금(엔진 state — 트랙 M1)도 같은 축의 제한으로 본다
+   const choiceLocked = choiceLockedMoveOf(fighter);
++  const vest = blocksStatusMovesOf(fighter);
+   // 난동(ver.1.9): 이어 쓰는 중이면 그 기술만(상대 기술 사용 확률 모델도 같은 규칙). 모으기 2턴째(A1)도 준비한 기술만
+   const rampage = fighter.volatile.active.rampage?.moveId ?? fighter.chargingMoveId;
+   return moves.filter((m) => {
+     if (rampage && m.id !== rampage) return false;
+     if (choiceLocked && m.id !== choiceLocked) return false;
+     if (taunt && m.category === "status") return false;
++    if (vest && m.category === "status") return false;
+     if (disable && disable.moveId === m.id) return false;
+     if (encore?.moveId && encore.moveId !== m.id) return false;
+     // 트집(트랙 M2): 직전에 쓴 기술은 이번 턴에 못 쓴다
+diff --git a/src/lib/battle/finishTurn.ts b/src/lib/battle/finishTurn.ts
+index aa16a508..dc76fcda 100644
+--- a/src/lib/battle/finishTurn.ts
++++ b/src/lib/battle/finishTurn.ts
+@@ -7,20 +7,20 @@ import { type Ability } from "@/types/ability";
+ import { type Item } from "@/types/item";
+ import { getAbility, getItem, getMove, getPokemon } from "@/lib/data";
+ import { applyStageDelta } from "@/lib/statStages";
+-import { advanceStatusTurn, computeStatusEndOfTurnDamage, inflictStatus } from "@/lib/statusConditions";
++import { advanceStatusTurn, computeStatusEndOfTurnDamage, inflictStatus, isImmuneToStatus } from "@/lib/statusConditions";
+ import { consumeVolatileTurn, hasVolatile } from "@/lib/volatileConditions";
+ import { rivalryDamageMultiplier } from "@/lib/battlePower";
+ import { resolveMoveContext } from "@/lib/moveContext";
+-import { computeFieldEndOfTurnHeal } from "@/lib/fieldEffects";
++import { computeFieldEndOfTurnHeal, isStatusBlockedByField } from "@/lib/fieldEffects";
+ import { calmRampageIfAsleep } from "./rampage";
+ import { getHpThresholdBerryHeal, getStatusCureBerryResult, healWithBigRoot, shouldTriggerWhiteHerb } from "@/lib/itemEffects";
+-import { applyBattleBond, applyColorChange, NO_STATUS_SELF_CURE_ABILITY_NAMES, SANDSTORM_IMMUNE_ABILITY_NAMES, abilityOf, healFighter, activeWeather, applyForecastForm, refreshMimicryTypes, consumeItem, contraryDelta, hasLivingReserve, isFainted, isForcedSwitchBlocked, isSemiInvulnerable, isSideWiped, opponentKey, sideOf, statDropBlockStatsOf, type BattleFighterState, type BattleState, clearNegativeStages, countLoweredStats, ownStatDropRises } from "./state";
++import { applyBattleBond, applyColorChange, abilityStatusImmunitiesOf, NO_STATUS_SELF_CURE_ABILITY_NAMES, SANDSTORM_IMMUNE_ABILITY_NAMES, abilityOf, healFighter, activeWeather, applyForecastForm, refreshMimicryTypes, consumeItem, contraryDelta, hasLivingReserve, isFainted, isForcedSwitchBlocked, isSemiInvulnerable, isSideWiped, opponentKey, sideOf, statDropBlockStatsOf, type BattleFighterState, type BattleState, clearNegativeStages, countLoweredStats, ownStatDropRises } from "./state";
+ import { statusBlockReason } from "./statusBlock";
+ import { type RunTurnContext, type RunTurnOutcome } from "./runTurn";
+ import { actionFailed } from "./moveFailure";
+ import { computeBattleHitChance } from "./hitChance";
+ import { resolveHitAndApplyDamage } from "./hitResolution";
+-import { forceRandomSwitch, triggerTerrainSeeds } from "./switching";
++import { forceRandomSwitch, settleMirrorHerb, triggerTerrainSeeds } from "./switching";
+ import { type ActionLogEntry, type MegaEvolutionLogEntry, type SwitchLogEntry } from "@/types/battle";
+ 
+ interface EndOfTurnFighterContext {
+@@ -693,6 +693,17 @@ function applySpeedBoostAbility(ctx: EndOfTurnFighterContext): void {
+   });
+ }
+ 
++/** 맹독구슬·화염구슬: 출처가 자신이라 신비의부적·플라워베일은 안 막고, 미스트필드는 땅에 있으면 막는다. 부식 보유자는 독 타입 면역을 무시한다 */
++function applyStatusOrb({ state, key, fighter, fighterAbility, fighterItem, endOfTurn }: EndOfTurnFighterContext): void {
++  const status = fighterItem?.endOfTurnStatus;
++  if (!status || isFainted(fighter) || fighter.status.condition) return;
++  const types = status === "badly-poisoned" && fighterAbility?.bypassesPoisonTypeImmunity ? [] : fighter.types;
++  if (isImmuneToStatus(status, types, abilityStatusImmunitiesOf(fighter, fighterAbility, { weather: activeWeather(state), self: true }))) return;
++  if (isStatusBlockedByField(state.field, status, isGrounded(state, fighter, fighterAbility))) return;
++  fighter.status = inflictStatus(fighter.status, status);
++  endOfTurn.push({ actor: key, damage: 0, remainingHp: fighter.currentHp, fainted: false, heldItemEffectLine: `${fighterItem!.name}!` });
++}
++
+ /** 하양허브(Showdown onResidual order 29): 턴 끝 지속 하락(시럽봄·문어굳히기, order 14)도 같은 턴 끝에 복원한다(8.3 D3-fix-57 R1) */
+ function applyWhiteHerbRestore(ctx: EndOfTurnFighterContext): void {
+   const { key, fighter, fighterItem, endOfTurn } = ctx;
+@@ -1019,8 +1030,10 @@ const EOT_HANDLERS: readonly EotHandler[] = [
+   { order: 28, sub: 2, run: applyHarvestRestore },
+   { order: 28, sub: 2, run: applyPickup },
+   { order: 28, sub: 2, run: applyCudChew },
++  { order: 28, sub: 2, run: applyStatusOrb }, // SD는 sub 3이지만 새 묶음은 동속 동전을 하나 더 뽑아 난수 흐름이 바뀐다 — 같은 묶음의 맨 뒤에 둔다
+   { order: 29, run: applyHungerSwitchToggle },
+   { order: 29, sub: 1, run: applyWhiteHerbRestore },
++  { order: 29, sub: 1, run: ({ state }) => settleMirrorHerb(state) },
+   { order: 30, run: applyHeldItemRecheck }, // 같은 (order, sub) 묶음 — 새 묶음은 동속 동전을 하나 더 뽑는다. HP 열매 앞이라 볼주머니 줄도 같은 턴에 나간다
+   { order: 30, run: applyBerryHpThresholdHeal },
+ ];
+diff --git a/src/lib/battle/hitResolution.ts b/src/lib/battle/hitResolution.ts
+index 05ccf172..c5ca56fb 100644
+--- a/src/lib/battle/hitResolution.ts
++++ b/src/lib/battle/hitResolution.ts
+@@ -10,7 +10,7 @@ import { type StatusCondition, type StatusConditionState, type VolatileCondition
+ import { type Ability } from "@/types/ability";
+ import { type Item } from "@/types/item";
+ import { getItem, getMove } from "@/lib/data";
+-import { applyStageDelta } from "@/lib/statStages";
++import { applyStageDelta, setStage } from "@/lib/statStages";
+ import { hitTriggerMatchesMove } from "@/lib/abilityHitTriggers";
+ import { critChance } from "@/lib/accuracyCrit";
+ import { defenseChangeWhenHpNotFull, resolveAbilityDefense } from "@/lib/abilityModifiers";
+@@ -20,7 +20,7 @@ import { DAMAGE_ROLL_MIN_PERCENT, DAMAGE_ROLL_STEP_COUNT, chain4096, roundHalfDo
+ import { computeDamage, damageStages, hustleDamageMultiplier, screenMultiplierFromFlags, supremeOverlordMultiplier } from "@/lib/battlePower";
+ import { getWeatherDamageMultiplier, getWeatherDefenseMultiplier } from "@/lib/weatherEffects";
+ import { FIELD_DURATION, getFieldDamageMultiplier, isStatusBlockedByField } from "@/lib/fieldEffects";
+-import { getBerryDefenseResult, getEnduranceResult, getItemCritStageBonus, getItemBasePowerMultiplier, getItemFinalMultiplier, getMentalHerbCureResult, healWithBigRoot } from "@/lib/itemEffects";
++import { getItemDefenseStatMultiplier, getBerryDefenseResult, getEnduranceResult, getItemCritStageBonus, getItemBasePowerMultiplier, getItemFinalMultiplier, getMentalHerbCureResult, healWithBigRoot } from "@/lib/itemEffects";
+ import { effectiveHeldItem } from "./turnOrderInputs";
+ import { STRUGGLE_MOVE, WEATHER_DURATION, layHazard, weatherRockBonusOfItem, setEffectiveAbility, activeWeather, refreshMimicryTypes, consumeItem, contraryDelta, hasLivingReserve, isFainted, isForcedSwitchBlocked, isItemRemovable, rollMultiHitCount, sideOf, statDropBlockStatsOf, statusImmunitiesOf, type BattleFighterState, type BattleState } from "./state";
+ import { applyAbilityGainEntry, triggerTerrainSeeds } from "./switching";
+@@ -253,6 +253,14 @@ function burnAttackerForBeakBlast(c: HitCtx) {
+   afterAttackerStatusInflicted(c, "burn", "beakBlast");
+ }
+ 
++/** 약점보험: 본체가 굉장한 타를 맞고 살아 있으면 1회. 고정 피해 분기에서는 부르지 않는다 */
++function applyWeaknessPolicy(c: HitCtx): void {
++  const boost = c.defenderItem?.boostsOnSuperEffectiveHitOnce;
++  if (!boost || !c.lastHitTookHp || c.typeEffectiveness <= 1 || isFainted(c.defender) || c.defender.currentItemId !== c.defenderItem!.id) return;
++  consumeItem(c.defender);
++  for (const stat of ["atk", "spa"] as const) c.defender.stages = applyStageDelta(c.defender.stages, stat, contraryDelta(c.defender, boost[stat]));
++}
++
+ /** 한 타의 접촉/피격 반응(방어측 특성 hitTrigger + 부리캐논 화상) */
+ function triggerHitReactions(c: HitCtx, hitDamage: number): HitAbilityEvent | undefined {
+   const ev = c.triggerAbilityHitEffect(hitDamage);
+@@ -393,7 +401,7 @@ function defineResolveHit(c: HitCtx) {
+       bulkMultiplier:
+         (abilityDefenseMultiplier / finalDefenseMultiplier / defenseShares.attackStatShare / defenseShares.powerShare) *
+         // 모래바람 바위 특방·눈 얼음 방어 1.5배(날씨 무효 특성이면 activeWeather가 없음)
+-        getWeatherDefenseMultiplier(activeWeather(c.state), c.defender.types, defenseStat),
++        getWeatherDefenseMultiplier(activeWeather(c.state), c.defender.types, defenseStat) * getItemDefenseStatMultiplier(c.defenderItem, defenseStat as "def" | "spd"),
+       // 화상(×0.5)은 상성 직후 별도 단계다(8.3 D3-fix-6, Showdown modifyDamage).
+       burnMultiplier,
+       // 최종 보정 체인(상성·화상 뒤, 4096분율 한 번): 도구(생명의구슬·달인의띠)·스나이퍼(급소일 때 ×1.5)와 방어측 하드록·반감 열매·벽·
+@@ -604,7 +612,7 @@ function defineDamageHelpers(c: HitCtx) {
+   /** 분노의경혈(ver.1.9 A5): 급소에 맞았고 쓰러지지 않았으면(대타가 아닐 때) 공격 +6 */
+   c.applyAngerPoint = function applyAngerPoint(critical: boolean): void {
+     if (!critical || c.typeEffectiveness === 0 || c.subAbsorbedThisHit || isFainted(c.defender) || !c.defenderAbility?.maxesAttackOnCrit || c.defender.stages.atk >= 6) return;
+-    c.defender.stages = { ...c.defender.stages, atk: 6 };
++    c.defender.stages = setStage(c.defender.stages, "atk", 6);
+     c.angerPointMaxedAbilityName = c.defenderAbility.name;
+   };
+ }
+@@ -957,6 +965,7 @@ function resolveMainHit(c: HitCtx) {
+       // 이 타에서 방어측 on-hit 특성이 한 일을 그 타 레코드에 붙인다(로그를 타별로 찍기 위함).
+       c.perHitLog[c.perHitLog.length - 1].abilityEvent = triggerHitReactions(c, hitResult.damage);
+       c.applyContactItemRecoil(hitResult.damage);
++      applyWeaknessPolicy(c);
+       const berries = c.afterEachHit?.(true);
+       if (berries?.length) c.perHitLog[c.perHitLog.length - 1].berries = berries; // 화면이 이 타 뒤에 찍는다(D3)
+       // 상대가 쓰러지거나, 1타 반응(까칠한피부·울퉁불퉁멧 등)으로 공격측이 쓰러지면 남은 타수는 진행하지 않는다(8.3 D3-fix-48).
+@@ -984,6 +993,7 @@ function resolveMainHit(c: HitCtx) {
+     }
+     triggerHitReactions(c, c.damage);
+     c.applyContactItemRecoil(c.damage);
++    applyWeaknessPolicy(c);
+   }
+ 
+   // 무릎차기·썬더다이브(crashFraction, E-2): 명중은 했지만 방어류에 막혔거나 타입 면역(격투→고스트)으로
+@@ -1099,6 +1109,7 @@ function resolveCountersAndFollowUp(c: HitCtx) {
+     applyDrainHeal(c);
+     c.triggerAbilityHitEffect(c.followUpHitDamage);
+     c.applyContactItemRecoil(c.followUpHitDamage);
++    applyWeaknessPolicy(c);
+   }
+ }
+ 
+diff --git a/src/lib/battle/mirroredEffects.ts b/src/lib/battle/mirroredEffects.ts
+index 60debdf5..aadc6430 100644
+--- a/src/lib/battle/mirroredEffects.ts
++++ b/src/lib/battle/mirroredEffects.ts
+@@ -10,8 +10,8 @@ import { POKEMON_TYPES } from "@/types/pokemon-type";
+ import { getEffectiveness } from "@/lib/typeEffectiveness";
+ import { isOwnMegaStone } from "@/lib/itemEffects";
+ import { abilityOf, refreshMimicryTypes, transformBlocked } from "./state";
+-import { applyMoveStatChanges, applyStageDelta } from "@/lib/statStages";
+-import { applyMoveAccuracyEvasionChanges, applyMoveCritStageChanges } from "@/lib/accuracyCrit";
++import { applyMoveStatChanges, applyStageDelta, dropGains, gainsOf, withGains } from "@/lib/statStages";
++import { dropAccGains, applyMoveAccuracyEvasionChanges, applyMoveCritStageChanges } from "@/lib/accuracyCrit";
+ import { inflictRestSleep, inflictStatus, isImmuneToStatus } from "@/lib/statusConditions";
+ import { hasTrappedVolatile, hasVolatile, inflictVolatile } from "@/lib/volatileConditions";
+ import { rankStageMultiplier } from "@/lib/battlePower";
+@@ -511,7 +511,8 @@ function opportunistAndAccuracyChanges(c: MirroredCtx) {
+       const gain = riser.stages[stat] - riserBefore[stat];
+       if (gain <= 0) continue;
+       const before = copier.stages[stat];
+-      copier.stages = applyStageDelta(copier.stages, stat, contraryDelta(copier, gain));
++      copier.stages = withGains(applyStageDelta(copier.stages, stat, contraryDelta(copier, gain)), gainsOf(copier.stages));
++      copier.seenStages = { ...(copier.seenStages ?? NEUTRAL_STAGES), [stat]: (copier.seenStages ?? NEUTRAL_STAGES)[stat] + copier.stages[stat] - before };
+       const applied = copier.stages[stat] - before;
+       if (applied !== 0) copied.push({ stat, delta: applied });
+     }
+@@ -1428,8 +1429,8 @@ function statSwapEffects(c: MirroredCtx) {
+   // 자기암시(copiesTargetStages, 트랙 M2): 상대의 능력·명중·회피·급소 랭크를 그대로 복사한다(변신과 같은 복사).
+ 
+   if (!c.opponentEffectsBlocked && c.effectiveMove.copiesTargetStages) {
+-    c.attacker.stages = { ...c.defender.stages };
+-    c.attacker.accuracyStages = { ...c.defender.accuracyStages };
++    c.attacker.stages = dropGains(c.defender.stages);
++    c.attacker.accuracyStages = dropAccGains(c.defender.accuracyStages);
+     c.attacker.critStage = c.defender.critStage;
+     c.copiedStagesFromName = getPokemon(c.defender.slot.pokemonId)?.name ?? "상대";
+   }
+diff --git a/src/lib/battle/runTurn.ts b/src/lib/battle/runTurn.ts
+index ac82327f..36481a6e 100644
+--- a/src/lib/battle/runTurn.ts
++++ b/src/lib/battle/runTurn.ts
+@@ -6,7 +6,7 @@ import { hasVolatile } from "@/lib/volatileConditions";
+ import { compareTurnOrder } from "@/lib/turnOrder";
+ import { buildTurnOrderActor, itemsSuppressedByRoom, orderBySpeed, quickFirstChances } from "./turnOrderInputs";
+ import { STRUGGLE_MOVE, SWITCH_PASS_MOVE_ID, activeWeather, applyForecastForm, cloneSide, consumeItem, hasLivingReserve, isFainted, isForcedSwitchBlocked, isSideWiped, opponentKey, sideOf, type BattleState } from "./state";
+-import { applyMegaEvolution, finishEntryBundle, forceRandomSwitch, hazardField, isTrappedFromSwitching, performSwitch, runEntryEffects } from "./switching";
++import { applyMegaEvolution, finishEntryBundle, forceRandomSwitch, hazardField, isTrappedFromSwitching, performSwitch, runEntryEffects, settleMirrorHerb } from "./switching";
+ import { resolveAction } from "./resolveAction";
+ import { finishTurn } from "./finishTurn";
+ import { refreshUproar, updateRampage } from "./rampage";
+@@ -622,6 +622,7 @@ function runActionPhase(ctx: RunTurnContext): RunTurnOutcome | RunTurnPaused {
+     // 난동(ver.1.9): 시작·이어가기·끝나면 혼란 / 소란이면 잠든 포켓몬 깨움
+     updateRampage(state, key, action, random);
+     refreshUproar(state, action);
++    settleMirrorHerb(state);
+ 
+     // 방어측 효과 판정 → 교체 선택 대기열(8.3 A7). 판정 순서는 Showdown: 탈출버튼 → 레드카드 → 위기회피. 탈출버튼과 레드카드는 한 도구라 겹치지 않아
+     // 레드카드 → 드래곤테일류 → 탈출버튼 순으로 두어도 같다(탈출버튼은 드래곤테일로 이미 끌려 나갔으면 건너뛰는 기존 가드를 유지한다).
+diff --git a/src/lib/battle/state.ts b/src/lib/battle/state.ts
+index 0677b9d9..7e8add01 100644
+--- a/src/lib/battle/state.ts
++++ b/src/lib/battle/state.ts
+@@ -16,7 +16,7 @@ import { applyRankStage } from "@/lib/battlePower";
+ import { findMegaFormByStone, getEffectiveForm, getEffectiveGender } from "@/lib/pokemonForm";
+ import { computeRealStats } from "@/lib/statCalculator";
+ import { computeSpeedWithEffects } from "@/lib/speedStat";
+-import { applyStageDelta, clampStagesToNonNegative } from "@/lib/statStages";
++import { applyStageDelta, clampStagesToNonNegative, dropGains } from "@/lib/statStages";
+ import { CONFUSION_SELF_HIT_POWER, hasVolatile } from "@/lib/volatileConditions";
+ import { getEffectiveness } from "@/lib/typeEffectiveness";
+ import { FIELD_DURATION, FIELD_ENTRY_ANNOUNCEMENT } from "@/lib/fieldEffects";
+@@ -112,6 +112,8 @@ export interface BattleFighterState {
+   currentHp: number;
+   maxHp: number;
+   stages: StatStages;
++  /** (비교용 A안) 마지막 체크포인트의 랭크 */
++  seenStages?: StatStages;
+   accuracyStages: AccuracyEvasionStages;
+   critStage: CritStage;
+   /** 주 상태이상(화상/독/맹독/마비/잠듦/얼음). 한 번에 하나만 */
+@@ -1117,7 +1119,8 @@ export function applyTransform(self: BattleFighterState, target: BattleFighterSt
+     spe: target.realStats.spe,
+   };
+   setEffectiveAbility(self, target.effectiveAbilityId);
+-  self.stages = { ...target.stages };
++  self.stages = dropGains(target.stages);
++  self.seenStages = { ...target.stages };
+   self.accuracyStages = { ...target.accuracyStages };
+   self.critStage = target.critStage;
+   self.remainingPp = Object.fromEntries(
+@@ -1477,6 +1480,12 @@ export function choiceLockedMoveOf(fighter: BattleFighterState, state?: BattleSt
+   return getItem(fighter.currentItemId)?.locksFirstMoveUsed ? fighter.choiceLockedMoveId : null;
+ }
+ 
++/** 돌격조끼로 변화기를 고를 수 없는가(서투름·매직룸이면 아니다) — choiceLockedMoveOf와 같은 자리·같은 조건 */
++export function blocksStatusMovesOf(fighter: BattleFighterState, state?: BattleState): boolean {
++  if (!fighter.currentItemId || abilityOf(fighter)?.disablesOwnItemEffects || state?.magicRoomTurnsRemaining !== undefined) return false;
++  return !!getItem(fighter.currentItemId)?.blocksStatusMoves;
++}
++
+ /** 순풍 지속 턴(쓴 턴 포함) */
+ export const TAILWIND_DURATION = 4;
+ 
+diff --git a/src/lib/battle/switching.ts b/src/lib/battle/switching.ts
+index 1b7ea033..c41d7954 100644
+--- a/src/lib/battle/switching.ts
++++ b/src/lib/battle/switching.ts
+@@ -3,14 +3,15 @@ import { isGrounded } from "./grounding";
+ import { type EntryHazardTrigger, type FighterKey, type HazardKind, type SwitchLogEntry } from "@/types/battle";
+ import { isUncopyableAbility } from "./abilityChange";
+ import type { Ability } from "@/types/ability";
+-import { NEUTRAL_ACCURACY_STAGES, NEUTRAL_CRIT_STAGE, NEUTRAL_STAGES, type BattleStatKey } from "@/types/battleStats";
++import { BATTLE_STAT_KEYS, NEUTRAL_ACCURACY_STAGES, NEUTRAL_CRIT_STAGE, NEUTRAL_STAGES, type BattleStatKey } from "@/types/battleStats";
+ import { NO_STATUS_CONDITION, type StatusCondition, type VolatileCondition, type VolatileConditionState } from "@/types/status";
+ import { getAbility, getItem, getPokemon } from "@/lib/data";
+ import { eulReul, eunNeun, iGa, roEuro } from "@/lib/josa";
+ import { STAT_LABELS } from "@/lib/statLabels";
+ import { megaFormFullName } from "@/lib/pokemonForm";
+ import { computeRealStats } from "@/lib/statCalculator";
+-import { applyStageDelta } from "@/lib/statStages";
++import { applyStageDelta, dropGains, gainsOf } from "@/lib/statStages";
++import { accGainsOf, dropAccGains } from "@/lib/accuracyCrit";
+ import { dropReactionText } from "@/lib/battleLogText";
+ import { shouldTriggerWhiteHerb } from "@/lib/itemEffects";
+ import { inflictStatus, isImmuneToStatus } from "@/lib/statusConditions";
+@@ -132,7 +133,24 @@ export function applyIntimidateWithReaction(
+   intimidater: BattleFighterState,
+   intimidateAbility: Ability,
+   log: string[],
++  itemsOff = false,
+ ): void {
++  // 주눅구슬: 막히거나 되받아쳐도 발동한다. 안 되는 때 = 대타 / 하락(또는 심술꾸러기 상승)이 랭크 한계라 0 / 스피드 이미 +6.
++  // 한계 판정이 막는 특성보다 먼저다(Showdown getCappedBoost → TryBoost)
++  const stat0 = intimidateAbility.lowersOpponentStatOnEntry!;
++  const moves = contraryDelta(opponent, stat0.delta);
++  const room = moves < 0 ? opponent.stages[stat0.stat] > -6 : opponent.stages[stat0.stat] < 6;
++  const orb = !itemsOff && !abilityOf(opponent)?.disablesOwnItemEffects && opponent.currentItemId ? getItem(opponent.currentItemId) : undefined;
++  const orbReady = opponent.substituteHp === undefined && room && !!orb?.boostsWhenIntimidatedOnce;
++  intimidateReaction(opponent, intimidater, intimidateAbility, log);
++  const b = orb?.boostsWhenIntimidatedOnce;
++  if (!orbReady || !b || opponent.stages[b.stat] === 6) return;
++  consumeItem(opponent);
++  opponent.stages = applyStageDelta(opponent.stages, b.stat, contraryDelta(opponent, b.delta));
++  log.push(`${fighterName(opponent)}의 ${orb!.name}! 스피드가 올라갔다!`);
++}
++
++function intimidateReaction(opponent: BattleFighterState, intimidater: BattleFighterState, intimidateAbility: Ability, log: string[]): void {
+   const intimidate = intimidateAbility.lowersOpponentStatOnEntry!;
+   const intimidaterName = fighterName(intimidater);
+   const intimidateAbilityName = intimidateAbility.name;
+@@ -343,7 +361,7 @@ function applyEntryAbilityOnSwitchIn(state: BattleState, key: FighterKey, log: s
+ 
+   // 위협류 (파수견·주눅 반응 포함)
+   if (ability.lowersOpponentStatOnEntry && !isFainted(opponent)) {
+-    applyIntimidateWithReaction(opponent, self, ability, log);
++    applyIntimidateWithReaction(opponent, self, ability, log, state.magicRoomTurnsRemaining !== undefined);
+   }
+   applyEntrySelfBoost(self, opponent, ability, state.wonderRoomTurnsRemaining !== undefined, selfName, log);
+   // 감미로운꿀(8.3 D3-fix-49 E8-38): 등장 시 상대 회피율 −1 — 포켓몬당 배틀 1회·대타 면역(시작 경로와 같은 본문)
+@@ -644,13 +662,14 @@ export function performSwitch(
+   // ── 배턴터치: 스냅샷해둔 랭크·대타·volatile을 새로 나온 포켓몬에게 인계 ──
+   // 등장 파이프라인(위협·설치물)보다 먼저 얹어야 위협이 인계된 공격 랭크 위에 정상 적용된다.
+   if (baton) {
+-    incoming.stages = baton.stages;
+-    incoming.accuracyStages = baton.accuracyStages;
++    incoming.stages = dropGains(baton.stages);
++    incoming.accuracyStages = dropAccGains(baton.accuracyStages);
+     incoming.critStage = baton.critStage;
+     if (baton.substituteHp !== undefined) incoming.substituteHp = baton.substituteHp;
+     if (baton.perishCount !== undefined) incoming.perishCount = baton.perishCount;
+     incoming.volatile = { active: { ...incoming.volatile.active, ...baton.volatiles } };
+   }
++  incoming.seenStages = { ...incoming.stages };
+ 
+   // ── 꼬리자르기: 세운 대타만 인계 ──
+   if (carriedSubstituteHp !== undefined) incoming.substituteHp = carriedSubstituteHp;
+@@ -739,6 +758,40 @@ export function finishEntryBundle(state: BattleState, log: string[]): void {
+     const ability = fighter.effectiveAbilityId ? getAbility(fighter.effectiveAbilityId) : undefined;
+     if (ability?.doublesSpeedOnItemLoss && !unburdenBefore) log.push(`${name}의 ${ability.name}! 스피드가 2배로 올랐다!`);
+   }
++  settleMirrorHerb(state, log);
++}
++
++/**
++ * 흉내허브 체크포인트(행동 끝·등장 묶음 끝·메가 끝·턴 종료 order 29): 상대가 쌓은 상승분을 복사하고 양쪽 누적을 비운다.
++ * 복사로 오른 몫은 상대 허브가 세지 않는다.
++ */
++export function settleMirrorHerb(state: BattleState, log: string[] = []): void {
++  const modeA = (globalThis as { HERB?: string }).HERB === "A";
++  const gained = (f: BattleFighterState) => {
++    if (!modeA) return gainsOf(f.stages) ?? {};
++    const seen = f.seenStages ?? NEUTRAL_STAGES;
++    return Object.fromEntries(BATTLE_STAT_KEYS.map((k) => [k, f.stages[k] - seen[k]] as const).filter(([, d]) => d > 0));
++  };
++  const gains = { a: gained(state.a), b: gained(state.b) };
++  const acc = modeA ? { a: {}, b: {} } : { a: accGainsOf(state.a.accuracyStages) ?? {}, b: accGainsOf(state.b.accuracyStages) ?? {} };
++  for (const key of ["a", "b"] as const) {
++    const holder = state[key];
++    const foe = gains[opponentKey(key)] as Partial<Record<(typeof BATTLE_STAT_KEYS)[number], number>>;
++    const item = effectiveHeldItem(holder, state);
++    const foeAcc = acc[opponentKey(key)] as { accuracy?: number; evasion?: number };
++    if ((!Object.keys(foe).length && !Object.keys(foeAcc).length) || isFainted(holder) || !item?.copiesFoeStatRisesOnce) continue;
++    consumeItem(holder);
++    for (const stat of BATTLE_STAT_KEYS) if (foe[stat]) holder.stages = applyStageDelta(holder.stages, stat, contraryDelta(holder, foe[stat]!));
++    for (const k of ["accuracy", "evasion"] as const) {
++      if (foeAcc[k]) holder.accuracyStages = { ...holder.accuracyStages, [k]: Math.max(-6, Math.min(6, holder.accuracyStages[k] + contraryDelta(holder, foeAcc[k]!))) };
++    }
++    log.push(`${fighterName(holder)}의 ${item.name}! 상대의 능력 변화를 흉내 냈다!`);
++  }
++  for (const f of [state.a, state.b]) {
++    if (gainsOf(f.stages)) f.stages = dropGains(f.stages);
++    if (accGainsOf(f.accuracyStages)) f.accuracyStages = dropAccGains(f.accuracyStages);
++    f.seenStages = { ...f.stages };
++  }
+ }
+ 
+ interface ApplySwitchOutcome {
+diff --git a/src/lib/itemEffects.ts b/src/lib/itemEffects.ts
+index b4e3efd2..45058bc7 100644
+--- a/src/lib/itemEffects.ts
++++ b/src/lib/itemEffects.ts
+@@ -220,6 +220,8 @@ export function getItemSpeedMultiplier(item: Item | undefined): number {
+ 
+ /** 전기구슬: 종 한정 공격 스탯 배율. 분류가 물리면 공격, 특수면 특공(바디프레스·속임수도 분류 기준 — Showdown getDamage). 종은 slot.pokemonId(변신 무관) */
+ export function getItemAttackStatMultiplier(item: Item | undefined, holderSpeciesId: string | undefined, category: Move["category"]): number {
++  const m = item?.statMultiplier;
++  if (m) return m.stat === (category === "special" ? "spa" : "atk") ? m.multiplier : 1; // 바디프레스도 분류 기준
+   const b = item?.attackStatMultiplierForSpecies;
+   if (!b || !holderSpeciesId || !b.speciesIds.includes(holderSpeciesId)) return 1;
+   return b.stats.includes(category === "special" ? "spa" : "atk") ? b.multiplier : 1;
+@@ -236,3 +238,8 @@ export function getItemCritStageBonus(item: Item | undefined, holderSpeciesId?:
+       : 0;
+   return (item?.critStageBonus ?? 0) + speciesBonus;
+ }
++
++/** 돌격조끼: 이 기술이 실제로 때리는 방어 스탯에 곱하는 배율 */
++export function getItemDefenseStatMultiplier(item: Item | undefined, defenseStat: "def" | "spd"): number {
++  return item?.statMultiplier?.stat === defenseStat ? item.statMultiplier.multiplier : 1;
++}
+diff --git a/src/lib/matchupEvaluator.ts b/src/lib/matchupEvaluator.ts
+index b9271df9..457756f9 100644
+--- a/src/lib/matchupEvaluator.ts
++++ b/src/lib/matchupEvaluator.ts
+@@ -7,7 +7,7 @@ import type { FieldKind } from "../types/field";
+ import type { PokemonType } from "../types/pokemon-type";
+ import type { BaseStats } from "../types/stats";
+ import { getPokemon, getAbility, getItem } from "./data";
+-import { getBerryDefenseResult, getKnockOffPowerMultiplier, getItemBasePowerMultiplier, getItemFinalMultiplier, getItemOffenseMultiplier } from "./itemEffects";
++import { getItemDefenseStatMultiplier, getBerryDefenseResult, getKnockOffPowerMultiplier, getItemBasePowerMultiplier, getItemFinalMultiplier, getItemOffenseMultiplier } from "./itemEffects";
+ import { getEffectiveForm, getEffectiveGender, type FormSource } from "./pokemonForm";
+ import { computeRealStats } from "./statCalculator";
+ import { computeSpeedWithEffects } from "./speedStat";
+@@ -659,7 +659,7 @@ function computeBulk(c: SlotMatchupCtx) {
+     c.effectiveWeather,
+     c.defenderForm.types,
+     c.move.hitsDefensiveStat ?? (c.resolvedCategory === "physical" ? "def" : "spd"),
+-  );
++  ) * getItemDefenseStatMultiplier(c.defenderItem, c.move.hitsDefensiveStat ?? (c.resolvedCategory === "physical" ? "def" : "spd"));
+ 
+   // 반감 열매는 첫 타만(ver.1.9 6-1): 다단히트 전체 데미지 = 첫 타 몫 / 배율 + 나머지 몫 → 내구력 배율 = 1 / 그 비율
+   c.berryHitsMultiplier = c.berryResult.bulkMultiplier === 1 ? 1 : 1 / (c.firstHitShare / c.berryResult.bulkMultiplier + (1 - c.firstHitShare));
+diff --git a/src/lib/statStages.ts b/src/lib/statStages.ts
+index 7a94b743..80736899 100644
+--- a/src/lib/statStages.ts
++++ b/src/lib/statStages.ts
+@@ -9,19 +9,42 @@ function clampStage(stage: number): number {
+   return Math.max(-6, Math.min(6, stage));
+ }
+ 
++/**
++ * 흉내허브용 상승 누적 — 랭크 객체에 심볼 키로 붙는다. 전개(...)에는 따라가고 Object.keys·entries·JSON에는 안 보인다.
++ * 랭크를 **통째로 복사·교환**하는 곳(자기암시·변신)은 dropGains로 떼어낸다(Showdown setBoost는 AfterBoost가 없다).
++ */
++const GAINS = Symbol("stageGains");
++type Gains = Partial<Record<BattleStatKey, number>>;
++type Tracked = StatStages & { [GAINS]?: Gains };
++export const gainsOf = (stages: StatStages): Gains | undefined => (stages as Tracked)[GAINS];
++export function withGains(stages: StatStages, gains: Gains | undefined): StatStages {
++  const next: Tracked = { ...stages };
++  if (gains) next[GAINS] = gains;
++  else delete next[GAINS];
++  return next;
++}
++export const dropGains = (stages: StatStages): StatStages => withGains(stages, undefined);
++function withStage(stages: StatStages, stat: BattleStatKey, value: number): StatStages {
++  const next = { ...stages, [stat]: value };
++  const up = value - stages[stat];
++  if (up <= 0) return next;
++  const g = gainsOf(stages);
++  return withGains(next, { ...g, [stat]: (g?.[stat] ?? 0) + up });
++}
++
+ /** 상대 기준(delta)만큼 랭크를 올리거나 내린다. -6~+6으로 자동 클램프 */
+ export function applyStageDelta(stages: StatStages, stat: BattleStatKey, delta: number): StatStages {
+-  return { ...stages, [stat]: clampStage(stages[stat] + delta) };
++  return withStage(stages, stat, clampStage(stages[stat] + delta));
+ }
+ 
+ /** 랭크를 절댓값으로 설정한다 (예: 배북 → 공격 +6 고정) */
+ export function setStage(stages: StatStages, stat: BattleStatKey, value: number): StatStages {
+-  return { ...stages, [stat]: clampStage(value) };
++  return withStage(stages, stat, clampStage(value));
+ }
+ 
+ /** 하양허브: 마이너스 랭크만 0으로 되돌린다. 플러스 랭크는 그대로 둔다 */
+ export function clampStagesToNonNegative(stages: StatStages): StatStages {
+-  return Object.fromEntries(Object.entries(stages).map(([key, value]) => [key, Math.max(0, value)])) as StatStages;
++  return withGains(Object.fromEntries(Object.entries(stages).map(([key, value]) => [key, Math.max(0, value)])) as StatStages, gainsOf(stages));
+ }
+ 
+ interface ApplyMoveStatChangesOptions {
+diff --git a/src/types/item.ts b/src/types/item.ts
+index aabdfcbd..6f365b05 100644
+--- a/src/types/item.ts
++++ b/src/types/item.ts
+@@ -185,4 +185,10 @@ export interface Item {
+    * 확정됐으면(드래곤테일·위기회피 등) 발동하지 않는다.
+    */
+   exitsFieldOnHit?: boolean;
++  statMultiplier?: { stat: "atk" | "spa" | "spd"; multiplier: number };
++  blocksStatusMoves?: true;
++  boostsOnSuperEffectiveHitOnce?: { atk: number; spa: number };
++  copiesFoeStatRisesOnce?: true;
++  boostsWhenIntimidatedOnce?: { stat: "spe"; delta: number };
++  endOfTurnStatus?: StatusCondition;
+ }
