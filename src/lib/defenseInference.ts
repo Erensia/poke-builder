@@ -295,8 +295,8 @@ export const DEFENSE_ABILITY_CANDIDATES: Ability[] = ABILITIES.filter(
     a.doublesBerryEffect,
 );
 
-/** 방어에 영향을 주는 도구 (반감 열매) */
-export const DEFENSE_ITEM_CANDIDATES: Item[] = ITEMS.filter((i) => i.resistsSuperEffectiveType !== undefined);
+/** 방어에 영향을 주는 도구 (반감 열매·돌격조끼) */
+export const DEFENSE_ITEM_CANDIDATES: Item[] = ITEMS.filter((i) => i.resistsSuperEffectiveType !== undefined || i.statMultiplier?.stat === "spd");
 
 export function natureMult(stat: "atk" | "def" | "spa" | "spd" | "spe", increased: string | null | undefined, decreased: string | null | undefined): number {
   if (increased === stat) return 1.1;

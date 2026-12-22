@@ -60,6 +60,7 @@ export function useDefenseInferenceState({
   const [atkStage, setAtkStage] = useState(saved.atkStage);
   const [spaStage, setSpaStage] = useState(saved.spaStage);
   const [oppBurned, setOppBurned] = useState(saved.oppBurned);
+  const [oppSlowStartOver, setOppSlowStartOver] = useState(saved.oppSlowStartOver);
   // 상대 실수치(8.2 I1) — 자이로볼·일렉트릭볼은 상대 스피드, 속임수(입힌 데미지)는 상대 공격이 있어야 역산한다
   const [oppSpeed, setOppSpeed] = useState(saved.oppSpeed);
   const [oppAttack, setOppAttack] = useState(saved.oppAttack);
@@ -71,9 +72,9 @@ export function useDefenseInferenceState({
 
   useEffect(() => {
     saveMatchupDraft({
-      inference: { rows, abilityId, itemId, defStage, spdStage, tolerant, atkAbilityId, atkItemId, atkStage, spaStage, oppBurned, oppSpeed, oppAttack } satisfies ReturnType<typeof restoreInference>,
+      inference: { rows, abilityId, itemId, defStage, spdStage, tolerant, atkAbilityId, atkItemId, atkStage, spaStage, oppBurned, oppSlowStartOver, oppSpeed, oppAttack } satisfies ReturnType<typeof restoreInference>,
     });
-  }, [rows, abilityId, itemId, defStage, spdStage, tolerant, atkAbilityId, atkItemId, atkStage, spaStage, oppBurned, oppSpeed, oppAttack]);
+  }, [rows, abilityId, itemId, defStage, spdStage, tolerant, atkAbilityId, atkItemId, atkStage, spaStage, oppBurned, oppSlowStartOver, oppSpeed, oppAttack]);
 
   const attackerPokemon = attacker.pokemonId ? getPokemon(attacker.pokemonId) : undefined;
   const defenderPokemon = defender.pokemonId ? getPokemon(defender.pokemonId) : undefined;
@@ -196,8 +197,8 @@ export function useDefenseInferenceState({
   // 상대 공격(특공) 역산(3.1 C2-b) — 내 포켓몬이 맞는 쪽, 상대가 때리는 쪽
   const anyMegaReceived = completeReceived.some((c) => c.obs.megaForm);
   const attackInput = useMemo<AttackInferenceInput | null>(
-    () => buildAttackInput({ attacker, defender, completeReceived, anyMegaReceived, activeAtkAbilityId, atkItemId: activeAtkItemId, atkStage, spaStage, oppBurned, weather, field, myScreen, viewMegaForms, opponentSpeed }),
-    [attacker, defender, completeReceived, anyMegaReceived, activeAtkAbilityId, activeAtkItemId, atkStage, spaStage, oppBurned, weather, field, myScreen, viewMegaForms, opponentSpeed],
+    () => buildAttackInput({ attacker, defender, completeReceived, anyMegaReceived, activeAtkAbilityId, atkItemId: activeAtkItemId, atkStage, spaStage, oppBurned, oppSlowStartOver, weather, field, myScreen, viewMegaForms, opponentSpeed }),
+    [attacker, defender, completeReceived, anyMegaReceived, activeAtkAbilityId, activeAtkItemId, atkStage, spaStage, oppBurned, oppSlowStartOver, weather, field, myScreen, viewMegaForms, opponentSpeed],
   );
   // 상대 스피드 역산(3.1 C2-c) — 선후공 줄은 항상 완성(누가 먼저만 고르면 됨). 조건은 줄마다 다르다.
   const speedRows = useMemo(() => rows.filter((r) => r.kind === "speed"), [rows]);
@@ -243,5 +244,5 @@ export function useDefenseInferenceState({
   const messageCtx = { complete, completeReceived, speedRows, result, pending, attackResult, attackPending, speedResult, speedPending, myMaxHp };
   const rowMessage = (row: ObservationRow) => rowMessageOf(row, messageCtx);
 
-  return { weather, field, attackerCard, defenderPokemon, defenderForm, dragOverClass, dropProps, defenderActions, dragProps, defender, hasDealtRows, activeAbilityId, setAbilityId, anyMega, abilityOptions, itemId, setItemId, defStage, setDefStage, spdStage, setSpdStage, tolerant, setTolerant, hasReceivedRows, activeAtkAbilityId, setAtkAbilityId, anyMegaReceived, atkAbilityOptions, atkItemOptions, activeAtkItemId, atkItemId, setAtkItemId, atkStage, setAtkStage, spaStage, setSpaStage, oppBurned, setOppBurned, rows, rowMessage, megas, attackerPokemon, changeKind, updateRow, setMovePickerRow, removeRow, setToxicTurn, updateCond, speedAbilityOptions, anyMegaSpeed, myQuickFeet, addRow, onReset, myMaxHp, pending, attackPending, speedPending, result, attackResult, speedResult, rowIdsByObservation, receivedRowNos, combined, speedRowNos, complete, myScreen, movePickerRow, attacker, oppSpeed, setOppSpeed, oppAttack, setOppAttack, needsSpeed, needsAttack, fillSpeed, fillAttack };
+  return { weather, field, attackerCard, defenderPokemon, defenderForm, dragOverClass, dropProps, defenderActions, dragProps, defender, hasDealtRows, activeAbilityId, setAbilityId, anyMega, abilityOptions, itemId, setItemId, defStage, setDefStage, spdStage, setSpdStage, tolerant, setTolerant, hasReceivedRows, activeAtkAbilityId, setAtkAbilityId, anyMegaReceived, atkAbilityOptions, atkItemOptions, activeAtkItemId, atkItemId, setAtkItemId, atkStage, setAtkStage, spaStage, setSpaStage, oppBurned, setOppBurned, oppSlowStartOver, setOppSlowStartOver, rows, rowMessage, megas, attackerPokemon, changeKind, updateRow, setMovePickerRow, removeRow, setToxicTurn, updateCond, speedAbilityOptions, anyMegaSpeed, myQuickFeet, addRow, onReset, myMaxHp, pending, attackPending, speedPending, result, attackResult, speedResult, rowIdsByObservation, receivedRowNos, combined, speedRowNos, complete, myScreen, movePickerRow, attacker, oppSpeed, setOppSpeed, oppAttack, setOppAttack, needsSpeed, needsAttack, fillSpeed, fillAttack };
 }

@@ -1,0 +1,50 @@
+diff --git a/src/data/moves.json b/src/data/moves.json
+index b2d11d42..0c69b6c9 100644
+--- a/src/data/moves.json
++++ b/src/data/moves.json
+@@ -2596,6 +2596,7 @@
+   },
+   {
+     "id": "코칭",
++    "failsInSingles": true,
+     "pressureExempt": true,
+     "bypassesSubstitute": true,
+     "name": "코칭",
+@@ -3104,7 +3105,8 @@
+     ],
+     "highCritRatio": true,
+     "classification": [
+-      "베기"
++      "베기",
++      "바람"
+     ],
+     "makesContact": false
+   },
+@@ -3413,6 +3415,9 @@
+       "펀치",
+       "접촉"
+     ],
++    "classification": [
++      "펀치"
++    ],
+     "makesContact": true,
+     "statChanges": [
+       {
+@@ -6070,6 +6075,7 @@
+   },
+   {
+     "id": "드래곤옐",
++    "failsInSingles": true,
+     "pressureExempt": true,
+     "name": "드래곤옐",
+     "type": "드래곤",
+@@ -7765,6 +7771,9 @@
+       "접촉",
+       "베기"
+     ],
++    "classification": [
++      "베기"
++    ],
+     "statChanges": [
+       {
+         "target": "opponent",

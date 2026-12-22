@@ -6,7 +6,7 @@ import { resolveEffectiveDefenderAbility } from "@/lib/abilityModifiers";
 import { isConfusionBlockedByField, isMagicBounceReflectable, isOpponentTargetingMove, isStatusBlockedByField, powderBlocks, substituteBlocksMove } from "@/lib/fieldEffects";
 import { inflictStatus, isImmuneToStatus } from "@/lib/statusConditions";
 import { FIELD_DURATION } from "@/lib/fieldEffects";
-import { hasVolatile, inflictVolatile } from "@/lib/volatileConditions";
+import { hasTrappedVolatile, hasVolatile, inflictVolatile } from "@/lib/volatileConditions";
 import { getConfusionCureBerryResult, getMentalHerbCureResult, isOwnMegaStone } from "@/lib/itemEffects";
 import { BATTLE_STAT_KEYS, NEUTRAL_ACCURACY_STAGES, NEUTRAL_STAGES, type AccuracyEvasionKey, type BattleStatKey } from "@/types/battleStats";
 import {
@@ -41,7 +41,7 @@ import {
   transformBlocked,
 } from "../state";
 import { restFailure } from "../statusBlock";
-import { cureConditionsBlockedByAbility, isFixedAbility, isUncopyableAbility } from "../abilityChange";
+import { cureConditionsBlockedByAbility, isFixedAbility, isUncopyableAbility, isUnswappableAbility } from "../abilityChange";
 import { calcEntryHazardDamage } from "../entryCost";
 import { isGrounded } from "../grounding";
 import { isTrappedFromSwitching } from "../switching";
@@ -415,9 +415,9 @@ export function effectMoveFails(state: BattleState, key: FighterKey, move: Move)
     const hasBerry = (f: BattleFighterState) => !!effectiveHeldItem(f, state)?.name.endsWith("열매");
     return !hasBerry(me) && !hasBerry(target);
   }
-  if (kind === "octolock") return hasVolatile(target.volatile, "octolock");
+  if (kind === "octolock") return hasVolatile(target.volatile, "octolock") || target.types.includes("고스트");
   // 로드맵 3: 이미 갇힘(교체 봉쇄 중)·고스트 타입(엔진과 같이 면제)
-  if (kind === "trap") return isTrappedFromSwitching(target) || target.types.includes("고스트");
+  if (kind === "trap") return isTrappedFromSwitching(target) || hasTrappedVolatile(target.volatile) || target.types.includes("고스트");
   // 페어리록: 이미 걸려 있으면 실패(엔진 resolveAction)
   if (kind === "fairyLock") return state.fairyLockTurnsRemaining !== undefined;
   // 트랙 M6: 록온 이미 있음 · 자기장조작(플러스·마이너스가 아니거나 둘 다 +6) · 치유소원(교대할 포켓몬 없음)
@@ -473,7 +473,7 @@ export function effectMoveFails(state: BattleState, key: FighterKey, move: Move)
   if (kind === "abilitySwap") {
     const mine = me.effectiveAbilityId;
     const theirs = target.effectiveAbilityId;
-    return isFixedAbility(mine) || isFixedAbility(theirs) || (!mine && !theirs) || mine === theirs;
+    return isUnswappableAbility(mine) || isUnswappableAbility(theirs) || (!mine && !theirs) || mine === theirs;
   }
   if (kind === "abilityGive") {
     const mine = me.effectiveAbilityId;

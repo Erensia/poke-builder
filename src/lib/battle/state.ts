@@ -10,11 +10,13 @@ import { NO_STATUS_CONDITION, NO_VOLATILE_CONDITIONS, type StatusCondition, type
 import { type Ability } from "@/types/ability";
 import { getAbility, getItem, getMove, getPokemon } from "@/lib/data";
 import { isOwnMegaStone } from "@/lib/itemEffects";
-import { eulReul, eunNeun, roEuro } from "@/lib/josa";
+import { eulReul, eunNeun, iGa, roEuro } from "@/lib/josa";
+import { STAT_LABELS } from "@/lib/statLabels";
+import { applyRankStage } from "@/lib/battlePower";
 import { findMegaFormByStone, getEffectiveForm, getEffectiveGender } from "@/lib/pokemonForm";
 import { computeRealStats } from "@/lib/statCalculator";
 import { computeSpeedWithEffects } from "@/lib/speedStat";
-import { applyStageDelta, clampStagesToNonNegative } from "@/lib/statStages";
+import { applyStageDelta, clampStagesToNonNegative, dropGains } from "@/lib/statStages";
 import { CONFUSION_SELF_HIT_POWER, hasVolatile } from "@/lib/volatileConditions";
 import { getEffectiveness } from "@/lib/typeEffectiveness";
 import { FIELD_DURATION, FIELD_ENTRY_ANNOUNCEMENT } from "@/lib/fieldEffects";
@@ -110,6 +112,8 @@ export interface BattleFighterState {
   currentHp: number;
   maxHp: number;
   stages: StatStages;
+  /** 이번 행동·턴 중 도구가 발동해 쌓인 로그 줄(약점보험) — 행동 끝·턴 종료에 비워 찍는다 */
+  itemLines?: string[];
   accuracyStages: AccuracyEvasionStages;
   critStage: CritStage;
   /** 주 상태이상(화상/독/맹독/마비/잠듦/얼음). 한 번에 하나만 */
@@ -148,6 +152,8 @@ export interface BattleFighterState {
    * runTurn이 0으로 초기화한다. 대타로 흡수된 데미지는 포함하지 않는다.
    */
   damageTakenThisTurn?: { physical: number; special: number };
+  /** 힘껏펀치를 고른 턴: focusing = 집중 중, lost = 쓰기 전에 몸에 피해를 받아 집중이 흐트러짐. 매 턴 시작에 지운다 */
+  focusPunch?: "focusing" | "lost";
   /**
    * 멸망의노래 카운트(F-4). 걸리면 3, 매 턴 종료 시 로그를 찍고 1씩 줄어들며, 0에서 다음 감소
    * 시점에 HP가 0이 된다. undefined면 안 걸린 상태.
@@ -172,6 +178,12 @@ export interface BattleFighterState {
    * 동일하다(Ability.doublesSpeedOnItemLoss 참고).
    */
   unburdenActive?: boolean;
+  /** 슬로스타트 남은 턴. 없으면 5(아직 안 셈), 0이면 끝남. 특성을 잃거나 물러나면 지운다 */
+  slowStartTurnsLeft?: number;
+  /** 유대변화를 이미 썼다(배틀 1회 — 교체해도 유지) */
+  bondTriggered?: boolean;
+  /** 실제로 나간 마지막 기술의 최종 타입(텍스처2). 타입 없는 기술이면 null, 나온 뒤 안 썼으면 undefined */
+  lastMoveUsedType?: PokemonType | null;
   /**
    * 총대장: 등장할 때 센 "쓰러진 같은 편 수"(Ability.powerBoostPerFaintedAlly.maxCount로 상한).
    * 물러나면 초기화되고, 다시 등장하면 그 시점 기준으로 새로 센다. 0/undefined면 배율 없음.
@@ -225,7 +237,7 @@ export interface BattleFighterState {
   destinyBondArmed?: boolean;
   /**
    * 타오르는불꽃처럼 "이 타입 기술을 무효화한 이후로 자신이 쓰는 그 타입 기술 위력이 오른다"는
-   * 특성이 실제로 발동한 적 있으면 그 배수가 채워진다(교체가 없는 1v1이라 배틀 끝까지 유지).
+   * 특성이 실제로 발동한 적 있으면 그 배수가 채워진다(교체 전까지, 특성이 바뀌어도 유지).
    * 정적 데이터(Ability.absorbsType)만으로는 "발동한 적 있는지"를 표현할 수 없어 런타임 상태로 분리했다.
    */
   ownMoveTypeBoosts: Partial<Record<PokemonType, number>>;
@@ -507,8 +519,7 @@ export function setEffectiveAbility(fighter: BattleFighterState, abilityId: stri
   const before = fighter.effectiveAbilityId;
   fighter.effectiveAbilityId = abilityId;
   if (before !== abilityId && before && getAbility(before)?.doublesSpeedOnItemLoss) fighter.unburdenActive = undefined;
-  // 타오르는불꽃: 특성이 떠나면 불꽃 강화도 끝난다(Showdown flashfire `onEnd` → removeVolatile)
-  if (before !== abilityId) fighter.ownMoveTypeBoosts = {};
+  if (before !== abilityId) fighter.slowStartTurnsLeft = undefined;
 }
 
 /**
@@ -834,6 +845,16 @@ export function moveRestrictionOf(fighter: BattleFighterState, move: Move, state
   return undefined;
 }
 
+/**
+ * 비장의무기(usageCondition "all-other-moves-used")를 아직 못 쓰는가 — 다른 기술이 없거나, 안 쓴 것이 있거나, 배우지 않은 채 불려 나왔다.
+ * Showdown champions `onDisableMove`(선택)와 `onTry`(실행)의 공통 조건. 화면·AI·엔진이 모두 이 함수를 본다(8.5 B7).
+ */
+export function isLastResortLocked(fighter: BattleFighterState, move: Move): boolean {
+  if (move.usageCondition !== "all-other-moves-used") return false;
+  const others = Object.keys(fighter.remainingPp).filter((id) => id !== move.id);
+  return others.length === 0 || fighter.remainingPp[move.id] === undefined || !others.every((id) => fighter.usedMoveIds?.[id]);
+}
+
 /** 구멍파기·다이빙·공중날기·고스트다이브 등으로 숨은 상태(Showdown isSemiInvulnerable) — 필드의 회복·상태 면역을 받지 않는다(8.3 D3-fix-100) */
 export function isSemiInvulnerable(fighter: BattleFighterState): boolean {
   return !!(fighter.chargingMoveId && getMove(fighter.chargingMoveId)?.chargeHideType);
@@ -1098,7 +1119,7 @@ export function applyTransform(self: BattleFighterState, target: BattleFighterSt
     spe: target.realStats.spe,
   };
   setEffectiveAbility(self, target.effectiveAbilityId);
-  self.stages = { ...target.stages };
+  self.stages = dropGains(target.stages);
   self.accuracyStages = { ...target.accuracyStages };
   self.critStage = target.critStage;
   self.remainingPp = Object.fromEntries(
@@ -1131,6 +1152,7 @@ function resolveEntryAbilityEffects(
   const aAbility = aFighter.effectiveAbilityId ? getAbility(aFighter.effectiveAbilityId) : undefined;
   const bAbility = bFighter.effectiveAbilityId ? getAbility(bFighter.effectiveAbilityId) : undefined;
   if (
+    ![aAbility, bAbility].some((x) => x?.boostsStatOnEntry || x?.downloadBoostOnEntry || x?.slowStart) &&
     !aAbility?.lowersOpponentStatOnEntry &&
     !bAbility?.lowersOpponentStatOnEntry &&
     !aAbility?.setsFieldOnEntry &&
@@ -1180,6 +1202,7 @@ function resolveEntryAbilityEffects(
     if (ability.lowersOpponentStatOnEntry) {
       applyIntimidateWithReaction(opponent, fighter, ability, announcements);
     }
+    applyEntrySelfBoost(fighter, opponent, ability, false, pokemonName, announcements);
     // 감미로운꿀(포챔스판): 등장 시 상대의 회피율을 1랭크 떨어뜨린다(위협의 회피율 버전).
     if (ability.lowersOpponentEvasionOnEntry !== undefined) {
       applySyrupOnEntry(fighter, opponent, ability.lowersOpponentEvasionOnEntry, pokemonName, getPokemon(opponentSlot.pokemonId)?.name ?? "상대", announcements);
@@ -1456,5 +1479,47 @@ export function choiceLockedMoveOf(fighter: BattleFighterState, state?: BattleSt
   return getItem(fighter.currentItemId)?.locksFirstMoveUsed ? fighter.choiceLockedMoveId : null;
 }
 
+/** 돌격조끼로 변화기를 고를 수 없는가(서투름·매직룸이면 아니다) — choiceLockedMoveOf와 같은 자리·같은 조건. 선택만 막는다(부른 기술은 안 막음) */
+export function blocksStatusMovesOf(fighter: BattleFighterState, state?: BattleState): boolean {
+  if (!fighter.currentItemId || abilityOf(fighter)?.disablesOwnItemEffects || state?.magicRoomTurnsRemaining !== undefined) return false;
+  return !!getItem(fighter.currentItemId)?.blocksStatusMoves;
+}
+
 /** 순풍 지속 턴(쓴 턴 포함) */
 export const TAILWIND_DURATION = 4;
+
+/** 특상·다운로드·슬로스타트의 등장(획득) 처리 — 시작·교체·메가·스킬스왑 등이 같은 본문을 쓴다 */
+export function applyEntrySelfBoost(self: BattleFighterState, opponent: BattleFighterState, ability: Ability, wonderRoom: boolean, name: string, log: string[]): void {
+  if (ability.slowStart) log.push(`${name}${eunNeun(name)} 컨디션이 좋아지지 않는다!`);
+  let boost = ability.boostsStatOnEntry;
+  if (ability.downloadBoostOnEntry && !isFainted(opponent)) {
+    // 상대 랭크만 반영(도구·특성 제외). 원더룸은 실수치는 그대로 두고 랭크만 서로 바꿔 곱한다(Showdown getStat unmodified)
+    const { def, spd } = opponent.realStats;
+    const { stages } = opponent;
+    const higherDef = applyRankStage(def, wonderRoom ? stages.spd : stages.def) >= applyRankStage(spd, wonderRoom ? stages.def : stages.spd);
+    boost = { stat: higherDef ? "spa" : "atk", delta: 1 };
+  }
+  if (!boost) return;
+  const before = self.stages[boost.stat];
+  self.stages = applyStageDelta(self.stages, boost.stat, boost.delta);
+  const label = STAT_LABELS[boost.stat];
+  log.push(`${name}의 ${ability.name}! ${name}의 ${label}${iGa(label)} ${self.stages[boost.stat] > before ? "올라갔다" : "더 이상 올라가지 않는다"}!`);
+}
+
+/** 유대변화: 공격기로 상대를 쓰러뜨렸을 때 배틀당 1회. 마지막 상대·함께 기절·변신으로 얻은 특성은 미발동 */
+export function applyBattleBond(state: BattleState, key: FighterKey): boolean {
+  const fighter = state[key];
+  const stats = abilityOf(fighter)?.boostsStatsOnKoOnce;
+  if (!stats || fighter.bondTriggered || fighter.transformed || isFainted(fighter) || !hasLivingReserve(sideOf(state, opponentKey(key)))) return false;
+  fighter.bondTriggered = true;
+  for (const stat of stats) fighter.stages = applyStageDelta(fighter.stages, stat, 1);
+  return true;
+}
+
+/** 변색: 공격기에 맞은 뒤 그 기술의 타입이 된다. 타입 없는 기술·기절·이미 가진 타입(덧붙은 타입 포함)이면 그대로 */
+export function applyColorChange(target: BattleFighterState, type: PokemonType | null): boolean {
+  if (!type || isFainted(target) || !abilityOf(target)?.changesTypeWhenHit || target.types.includes(type)) return false;
+  target.types = [type];
+  target.addedType = undefined;
+  return true;
+}

@@ -38,7 +38,7 @@ export function applyFlingEffect(
   }
   if (item.flingFlinches) {
     // 풀죽음은 상대가 이번 턴 아직 행동하지 않았을 때만 의미가 있다(정신력은 면역)
-    if (!attackerMovedFirst || defenderAbility?.immuneToFlinch) return undefined;
+    if (!attackerMovedFirst || defenderAbility?.immuneToFlinch || defender.focusPunch) return undefined;
     defender.volatile = inflictVolatile(defender.volatile, "flinch");
     return { flinched: true };
   }

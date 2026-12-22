@@ -85,6 +85,11 @@ export function ActionEffectLines({
         </div>
       )}
       {/* C-5 명중 빗나감 — 메인 줄은 "OO의 기합구슬 — !"로 끝내고 여기서 별도 줄 */}
+      {!action.blockedReason && action.dodgedByItemName && (
+        <div className="battle-turn-line is-muted">
+          {defenderName}의 {action.dodgedByItemName}!
+        </div>
+      )}
       {!action.blockedReason && !action.charging && !action.evadedByCharge && !action.hit && (
         <div className="battle-turn-line is-muted">
           {defenderName}
@@ -115,7 +120,7 @@ export function ActionEffectLines({
         action.hit &&
         !action.charging &&
         action.move.category !== "status" &&
-        (action.move.power !== null || action.move.fixedDamage !== undefined) && (
+        (action.move.power !== null || action.move.fixedDamage !== undefined || (action.move.setsTargetHpToUserHp && action.typeEffectiveness === 0)) && (
           <>
             {action.typeEffectiveness === 0 && (
               <div className="battle-turn-line is-muted">
@@ -547,6 +552,24 @@ export function ActionEffectLines({
       {!action.blockedReason && action.invertedTargetStages && (
         <div className="battle-turn-line is-muted">
           {defenderName}의 능력 변화가 모두 반대로 뒤집혔다!
+        </div>
+      )}
+      {action.colorChange && (
+        <div className="battle-turn-line is-muted">
+          {defenderName}의 변색! {defenderName}
+          {eunNeun(defenderName)} {typeLabel(action.colorChange)} 타입이 되었다!
+        </div>
+      )}
+      {action.changedUserType && (
+        <div className="battle-turn-line is-muted">
+          {actorName}
+          {eunNeun(actorName)} {typeLabel(action.changedUserType)} 타입이 되었다!
+        </div>
+      )}
+      {action.battleBond && (
+        <div className="battle-turn-line is-muted">
+          {actorName}
+          {roEuro(actorName)}부터 유대의 힘이 넘쳐흐른다!
         </div>
       )}
       {/* 숲의저주·핼러윈 — 상대에게 타입 추가 */}
@@ -1104,6 +1127,12 @@ export function ActionEffectLines({
           {roEuro(action.restoredStatsOpponentItemName)} 능력치를 원래대로 되돌렸다!
         </div>
       )}
+      {/* 약점보험·흉내허브 — 행동 직후 발동한 도구 문구(엔진이 완성된 문장을 준다) */}
+      {action.itemTriggerLines?.map((line, i) => (
+        <div key={`item-${i}`} className="battle-turn-line is-muted">
+          {line}
+        </div>
+      ))}
       {/* 상대가 쓰러졌는지 여부 — 데미지 수치와 분리된 별도 상태 줄 */}
       {!action.blockedReason && action.fainted && (
         <div className="battle-turn-line is-fainted">

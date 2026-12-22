@@ -7,7 +7,7 @@ import type { FieldKind } from "../types/field";
 import type { PokemonType } from "../types/pokemon-type";
 import type { BaseStats } from "../types/stats";
 import { getPokemon, getAbility, getItem } from "./data";
-import { getBerryDefenseResult, getKnockOffPowerMultiplier, getItemBasePowerMultiplier, getItemFinalMultiplier, getItemOffenseMultiplier } from "./itemEffects";
+import { getItemDefenseStatMultiplier, getBerryDefenseResult, getKnockOffPowerMultiplier, getItemBasePowerMultiplier, getItemFinalMultiplier, getItemOffenseMultiplier } from "./itemEffects";
 import { getEffectiveForm, getEffectiveGender, type FormSource } from "./pokemonForm";
 import { computeRealStats } from "./statCalculator";
 import { computeSpeedWithEffects } from "./speedStat";
@@ -118,6 +118,9 @@ export interface SlotMatchupOptions {
   defenderTailwind?: boolean;
   attackerUnburden?: boolean;
   defenderUnburden?: boolean;
+  /** 슬로스타트 5턴 경과. 생략하면 슬롯의 slowStartOverAssumed */
+  attackerSlowStartOver?: boolean;
+  defenderSlowStartOver?: boolean;
   /**
    * ver.1.9 매치업 페이지 — 특성 HP 조건(맹화류 1/3 이하)에만 쓰는 HP 비율. 생략하면 attackerHpFraction과 같다
    * (배틀 AI는 둘이 같음). 페이지는 HP 슬라이더(위력)와 "HP 1/3 이하 가정"(특성)을 따로 둔다.
@@ -186,6 +189,8 @@ export interface EvaluatorSlot extends FormSource {
    * 그래도 이 인터페이스에 선언해둬야 구조적 타이핑상 slot.gender에 접근할 수 있다.
    */
   gender?: PokemonGender;
+  /** 슬로스타트 "5턴 경과" 화면 토글. 배틀 AI는 옵션(*SlowStartOver)으로 실제 상태를 넘긴다 */
+  slowStartOverAssumed?: boolean;
 }
 export type { DamageParts } from "./damageFormula";
 
@@ -375,6 +380,7 @@ function powerSpeeds(c: SlotMatchupCtx): [number, number] {
       weather: c.effectiveWeather,
       field: c.field,
       unburdenActive: !!(att ? c.options.attackerUnburden : c.options.defenderUnburden),
+      slowStartOver: att ? (c.options.attackerSlowStartOver ?? c.attackerSlot.slowStartOverAssumed) : (c.options.defenderSlowStartOver ?? c.defenderSlot.slowStartOverAssumed),
       tailwind: !!(att ? c.options.attackerTailwind : c.options.defenderTailwind),
     });
   };
@@ -514,12 +520,14 @@ function computeOffense(c: SlotMatchupCtx) {
     defenderItem: c.defenderItem,
     // 매치업 페이지는 가정 토글로 넘긴다(생략하면 풀피/상태이상 없음). 특성 HP 조건은 abilityHpFraction 우선.
     attackerHpFraction: c.abilityHpFraction ?? c.attackerHpFraction,
+    attackerStatus: c.attackerStatus,
     defenderHpIsFull: c.defenderHpIsFull,
     defenderHasStatusCondition: c.defenderHasStatusCondition,
     field: c.field,
     defenderGrounded: c.defenderRuntime?.grounded,
     attackerItem: c.attackerItem,
     attackerSpeciesId: c.attackerSlot.pokemonId ?? undefined,
+    attackerSlowStartOver: c.options.attackerSlowStartOver ?? c.attackerSlot.slowStartOverAssumed,
   });
   c.effectiveMove = _d0.effectiveMove;
   c.abilityOffenseMultiplier = _d0.abilityOffenseMultiplier;
@@ -651,7 +659,7 @@ function computeBulk(c: SlotMatchupCtx) {
     c.effectiveWeather,
     c.defenderForm.types,
     c.move.hitsDefensiveStat ?? (c.resolvedCategory === "physical" ? "def" : "spd"),
-  );
+  ) * getItemDefenseStatMultiplier(c.defenderAbility?.disablesOwnItemEffects ? undefined : c.defenderItem, c.move.hitsDefensiveStat ?? (c.resolvedCategory === "physical" ? "def" : "spd"));
 
   // 반감 열매는 첫 타만(ver.1.9 6-1): 다단히트 전체 데미지 = 첫 타 몫 / 배율 + 나머지 몫 → 내구력 배율 = 1 / 그 비율
   c.berryHitsMultiplier = c.berryResult.bulkMultiplier === 1 ? 1 : 1 / (c.firstHitShare / c.berryResult.bulkMultiplier + (1 - c.firstHitShare));
@@ -1055,7 +1063,7 @@ export function computeSoloOffensePower(
     fieldAdjustedMove,
     [],
     undefined,
-    { weather: effectiveWeather, field, attackerHpFraction: abilityHpFraction ?? attackerHpFraction, attackerItem, attackerSpeciesId: attackerSlot.pokemonId ?? undefined },
+    { weather: effectiveWeather, field, attackerHpFraction: abilityHpFraction ?? attackerHpFraction, attackerStatus, attackerItem, attackerSpeciesId: attackerSlot.pokemonId ?? undefined, attackerSlowStartOver: attackerSlot.slowStartOverAssumed },
   );
   // 테크니션은 솔라빔 반감보다 먼저 판정(evaluateSlotMatchup과 같게, 8.3 D3-fix-65)
   const abilityOffenseMultiplier =
@@ -1198,7 +1206,7 @@ export function evaluateSpeedMatchup(
     const item = slot.item ? getItem(slot.item) : undefined;
     const ability = slot.ability ? getAbility(slot.ability) : undefined;
     // 엔진 computeTurnOrderSpeed와 같은 공용 함수(8.3 D3-fix-12): 랭크 floor → 4096 체인 → 마비 체인 뒤 floor
-    return computeSpeedWithEffects({ realSpe: realStats.spe, stage: stages.spe, ability, item, status, weather: weatherForSpeed, field, unburdenActive: unburden, tailwind });
+    return computeSpeedWithEffects({ realSpe: realStats.spe, stage: stages.spe, ability, item, status, weather: weatherForSpeed, field, unburdenActive: unburden, tailwind, slowStartOver: slot.slowStartOverAssumed });
   };
 
   const attackerSpeed = speedOf(attackerSlot, attackerPokemon, attackerStages, !!attackerUnburden, attackerStatus ?? null, !!attackerTailwind);

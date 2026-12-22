@@ -21,7 +21,7 @@ import { WEIGHT_MOVE_FALLBACK_POWER, absoluteWeightPowerValue, computeDamage, sh
 import { applyWeatherBall, solarPowerHalved } from "@/lib/weatherEffects";
 import { applyFieldPulse, getFieldPowerMultiplier, isMagicBounceReflectable, isOpponentTargetingMove, isPriorityMoveBlockedByField, isStatusBlockedByField, opponentEffectBlockers, targetsFoePokemon } from "@/lib/fieldEffects";
 import { computeBattleHitChance, toxicNeverMisses } from "./hitChance";
-import { CONFUSION_SELF_HIT_MOVE, STRUGGLE_MOVE, abilityOf, healFighter, moveRestrictionOf, choiceLockedMoveOf, activeWeather, consumeItem, contraryDelta, contraryMoveFor, releaseStockpileStages, hasSheerForceSecondaryEffect, fighterWeightKg, isFainted, opponentKey, sideOf, statusImmunitiesOf, type BattleFighterState, type BattleState } from "./state";
+import { CONFUSION_SELF_HIT_MOVE, STRUGGLE_MOVE, abilityOf, healFighter, isLastResortLocked, moveRestrictionOf, choiceLockedMoveOf, activeWeather, consumeItem, contraryDelta, contraryMoveFor, releaseStockpileStages, hasSheerForceSecondaryEffect, fighterWeightKg, isFainted, opponentKey, sideOf, statusImmunitiesOf, type BattleFighterState, type BattleState } from "./state";
 
 /** resolvePreHitEffects의 단계 사이에서 공유되는 값 — 한 단계 안에서만 쓰는 변수는 각 단계 함수의 지역 변수다 */
 interface PreHitCtx {
@@ -116,6 +116,7 @@ interface PreHitCtx {
   perHitChance: number | null;
   defenderHideType: ChargeHideType | undefined;
   evadedByCharge: boolean;
+  dodgedByItemName?: string;
   hit: boolean;
   selfDamageOnUse: number;
   /** (8.3 D3-fix-83) 철제광선 자해로 실제로 줄어든 HP(HP 상한 적용) */
@@ -360,12 +361,8 @@ function checkMoveTryGates(c: PreHitCtx) {
     return { value: c.blocked("usageCondition") };
   }
   // 비장의무기: 자신의 다른 기술(remainingPp에 등록된 id들)을 전부 한 번씩 사용하기 전까지는 실패.
-  if (c.move.usageCondition === "all-other-moves-used") {
-    const otherMoveIds = Object.keys(c.attacker.remainingPp).filter((id) => id !== c.move.id);
-    const allUsed = otherMoveIds.every((id) => c.attacker.usedMoveIds?.[id]);
-    // 배우지 않은 채 부른(흉내쟁이) 비장의무기는 실패(Showdown lastresort.onTry, 8.3 D3-fix-104)
-    if (otherMoveIds.length === 0 || !allUsed || c.attacker.remainingPp[c.move.id] === undefined) return { value: c.blocked("usageCondition") };
-  }
+  // 배우지 않은 채 부른(흉내쟁이) 비장의무기도 실패(Showdown lastresort.onTry, 8.3 D3-fix-104)
+  if (isLastResortLocked(c.attacker, c.move)) return { value: c.blocked("usageCondition") };
   // 소란피기(ver.1.9): 소란 중에는 잠자기가 실패한다(잠들 수 없음)
   if (c.move.restSleep && c.attacker.sleepBlockedByUproar) {
     return { value: c.blocked("usageCondition") };
@@ -536,6 +533,8 @@ function checkActionBlockers(c: PreHitCtx) {
   if (c.attacker.status.condition === "paralysis" && c.random() < PARALYSIS_ACTION_FAIL_CHANCE) {
     return { value: c.blocked("status", 0, { blockedByStatus: "paralysis" }) };
   }
+  // 힘껏펀치: BeforeMove 이벤트가 다 끝난 뒤의 beforeMoveCallback(Showdown) — 쓰기 전에 몸에 피해를 받았으면 기술이 나가지 않는다
+  if (c.attacker.focusPunch === "lost") return { value: c.blocked("focusLost") };
 
   // 구애 + 흉내쟁이 → 충전(8.3 D3-fix-104): 잠금은 흉내쟁이라 2턴째의 저장된 기술은 실패한다(Showdown choicelock.onBeforeMove, PP 없음)
   if (c.releasingCharge) {
@@ -800,7 +799,7 @@ function checkDefenderImmunities(c: PreHitCtx) {
   // 제외한 모든 기술의 "opponent 방향" 부가효과(상태이상·랭크/명중회피/급소 하락·행동방해)가
   // 카테고리 무관(데미지기든 변화기든)으로 전부 무산된다 — 황금몸과 달리 status 기술로 한정하지
   // 않는다. 데미지 자체는 무산이 아니라 대타 HP로 흡수(아래 resolveHit 계열에서 별도 처리).
-  // 틈새포착: 공격측이 이 특성이면 대타출동도 소리 계열과 마찬가지로 무시하고 본체에 직접 적중한다.
+  // 틈새포착·굳건한신념: 공격측이 이 특성이면 대타출동도 소리 계열과 마찬가지로 무시하고 본체에 직접 적중한다.
   c.blockedBySubstitute = blockers.substitute;
 
   // 가루/포자 기술(수면가루·저리가루·독가루·목화포자·분노가루)은 풀타입 포켓몬에게 통하지 않는다
@@ -933,13 +932,16 @@ function resolveDynamicMoveType(c: PreHitCtx) {
     defenderItem: c.defenderItem,
     defenderGrounded: isGrounded(c.state, c.defender, c.defenderAbility),
     attackerHpFraction: c.attacker.currentHp / c.attacker.maxHp,
+    attackerStatus: c.attacker.status.condition,
     defenderHpIsFull: c.defender.currentHp === c.defender.maxHp,
     defenderHasStatusCondition: c.defender.status.condition !== null,
     field: c.state.field,
     attackerItem: c.attackerItem,
     attackerSpeciesId: c.attacker.slot.pokemonId,
+    attackerSlowStartOver: c.attacker.slowStartTurnsLeft === 0,
   });
   c.contextEffectiveMove = _d0.effectiveMove;
+  c.attacker.lastMoveUsedType = _d0.effectiveMove.type;
   // 애널라이즈는 위력이 아니라 특성 배율 — 뒤의 가변 위력 계산이 덮지 않고, 위력 체인에서 한 번만 반올림한다(8.3 D3-fix-100)
   c.abilityOffenseMultiplier = _d0.abilityOffenseMultiplier * stakeoutMultiplier * analyticMultiplier;
   c.contextBasePower = fieldAdjustedMove.power;
@@ -1231,6 +1233,7 @@ function recordChosenMove(c: PreHitCtx) {
   bindItems(c); // 구애 고정은 지금 지닌 도구(서투름·매직룸 반영)로 판정한다. 발버둥은 잠그지 않는다
   c.prevLastMoveId = c.attacker.lastMoveId;
   c.attacker.lastMoveId = c.move.id;
+  c.attacker.lastMoveUsedType = c.move.type; // 텍스처2 — 타입이 확정되기 전에 끝나는 기술(미래예지 예약·준비 턴)용 기본값
   (c.attacker.usedMoveIds ??= {})[c.move.id] = true;
   // 배틀의 직전 기술도 BeforeMove를 통과하면 남는다(Showdown clearActiveMove — 막힘·준비 턴·미래예지 포함, 8.3 D3-fix-104)
   c.previousMoveUsedId = c.state.lastMoveUsedId;
@@ -1285,17 +1288,13 @@ function recordUsageEffects(c: PreHitCtx) {
   // 개시할 때 해제된다.
   if (c.effectiveMove.glaiveRush) c.attacker.glaiveRushVulnerable = true;
 
-  // 노말주얼 등 타입 젬(Item.oneTimeGemMultiplier): 대전 중 처음 이 타입의 데미지 기술을 쓰면
-  // 위력이 오르고 그 즉시 소모된다 — 소모 자체는 "사용하는 순간" 일어나 명중·빗나감과 무관하다
-  // (변환자재와 같은 시점). 다단히트 타마다 재판정하면 안 되므로 여기서 한 번만 판정해
-  // gemMultiplier에 담고, resolveHit이 매 타 이 배율을 곱한다.
-  const isDamagingMove =
-    c.effectiveMove.category !== "status" &&
-    (c.effectiveMove.power !== null || c.effectiveMove.fixedDamage !== undefined);
+  // 노말주얼 등 타입 젬(Item.oneTimeGemMultiplier)의 배율. 소모 판정은 명중 굴림 뒤(실제 타격할 때)에 한다.
+  // 다단히트 타마다 재판정하면 안 되므로 한 번만 정해 gemMultiplier에 담고, resolveHit이 매 타 곱한다.
   c.gemMultiplier = 1;
+}
 
+function consumeTypeGem(c: PreHitCtx) {
   if (
-    isDamagingMove &&
     c.effectiveMove.type &&
     c.attackerItem?.oneTimeGemMultiplier?.type === c.effectiveMove.type &&
     !c.attacker.itemConsumed
@@ -1306,6 +1305,19 @@ function recordUsageEffects(c: PreHitCtx) {
   }
 }
 
+/**
+ * 명중 굴림(난수 1번). 빗나갔는데 방어측의 명중 감소 도구(반짝가루)가 없었으면 맞았을 값이면 도구 이름을 남긴다(8.5 B6).
+ * 도구를 뺀 확률은 같은 함수를 다시 불러 구한다 — ÷0.9는 정수 절삭 때문에 어긋난다.
+ */
+function rollAccuracy(c: PreHitCtx, hitChance: number, input: Parameters<typeof computeBattleHitChance>[0]): boolean {
+  const roll = c.random();
+  if (roll < hitChance) return true;
+  if (c.defenderItem?.opponentAccuracyMultiplier) {
+    const without = computeBattleHitChance({ ...input, defenderItem: undefined });
+    if (without === null || roll < without) c.dodgedByItemName = c.defenderItem.name;
+  }
+  return false;
+}
 /** 명중 굴림과 빗나감 처리(록온·철제광선·무릎차기) */
 function rollHit(c: PreHitCtx) {
 
@@ -1354,7 +1366,7 @@ function rollHit(c: PreHitCtx) {
         ? true
         : glaiveRushGuaranteesHit
           ? true
-          : c.random() < c.hitChance;
+          : rollAccuracy(c, c.hitChance, hitChanceInput);
   // 페인트·고스트다이브(8.3 D3-fix-103): 명중·무효 아님·흡수 아님이면 방어류를 해제하고 연속 카운터를 지운다(Showdown hitStepBreakProtect). 버티기는 남는다.
   const guard = c.defender.activeProtect;
   if (c.hit && c.effectiveMove.breaksProtect && c.typeEffectiveness > 0 && !c.absorbedByDefenderAbility &&
@@ -1410,6 +1422,7 @@ function rollHit(c: PreHitCtx) {
       selfFainted: isFainted(c.attacker),
       recoilDamage: 0,
       evadedByCharge: c.evadedByCharge,
+      dodgedByItemName: c.dodgedByItemName,
       crashDamage: crashDamage || undefined,
       selfDamageOnUse: c.selfDamageOnUse || undefined,
       leppaRestoredPpItemName: c.leppaRestoredPpItemName,
@@ -1419,8 +1432,6 @@ function rollHit(c: PreHitCtx) {
       changedOwnTypeAbilityName: c.changedOwnTypeAbilityName,
       // 대검돌격 약점은 명중 굴림 전에 확정된다(빗나가도 적용). 전광쌍격 타입 소실은 피해 직후 resolveMainHit에서 정한다(8.3 D3-fix-63).
       glaiveRushArmed: c.effectiveMove.glaiveRush || undefined,
-      // 타입 젬도 명중 굴림 전에 이미 소모됐다(빗나가도 소모된 채로 남는다).
-      ateGemItemName: c.ateGemItemName,
     } };
   }
 }
@@ -1585,6 +1596,13 @@ export function resolvePreHitEffects(
     const r = rollHit(c);
     if (r) return r.value;
   }
+  // 주얼은 실제로 타격할 때만 쓴다(Showdown onSourceTryPrimaryHit — 빗나감·방어·무효·실패면 남는다). 죽기살기는 HP 조건까지 본다(피해는 배율을 받지 않는다)
+  const gemMove = c.effectiveMove;
+  if (
+    gemMove.category !== "status" &&
+    (gemMove.power !== null || gemMove.fixedDamage !== undefined || (gemMove.setsTargetHpToUserHp && c.attacker.currentHp < c.defender.currentHp)) &&
+    !c.blockedByProtect && c.typeEffectiveness !== 0 && !c.absorbedByDefenderAbility && !c.ohkoImmune && !c.ohkoBlockedByAbilityName
+  ) consumeTypeGem(c);
   applyHitReactions(c);
   applyProtectReactions(c);
   return collectResult(c);

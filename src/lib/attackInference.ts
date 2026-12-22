@@ -49,10 +49,11 @@ export const ATTACK_ABILITY_CANDIDATES: Ability[] = ABILITIES.filter(
     a.physicalAttackMultiplierWhenStatused !== undefined ||
     a.changesUserTypeToMoveType ||
     a.tradesSecondaryEffectForPower ||
-    a.powerMultiplierWhenMovingLast !== undefined,
+    a.powerMultiplierWhenMovingLast !== undefined ||
+    a.slowStart,
 );
 
-/** 공격에 영향을 주는 도구 — 생명의구슬·달인의띠·타입 강화·분류 강화·메트로놈 */
+/** 공격에 영향을 주는 도구 — 생명의구슬·달인의띠·타입 강화·분류 강화·메트로놈·구애머리띠·구애안경 */
 export const ATTACK_ITEM_CANDIDATES: Item[] = ITEMS.filter(
   (i) =>
     i.moveTypeMultiplier !== undefined ||
@@ -60,7 +61,8 @@ export const ATTACK_ITEM_CANDIDATES: Item[] = ITEMS.filter(
     i.powerMultiplier !== undefined ||
     i.superEffectiveMultiplier !== undefined ||
     i.consecutiveSameMoveMultiplier !== undefined ||
-    i.attackStatMultiplierForSpecies !== undefined,
+    i.attackStatMultiplierForSpecies !== undefined ||
+    (i.statMultiplier !== undefined && i.statMultiplier.stat !== "spd"),
 );
 
 export interface AttackObservation {

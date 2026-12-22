@@ -41,6 +41,7 @@ export function computeTurnOrderSpeed(state: BattleState, fighter: BattleFighter
     unburdenActive: !!fighter.unburdenActive && !fighter.currentItemId,
     // 순풍(트랙 M1): 이 포켓몬이 속한 편에 순풍이 불고 있으면 2배
     tailwind: tailwindActiveFor(state, fighter),
+    slowStartOver: fighter.slowStartTurnsLeft === 0,
   });
 }
 

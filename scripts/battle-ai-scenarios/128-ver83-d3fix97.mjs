@@ -1,4 +1,4 @@
-// 8.3 D3-fix-97 (S2, 검수 R1~R8·D1) 공격측 특성 배율을 공격 스탯 단계로, 잠복 포함, 타오르는불꽃은 교체·특성 변경 시 해제.
+// 8.3 D3-fix-97 (S2, 검수 R1~R8·D1) 공격측 특성 배율을 공격 스탯 단계로, 잠복 포함, 타오르는불꽃은 교체 시 해제(특성 변경 시 해제는 8.5 B3에서 유지로 바뀜).
 // 설계 `8.3-D3-fix97-공격스탯배율설계.md` §4. 기대 피해는 Showdown 965a535 실측(자료/fix97-검수/fix97-rr-run.mjs): 전 능력 포인트 p, 최대 난수.
 export default async function ({ server, data, mon, battle, pts, check }) {
   const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
@@ -56,10 +56,10 @@ export default async function ({ server, data, mon, battle, pts, check }) {
   eq("D3-fix97 8: 잠복 불꽃엄니 vs 두꺼운지방 — 교체 대상 / 교체 안 한 대상",
     [dmg(K("불꽃엄니"), BENCH, [[0, "s"]], { p: 5, bBench: FAT() }), one(K("불꽃엄니"), FAT())], [48, 25]);
   eq("D3-fix97 9: 타오르는불꽃은 교체하면 사라진다", dmg(W("화염방사"), NEU("화염방사", "칼춤"), [[1, 0], ["s", 1], ["s", 1], [0, 1]]), 57);
-  eq("D3-fix97 10: 타오르는불꽃은 메가진화(선파워)로 사라진다",
-    dmg(["헬가", "타오르는불꽃", ["화염방사", "칼춤"], "헬가나이트"], NEU("화염방사", "칼춤"), [[1, 0], ["m0", 1]]), 75);
-  eq("D3-fix97 11: 타오르는불꽃은 위액을 맞으면 사라진다",
-    dmg(W("화염방사"), NEU("화염방사", "위액", "칼춤"), [[1, 0], [1, 1], [0, 2]]), 57);
+  eq("D3-fix97 10: 타오르는불꽃은 메가진화(선파워) 뒤에도 남는다(8.5 B3, Showdown bbd68c4f)",
+    dmg(["헬가", "타오르는불꽃", ["화염방사", "칼춤"], "헬가나이트"], NEU("화염방사", "칼춤"), [[1, 0], ["m0", 1]]), 112);
+  eq("D3-fix97 11: 타오르는불꽃은 위액을 맞아도 남는다(8.5 B3, Showdown bbd68c4f)",
+    dmg(W("화염방사"), NEU("화염방사", "위액", "칼춤"), [[1, 0], [1, 1], [0, 2]]), 84);
 
   const slot = (sp, ability, extra = {}) => ({ pokemonId: sp, ability, item: null, nature: null, points: all(0), moves: [null, null, null, null], ...extra });
   const solo = (status) => {

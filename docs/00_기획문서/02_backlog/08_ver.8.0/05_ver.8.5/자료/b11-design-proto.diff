@@ -1,0 +1,38 @@
+diff --git a/src/lib/battle/preHitEffects.ts b/src/lib/battle/preHitEffects.ts
+index bdb796b1..d9dc992f 100644
+--- a/src/lib/battle/preHitEffects.ts
++++ b/src/lib/battle/preHitEffects.ts
+@@ -1284,15 +1284,9 @@ function recordUsageEffects(c: PreHitCtx) {
+   // 개시할 때 해제된다.
+   if (c.effectiveMove.glaiveRush) c.attacker.glaiveRushVulnerable = true;
+ 
+-  // 노말주얼 등 타입 젬(Item.oneTimeGemMultiplier): 대전 중 처음 이 타입의 데미지 기술을 쓰면
+-  // 위력이 오르고 그 즉시 소모된다 — 소모 자체는 "사용하는 순간" 일어나 명중·빗나감과 무관하다
+-  // (변환자재와 같은 시점). 다단히트 타마다 재판정하면 안 되므로 여기서 한 번만 판정해
+-  // gemMultiplier에 담고, resolveHit이 매 타 이 배율을 곱한다.
+-  const isDamagingMove =
+-    c.effectiveMove.category !== "status" &&
+-    (c.effectiveMove.power !== null || c.effectiveMove.fixedDamage !== undefined);
++  // 노말주얼 등 타입 젬(Item.oneTimeGemMultiplier)의 배율. 소모 판정은 명중 굴림 뒤(실제 타격할 때)에 한다.
++  // 다단히트 타마다 재판정하면 안 되므로 한 번만 정해 gemMultiplier에 담고, resolveHit이 매 타 곱한다.
+   c.gemMultiplier = 1;
+-  if (isDamagingMove) consumeTypeGem(c);
+ }
+ 
+ function consumeTypeGem(c: PreHitCtx) {
+@@ -1600,8 +1594,13 @@ export function resolvePreHitEffects(
+     const r = rollHit(c);
+     if (r) return r.value;
+   }
+-  // 죽기살기: 실제로 맞을 때만 주얼을 쓴다(Showdown onSourceTryPrimaryHit — 실패·무효·방어면 남는다). 피해는 배율을 받지 않는다(8.5 B9)
+-  if (c.effectiveMove.setsTargetHpToUserHp && !c.blockedByProtect && c.typeEffectiveness !== 0 && c.attacker.currentHp < c.defender.currentHp) consumeTypeGem(c);
++  // 주얼은 실제로 타격할 때만 쓴다(Showdown onSourceTryPrimaryHit — 빗나감·방어·무효·실패면 남는다). 죽기살기는 HP 조건까지 본다(피해는 배율을 받지 않는다)
++  const gemMove = c.effectiveMove;
++  if (
++    gemMove.category !== "status" &&
++    (gemMove.power !== null || gemMove.fixedDamage !== undefined || (gemMove.setsTargetHpToUserHp && c.attacker.currentHp < c.defender.currentHp)) &&
++    !c.blockedByProtect && c.typeEffectiveness !== 0 && !c.absorbedByDefenderAbility && !c.ohkoImmune && !c.ohkoBlockedByAbilityName
++  ) consumeTypeGem(c);
+   applyHitReactions(c);
+   applyProtectReactions(c);
+   return collectResult(c);

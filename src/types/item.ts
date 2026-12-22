@@ -135,8 +135,8 @@ export interface Item {
    */
   contactAttackerDamageDenominator?: number;
   /**
-   * 노말주얼 등 타입 젬 — 대전 중 처음 이 타입의 데미지 기술을 쓰면(명중 여부 무관, 사용하는
-   * 순간) 위력이 이 배율만큼 오르고 그 즉시 소모된다. 실크스카프류(moveTypeMultiplier)와 달리
+   * 노말주얼 등 타입 젬 — 이 타입의 데미지 기술이 처음 실제로 타격할 때(빗나감·방어·무효·실패면
+   * 남는다) 위력이 이 배율만큼 오르고 소모된다. 실크스카프류(moveTypeMultiplier)와 달리
    * "1회용"이라는 점이 다르다.
    */
   oneTimeGemMultiplier?: { type: PokemonType; multiplier: number };
@@ -185,4 +185,19 @@ export interface Item {
    * 확정됐으면(드래곤테일·위기회피 등) 발동하지 않는다.
    */
   exitsFieldOnHit?: boolean;
+  /**
+   * 구애머리띠(atk 1.5)·구애안경(spa 1.5)·돌격조끼(spd 1.5): 이 스탯에 곱하는 도구 배율. 공격 쪽은 기술 분류 기준으로 공격 스탯 체인에,
+   * 방어 쪽(spd)은 그 기술이 실제로 때리는 방어 스탯이 같을 때만 방어 스탯 체인에 곱한다(Showdown onModifyAtk·onModifySpA·onModifySpD).
+   */
+  statMultiplier?: { stat: "atk" | "spa" | "spd"; multiplier: number };
+  /** 돌격조끼: 변화기는 선택할 수 없다(선택만 막는다 — 흉내쟁이·잠꼬대가 부른 기술은 막지 않는다. Showdown onDisableMove) */
+  blocksStatusMoves?: true;
+  /** 맹독구슬(badly-poisoned)·화염구슬(burn): 턴 종료 때 자신이 이 상태이상에 걸린다 */
+  endOfTurnStatus?: StatusCondition;
+  /** 약점보험: 효과가 굉장한 공격(고정 피해 제외)을 본체가 맞고 쓰러지지 않으면 공격·특공이 이만큼 오르고 소비된다(1회) */
+  boostsOnSuperEffectiveHitOnce?: { atk: number; spa: number };
+  /** 흉내허브: 상대가 올린 능력 랭크(상승분만)를 다음 체크포인트(행동 끝·등장·메가진화·턴 종료)에 따라 올리고 소비된다(1회) */
+  copiesFoeStatRisesOnce?: true;
+  /** 주눅구슬: 위협을 받으면(막혀도, 공격이 더 내려갈 수 없거나 대타면 제외) 이 스탯이 오르고 소비된다(1회) */
+  boostsWhenIntimidatedOnce?: { stat: "spe"; delta: number };
 }

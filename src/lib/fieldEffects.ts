@@ -86,7 +86,7 @@ export function isOpponentTargetingMove(move: Move): boolean {
   if (move.setsDisable || move.setsEncore || move.reducesTargetLastMovePp) return true;
   // 트랙 M3: 상대 특성·타입을 바꾸는 기술(심플빔·고민씨·스킬스왑·동료만들기·위액·마법가루·물붓기·숲의저주·핼러윈)
   if (move.setsTargetAbilityId || move.swapsAbilityWithTarget || move.givesAbilityToTarget || move.suppressesTargetAbility) return true;
-  if (move.setsTargetType || move.addsTypeToTarget) return true;
+  if (move.setsTargetType || move.addsTypeToTarget || move.changesUserTypeToResistLastMove) return true;
   // 트랙 M6: 부식가스(상대 도구 제거)
   if (move.removesTargetItem) return true;
   if (move.curesStatus?.target === "opponent") return true;
@@ -109,7 +109,7 @@ export function isMagicBounceReflectable(move: Move): boolean {
 
 /**
  * 대타가 이 기술의 상대 방향 효과를 막는가(8.3 D3-fix-45). Showdown은 `bypasssub` 플래그로 정한다 — 소리 기술·`bypassesSubstitute` 기술(도발·트집 등)·
- * 틈새포착은 대타를 무시한다. 엔진(직접 사용·매직미러 반사)과 AI가 같은 판정을 쓴다.
+ * 틈새포착·굳건한신념은 대타를 무시한다. 엔진(직접 사용·매직미러 반사)과 AI가 같은 판정을 쓴다.
  */
 export function substituteBlocksMove(
   move: Move,
@@ -120,7 +120,8 @@ export function substituteBlocksMove(
     target.substituteHp !== undefined &&
     !(move.classification ?? []).includes("소리") &&
     !move.bypassesSubstitute &&
-    !userAbility?.bypassesScreensAndSubstitute
+    !userAbility?.bypassesScreensAndSubstitute &&
+    !userAbility?.bypassesSubstitute
   );
 }
 

@@ -1,3 +1,4 @@
+import { dexNumberOf } from "../lib/dexOrder";
 import { useState } from "react";
 import { Modal } from "./Modal";
 import type { SlotPreset } from "../types/party";
@@ -30,10 +31,10 @@ export function SlotPresetsModal({
   onRename,
   onDelete,
 }: SlotPresetsModalProps) {
-  const usedSet = new Set(usedPokemonIds);
+  const usedSet = new Set(usedPokemonIds?.map(dexNumberOf));
 
   function handleLoad(preset: SlotPreset) {
-    if (usedSet.has(preset.slot.pokemonId)) return;
+    if (usedSet.has(dexNumberOf(preset.slot.pokemonId))) return;
     if (slotIsFilled && !window.confirm(`"${preset.name}"${eulReul(preset.name)} 불러올까요? 이 슬롯의 내용이 덮어써집니다.`)) {
       return;
     }
@@ -69,14 +70,14 @@ export function SlotPresetsModal({
       <ul className="preset-list">
         {sorted.map((preset) => {
           const pokemon = getPokemon(preset.slot.pokemonId);
-          const isTaken = usedSet.has(preset.slot.pokemonId);
+          const isTaken = usedSet.has(dexNumberOf(preset.slot.pokemonId));
           return (
             <li key={preset.id} className="preset-item">
               <div className="preset-item-info">
                 <span className="preset-item-name">{preset.name}</span>
                 <span className="preset-item-meta">
                   {pokemon?.name ?? preset.slot.pokemonId} · {new Date(preset.savedAt).toLocaleDateString()}
-                  {isTaken && " · 다른 슬롯에 있음"}
+                  {isTaken && " · 같은 종이 파티에 있음"}
                 </span>
               </div>
               <div className="preset-item-actions tap-targets">

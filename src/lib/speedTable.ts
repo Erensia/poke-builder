@@ -23,7 +23,7 @@ export const SPEED_FORMS: SpeedForm[] = POKEMON.flatMap((p): SpeedForm[] => [
       ? p.sizeForms.map((s) => ({ name: `${p.name}(${s.label})`, baseSpe: s.spe, pokemonId: p.id, sprite: { sizeForm: s.id } }))
       : [{ name: p.name, baseSpe: p.baseStats.spe, pokemonId: p.id, sprite: {} }]),
   ...(p.megaEvolutions ?? []).map((m) => ({ name: m.form, baseSpe: m.baseStats.spe, pokemonId: p.id, sprite: { activeMegaForm: m.form } })),
-]);
+]).filter((f, i, all) => all.findIndex((g) => g.name === f.name) === i); // 지우개굴닌자 메가 = 개굴닌자 메가
 
 /** 같은 값이면 앞쪽(보정 없음)을 대표로 삼는다 */
 const SPEED_NATURES = [

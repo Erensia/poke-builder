@@ -6,7 +6,7 @@ import { rankStageMultiplier } from "@/lib/battlePower";
 import { resolveEffectiveDefenderAbility } from "@/lib/abilityModifiers";
 import { isMagicBounceReflectable, isOpponentTargetingMove, powderBlocks, substituteBlocksMove } from "@/lib/fieldEffects";
 import { hasVolatile } from "@/lib/volatileConditions";
-import { abilityOf, abilityStatusImmunitiesOf, activeWeather, choiceLockedMoveOf, type BattleFighterState, type BattleSide, type BattleState } from "../state";
+import { abilityOf, abilityStatusImmunitiesOf, activeWeather, blocksStatusMovesOf, choiceLockedMoveOf, type BattleFighterState, type BattleSide, type BattleState } from "../state";
 import { estimateMoveHits, type MoveHitEstimate } from "./moveDamage";
 import { blockedTurns, turnsToKo } from "./turnRates";
 import { isUsageBlocked } from "./usageConditions";
@@ -51,12 +51,14 @@ export function allowedByVolatiles(fighter: BattleFighterState, moves: Move[], o
   const imprisoner = opponent?.volatile.active.imprison ? opponent : undefined;
   // 구애류 잠금(엔진 state — 트랙 M1)도 같은 축의 제한으로 본다
   const choiceLocked = choiceLockedMoveOf(fighter);
+  // 돌격조끼: 변화기는 고를 수 없다(도발과 같은 축의 선택 제한)
+  const vest = blocksStatusMovesOf(fighter);
   // 난동(ver.1.9): 이어 쓰는 중이면 그 기술만(상대 기술 사용 확률 모델도 같은 규칙). 모으기 2턴째(A1)도 준비한 기술만
   const rampage = fighter.volatile.active.rampage?.moveId ?? fighter.chargingMoveId;
   return moves.filter((m) => {
     if (rampage && m.id !== rampage) return false;
     if (choiceLocked && m.id !== choiceLocked) return false;
-    if (taunt && m.category === "status") return false;
+    if ((taunt || vest) && m.category === "status") return false;
     if (disable && disable.moveId === m.id) return false;
     if (encore?.moveId && encore.moveId !== m.id) return false;
     // 트집(트랙 M2): 직전에 쓴 기술은 이번 턴에 못 쓴다
@@ -112,7 +114,7 @@ function isWastedStatusMove(
   // 신비의부적이 깔린 편에는 상태이상 부여·하품이 통하지 않는다(AI-A1)
   if (targetSide.safeguardTurnsRemaining !== undefined && (move.inflictsStatus?.length || effectKindOf(move) === "yawn")) return true;
   if (move.setsLeechSeed && targetTypes.includes("풀")) return true;
-  // 대타(AI-A2): 대상이 대타를 세웠으면 상대 대상 변화기는 막힌다(소리 기술·bypassesSubstitute 기술·틈새포착 제외 — 엔진과 같은 substituteBlocksMove, 8.3 D3-fix-45)
+  // 대타(AI-A2): 대상이 대타를 세웠으면 상대 대상 변화기는 막힌다(소리 기술·bypassesSubstitute 기술·틈새포착·굳건한신념 제외 — 엔진과 같은 substituteBlocksMove, 8.3 D3-fix-45)
   if (isOpponentTargetingMove(move) && substituteBlocksMove(move, userAbility, target)) return true;
   return false;
 }

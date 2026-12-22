@@ -1,0 +1,416 @@
+diff --git a/scripts/defense-inference-check/10-berry-multi.mjs b/scripts/defense-inference-check/10-berry-multi.mjs
+index c339961a..46e3f55a 100644
+--- a/scripts/defense-inference-check/10-berry-multi.mjs
++++ b/scripts/defense-inference-check/10-berry-multi.mjs
+@@ -33,9 +33,9 @@ export default async function ({ server, trials, data, inf, ev, stat, form, fm,
+     console.log(`자뭉열매 왕복 ${ok}/${tried} 통과 · 열매를 빼면 어긋나는 경우 ${dropped}건`);
+     if (tried < 10) fail("자뭉열매 왕복 시행 부족");
+     if (dropped === 0) fail("열매를 빼도 항상 맞으면 열매가 쓰이는지 알 수 없음");
+-    // 절반 초과 입력: 100% → 70%에 열매를 켜면 어떤 HP로도 불가능
++    // 절반 초과 입력: 100% → 80%에 열매를 켜면 어떤 HP로도 불가능
+     const sample = slot(pick(species).id);
+-    const impossible = inf.inferDefense({ attacker: slot(pick(species).id, { points: pts({ atk: 32, spa: 32 }) }), defender: sample, observations: [{ move: pick(usable), critical: false, before: 100, after: 70, endTurn: ["sitrus"] }] });
++    const impossible = inf.inferDefense({ attacker: slot(pick(species).id, { points: pts({ atk: 32, spa: 32 }) }), defender: sample, observations: [{ move: pick(usable), critical: false, before: 100, after: 80, endTurn: ["sitrus"] }] });
+     if (impossible?.status === "ok") fail("절반 초과로 맞은 줄에 자뭉열매를 켰는데 가능으로 나옴");
+     // 메가진화하는 포켓몬은 메가스톤을 들어 도구 효과(자뭉열매·먹다남은음식)가 무시된다 — 켜든 안 켜든 결과가 같다
+     const megaSpecies = data.POKEMON.find((p) => p.megaEvolutions?.length);
+diff --git a/scripts/validate-data.mjs b/scripts/validate-data.mjs
+index 49decd86..c83c415a 100644
+--- a/scripts/validate-data.mjs
++++ b/scripts/validate-data.mjs
+@@ -94,7 +94,11 @@ const checkAbility = (where, id) => {
+     err(`${where}: 특성 "${id}" 가 abilities.json 에 없음`);
+ };
+ 
++// 도감 번호(src/lib/dexOrder.ts) — 정렬·메가스톤 보호·종 중복 제한이 모두 이 표를 본다
++const DEX = new Map([...readFileSync(join(root, "src", "lib", "dexOrder.ts"), "utf8").matchAll(/^  "([^"]+)": (\d+),/gm)].map((m) => [m[1], m[2]]));
++
+ for (const p of POKEMON) {
++  if (!DEX.has(p.id)) err(`dexOrder.ts: "${p.id}" 전국도감 번호 없음`);
+   const at = `pokemon.json "${p.id}"`;
+   if (!p.name) err(`${at}: name 누락`);
+   checkTypes(at, p.types);
+@@ -218,7 +222,7 @@ for (const p of POKEMON) {
+   if (!baseOk) warn(`sprite: 포켓몬 "${p.id}" 기본 스프라이트 없음 (매니페스트 키 "${norm(p.id)}")`);
+ 
+   for (const mega of p.megaEvolutions ?? [])
+-    if (!allowM.has(mega.form) && !manifestHas(megaKey(mega.form)))
++    if (!allowM.has(mega.form) && !manifestHas(megaKey(mega.form)) && !(p.cosmeticForms?.length && p.cosmeticForms.every((f) => manifestHas(`${megaKey(mega.form)}(${f.label})`))))
+       warn(`sprite: 메가폼 "${mega.form}" 없음 (매니페스트 키 "${norm(megaKey(mega.form))}")`);
+ 
+   // 기준(standard)이 아닌 폼 변종·크기·겉모습은 전용 파일이 있어야 한다
+@@ -273,12 +277,14 @@ for (const [key, url] of Object.entries(JSON.parse(readFileSync(new URL("../src/
+       continue;
+     }
+     const names = new Set();
++    const dexes = new Set();
+     const items = new Set();
+     party.slots.forEach((slot, i) => {
+       const sat = `${at} #${i + 1}(${slot.pokemonId})`;
+       const poke = pokemonById.get(slot.pokemonId);
+       if (!poke) return err(`${sat}: 포켓몬 없음`);
+-      if (names.has(slot.pokemonId)) err(`${sat}: 같은 포켓몬 중복`);
++      if (dexes.has(DEX.get(slot.pokemonId))) err(`${sat}: 같은 종(도감 번호) 중복`);
++      dexes.add(DEX.get(slot.pokemonId));
+       names.add(slot.pokemonId);
+       const abilities = new Set([...poke.abilities, ...(poke.hiddenAbility ? [poke.hiddenAbility] : [])]);
+       for (const fv of poke.formVariants ?? []) {
+diff --git a/src/components/PartyPresetsModal.tsx b/src/components/PartyPresetsModal.tsx
+index 28df1bd9..507a9986 100644
+--- a/src/components/PartyPresetsModal.tsx
++++ b/src/components/PartyPresetsModal.tsx
+@@ -1,7 +1,8 @@
+ import { useState } from "react";
+ import { Modal } from "./Modal";
+ import { eulReul } from "../lib/josa";
+-import type { Party } from "../types/party";
++import { dropDuplicateSpecies } from "../lib/dexOrder";
++import type { Party, PartySlots } from "../types/party";
+ import "./PresetListModal.css";
+ 
+ interface PartyPresetsModalProps {
+@@ -38,18 +39,11 @@ export function PartyPresetsModal({
+   }
+ 
+   function handleLoad(preset: Party) {
+-    // ver.1.3 §2: 파티 프리셋 저장은 항상 이 화면(중복 방지가 걸린 슬롯 편집)에서만 이뤄지지만,
+-    // 이 기능이 생기기 전에 저장된 낡은 프리셋에는 같은 포켓몬이 중복으로 들어 있을 수 있다 —
+-    // 불러오기 시점에도 한 번 더 검사해 정합성이 깨진 채로 화면에 반영되지 않게 막는다.
+-    const pokemonIds = preset.slots.map((s) => s?.pokemonId).filter((id): id is string => id !== undefined);
+-    if (new Set(pokemonIds).size !== pokemonIds.length) {
+-      window.alert(
+-        `"${preset.name}"${eulReul(preset.name)} 불러올 수 없습니다. 같은 포켓몬이 여러 슬롯에 중복 저장되어 있습니다.`,
+-      );
+-      return;
+-    }
+-    if (window.confirm(`"${preset.name}"${eulReul(preset.name)} 불러올까요? ${loadTargetLabel}는 덮어써집니다.`)) {
+-      onLoad(preset);
++    // 종 중복 제한이 생기기 전·좁았을 때 저장한 파티에는 같은 종(도감 번호)이 겹칠 수 있다 — 뒤쪽 중복 슬롯을 비우고 불러온다. 저장본은 그대로 둔다.
++    const { slots, dropped } = dropDuplicateSpecies(preset.slots);
++    const note = dropped.length ? `\n같은 종은 한 마리만 넣을 수 있어 ${dropped.join("·")} 슬롯은 비웁니다(저장된 파티는 그대로입니다).` : "";
++    if (window.confirm(`"${preset.name}"${eulReul(preset.name)} 불러올까요? ${loadTargetLabel}는 덮어써집니다.${note}`)) {
++      onLoad({ ...preset, slots: slots as PartySlots });
+       onClose();
+     }
+   }
+diff --git a/src/components/PokemonPickerModal.tsx b/src/components/PokemonPickerModal.tsx
+index 85bda116..df3accc2 100644
+--- a/src/components/PokemonPickerModal.tsx
++++ b/src/components/PokemonPickerModal.tsx
+@@ -1,3 +1,4 @@
++import { dexNumberOf } from "../lib/dexOrder";
+ import { useState } from "react";
+ import { Modal } from "./Modal";
+ import { TypeBadge } from "./TypeBadge";
+@@ -19,7 +20,7 @@ interface PokemonPickerModalProps {
+ 
+ export function PokemonPickerModal({ onSelect, onClose, usedPokemonIds }: PokemonPickerModalProps) {
+   const [query, setQuery] = useState("");
+-  const usedSet = new Set(usedPokemonIds);
++  const usedSet = new Set(usedPokemonIds?.map(dexNumberOf));
+ 
+   const filtered = POKEMON.filter((p) => p.name.includes(query.trim()));
+ 
+@@ -35,7 +36,7 @@ export function PokemonPickerModal({ onSelect, onClose, usedPokemonIds }: Pokemo
+       />
+       <ul className="pokemon-picker-list">
+         {filtered.map((p) => {
+-          const isTaken = usedSet.has(p.id);
++          const isTaken = usedSet.has(dexNumberOf(p.id));
+           return (
+             <li key={p.id}>
+               <button
+diff --git a/src/components/SlotPresetsModal.tsx b/src/components/SlotPresetsModal.tsx
+index 7b9c9897..7e675747 100644
+--- a/src/components/SlotPresetsModal.tsx
++++ b/src/components/SlotPresetsModal.tsx
+@@ -1,3 +1,4 @@
++import { dexNumberOf } from "../lib/dexOrder";
+ import { useState } from "react";
+ import { Modal } from "./Modal";
+ import type { SlotPreset } from "../types/party";
+@@ -30,10 +31,10 @@ export function SlotPresetsModal({
+   onRename,
+   onDelete,
+ }: SlotPresetsModalProps) {
+-  const usedSet = new Set(usedPokemonIds);
++  const usedSet = new Set(usedPokemonIds?.map(dexNumberOf));
+ 
+   function handleLoad(preset: SlotPreset) {
+-    if (usedSet.has(preset.slot.pokemonId)) return;
++    if (usedSet.has(dexNumberOf(preset.slot.pokemonId))) return;
+     if (slotIsFilled && !window.confirm(`"${preset.name}"${eulReul(preset.name)} 불러올까요? 이 슬롯의 내용이 덮어써집니다.`)) {
+       return;
+     }
+@@ -69,7 +70,7 @@ export function SlotPresetsModal({
+       <ul className="preset-list">
+         {sorted.map((preset) => {
+           const pokemon = getPokemon(preset.slot.pokemonId);
+-          const isTaken = usedSet.has(preset.slot.pokemonId);
++          const isTaken = usedSet.has(dexNumberOf(preset.slot.pokemonId));
+           return (
+             <li key={preset.id} className="preset-item">
+               <div className="preset-item-info">
+diff --git a/src/lib/abilityModifiers.ts b/src/lib/abilityModifiers.ts
+index 7e788a9e..7fb85839 100644
+--- a/src/lib/abilityModifiers.ts
++++ b/src/lib/abilityModifiers.ts
+@@ -3,6 +3,7 @@ import type { Move } from "../types/move";
+ import type { PokemonType } from "../types/pokemon-type";
+ import type { WeatherKind } from "../types/weather";
+ import type { FieldKind } from "../types/field";
++import type { StatusCondition } from "../types/status";
+ 
+ /** 특성 배율 조건 판정에 쓰는 전투 상황(안 넘긴 값은 매치업 페이지 기본값 — 풀피·상태이상 없음·날씨/필드 없음) */
+ interface ConditionContext {
+@@ -11,6 +12,7 @@ interface ConditionContext {
+   attackerHpFraction?: number;
+   defenderHpIsFull?: boolean;
+   defenderHasStatusCondition?: boolean;
++  attackerStatus?: StatusCondition | null;
+ }
+ 
+ function conditionMatches(condition: AbilityModifierCondition | undefined, move: Move, context: ConditionContext): boolean {
+@@ -50,6 +52,9 @@ function conditionMatches(condition: AbilityModifierCondition | undefined, move:
+   if (condition.defenderHasStatusCondition !== undefined) {
+     if (condition.defenderHasStatusCondition !== defenderHasStatusCondition) return false;
+   }
++  if (condition.attackerStatusIn !== undefined) {
++    if (!context.attackerStatus || !condition.attackerStatusIn.includes(context.attackerStatus)) return false;
++  }
+   if (condition.moveHasRecoilDamage !== undefined) {
+     // 이판사판: recoilFraction(반동) 또는 crashFraction(빗나가면 자멸) 기술 — 발버둥 제외.
+     const hasRecoil =
+@@ -77,6 +82,7 @@ export function resolveAbilityOffense(
+   move: Move,
+   weather?: WeatherKind,
+   attackerHpFraction = 1,
++  attackerStatus?: StatusCondition | null,
+ ): AbilityOffenseResult {
+   const result: AbilityOffenseResult = { multiplier: 1, statMultiplier: 1 };
+   if (!ability?.modifiers) return result;
+@@ -85,7 +91,7 @@ export function resolveAbilityOffense(
+     if (modifier.scope !== "offense") continue;
+     // -스킨(페어리·프리즈·스카이·드래곤)은 웨더볼·대지의파동을 바꾸지 않고 ×1.2도 없다 — Showdown noModifyType(8.3 D3-fix-65, E8-59). 타입 변환과 ×1.2가 한 modifier라 같이 빠진다.
+     if (modifier.overrideMoveType && (move.weatherBall || move.fieldPulse)) continue;
+-    if (!conditionMatches(modifier.condition, move, { weather, attackerHpFraction })) continue;
++    if (!conditionMatches(modifier.condition, move, { weather, attackerHpFraction, attackerStatus })) continue;
+     result.multiplier *= modifier.multiplier;
+     if (modifier.stage === "attackStat") result.statMultiplier *= modifier.multiplier;
+     if (modifier.overrideMoveType) result.overrideMoveType = modifier.overrideMoveType;
+diff --git a/src/lib/battle/abilityChange.ts b/src/lib/battle/abilityChange.ts
+index 5fb31ae0..80686425 100644
+--- a/src/lib/battle/abilityChange.ts
++++ b/src/lib/battle/abilityChange.ts
+@@ -8,10 +8,10 @@ import { NO_STATUS_SELF_CURE_ABILITY_NAMES, abilityOf, statusImmunitiesOf, type
+  */
+ 
+ /** 교환·덮어쓰기·무효화가 안 되는 특성 — 폼 변화 특성과 일루전 */
+-const FIXED_ABILITY_IDS: ReadonlySet<string> = new Set(["일루전", "배틀스위치", "탈", "마이티체인지"]);
++const FIXED_ABILITY_IDS: ReadonlySet<string> = new Set(["일루전", "배틀스위치", "탈", "마이티체인지", "유대변화"]);
+ 
+ /** 복사(역할·트레이스)·건네기(동료만들기)의 원본이 될 수 없는 특성 */
+-const UNCOPYABLE_ABILITY_IDS: ReadonlySet<string> = new Set([...FIXED_ABILITY_IDS, "트레이스", "괴짜", "리시버"]);
++const UNCOPYABLE_ABILITY_IDS: ReadonlySet<string> = new Set([...FIXED_ABILITY_IDS, "트레이스", "괴짜", "리시버", "사령탑"]);
+ 
+ export function isFixedAbility(abilityId: string | null | undefined): boolean {
+   return !!abilityId && FIXED_ABILITY_IDS.has(abilityId);
+diff --git a/src/lib/battle/preHitEffects.ts b/src/lib/battle/preHitEffects.ts
+index 8f8a1dc9..eabb4483 100644
+--- a/src/lib/battle/preHitEffects.ts
++++ b/src/lib/battle/preHitEffects.ts
+@@ -937,6 +937,7 @@ function resolveDynamicMoveType(c: PreHitCtx) {
+     field: c.state.field,
+     attackerItem: c.attackerItem,
+     attackerSpeciesId: c.attacker.slot.pokemonId,
++    attackerStatus: c.attacker.status.condition,
+   });
+   c.contextEffectiveMove = _d0.effectiveMove;
+   // 애널라이즈는 위력이 아니라 특성 배율 — 뒤의 가변 위력 계산이 덮지 않고, 위력 체인에서 한 번만 반올림한다(8.3 D3-fix-100)
+diff --git a/src/lib/dexOrder.ts b/src/lib/dexOrder.ts
+index a4f4b641..cb62d28b 100644
+--- a/src/lib/dexOrder.ts
++++ b/src/lib/dexOrder.ts
+@@ -1,5 +1,5 @@
+ /**
+- * 전국도감 순서(ver.1.3 §5) — 현재 로스터(252종)의 전국도감 번호만 담는다.
++ * 전국도감 순서(ver.1.3 §5) — 현재 로스터(276종)의 전국도감 번호만 담는다.
+  * 출처: 나무위키 "포켓몬스터(포켓몬스터)/목록/전국도감" 문서
+  * (https://namu.wiki/w/포켓몬스터(포켓몬스터)/목록/전국도감, 사용자 제공, 2026-09-14 확인).
+  *
+@@ -264,6 +264,30 @@ const DEX_ORDER: Record<string, number> = {
+   "그우린차": 1013,
+   "브리두라스": 1018,
+   "과미드라": 1019,
++  "피그킹": 326,
++  "플라이곤": 330,
++  "쟝고": 335,
++  "세비퍼": 336,
++  "켈리몬": 352,
++  "레지락": 377,
++  "레지아이스": 378,
++  "레지스틸": 379,
++  "라티아스": 380,
++  "라티오스": 381,
++  "히드런": 485,
++  "폴리곤Z": 474,
++  "레지기가스": 486,
++  "프리지오": 615,
++  "코바르온": 638,
++  "테라키온": 639,
++  "비리디온": 640,
++  "지우개굴닌자": 658,
++  "레지에레키": 894,
++  "레지드래고": 895,
++  "어써러셔": 977,
++  "싸리용": 978,
++  "꼬이밍고": 973,
++  "태깅구르": 945,
+ };
+ 
+ /** 전국도감 번호 — 리전폼·로토무 폼은 원종과 같다(Showdown baseSpecies.baseSpecies와 같은 묶음). 매핑에 없으면 undefined. */
+@@ -271,6 +295,22 @@ export function dexNumberOf(id: string): number | undefined {
+   return DEX_ORDER[id];
+ }
+ 
++/**
++ * 종 중복 제한(본가·Showdown Species Clause) — 도감 번호가 같은 포켓몬은 한 파티에 하나만. 뒤쪽 중복 슬롯을 비운 사본과 비운 종 id를 돌려준다.
++ */
++export function dropDuplicateSpecies<T extends { pokemonId: string }>(slots: readonly (T | null)[]): { slots: (T | null)[]; dropped: string[] } {
++  const seen = new Set<number | undefined>();
++  const dropped: string[] = [];
++  const kept = slots.map((s) => {
++    if (!s) return null;
++    const dex = dexNumberOf(s.pokemonId);
++    if (seen.has(dex)) return dropped.push(s.pokemonId), null;
++    seen.add(dex);
++    return s;
++  });
++  return { slots: kept, dropped };
++}
++
+ /** 도감 정렬 비교 함수 — 매핑에 없는 종은 맨 뒤로 보낸다(이론상 로스터 추가 시 매핑을 안 갱신한 경우만). */
+ export function compareDexOrder(idA: string, idB: string): number {
+   const a = DEX_ORDER[idA] ?? Infinity;
+diff --git a/src/lib/matchupEvaluator.ts b/src/lib/matchupEvaluator.ts
+index 48ade9cb..eeb47dc0 100644
+--- a/src/lib/matchupEvaluator.ts
++++ b/src/lib/matchupEvaluator.ts
+@@ -520,6 +520,7 @@ function computeOffense(c: SlotMatchupCtx) {
+     defenderGrounded: c.defenderRuntime?.grounded,
+     attackerItem: c.attackerItem,
+     attackerSpeciesId: c.attackerSlot.pokemonId ?? undefined,
++    attackerStatus: c.attackerStatus,
+   });
+   c.effectiveMove = _d0.effectiveMove;
+   c.abilityOffenseMultiplier = _d0.abilityOffenseMultiplier;
+@@ -1055,7 +1056,7 @@ export function computeSoloOffensePower(
+     fieldAdjustedMove,
+     [],
+     undefined,
+-    { weather: effectiveWeather, field, attackerHpFraction: abilityHpFraction ?? attackerHpFraction, attackerItem, attackerSpeciesId: attackerSlot.pokemonId ?? undefined },
++    { weather: effectiveWeather, field, attackerHpFraction: abilityHpFraction ?? attackerHpFraction, attackerItem, attackerSpeciesId: attackerSlot.pokemonId ?? undefined, attackerStatus },
+   );
+   // 테크니션은 솔라빔 반감보다 먼저 판정(evaluateSlotMatchup과 같게, 8.3 D3-fix-65)
+   const abilityOffenseMultiplier =
+diff --git a/src/lib/moveContext.ts b/src/lib/moveContext.ts
+index 04983364..bab49d2b 100644
+--- a/src/lib/moveContext.ts
++++ b/src/lib/moveContext.ts
+@@ -1,3 +1,4 @@
++import type { StatusCondition } from "../types/status";
+ import type { Ability } from "../types/ability";
+ import type { Item } from "../types/item";
+ import type { Move } from "../types/move";
+@@ -63,6 +64,8 @@ interface MoveContextOptions {
+   /** 전기구슬(종 한정 공격 스탯 배율)용 공격측 실효 도구·종 */
+   attackerItem?: Item;
+   attackerSpeciesId?: string;
++  /** 독폭주용 공격측 주 상태이상. 안 넘기면 없음 */
++  attackerStatus?: StatusCondition | null;
+ }
+ 
+ export function resolveMoveContext(
+@@ -74,8 +77,8 @@ export function resolveMoveContext(
+ ): MoveContext {
+   // 원격(Showdown longreach.onModifyMove): 접촉 판정을 지운다. 엔진 피해·평가기·AI가 모두 이 함수를 지나고, 셸암즈의 물리 판정보다도 뒤다(8.3 D3-fix-98)
+   if (attackerAbility?.movesIgnoreContact && move.makesContact) move = { ...move, makesContact: false };
+-  const { weather, defenderItem, attackerHpFraction, defenderHpIsFull = true, defenderHasStatusCondition = false, field, defenderGrounded, attackerItem, attackerSpeciesId } = options;
+-  const abilityOffense = resolveAbilityOffense(attackerAbility, move, weather, attackerHpFraction);
++  const { weather, defenderItem, attackerHpFraction, defenderHpIsFull = true, defenderHasStatusCondition = false, field, defenderGrounded, attackerItem, attackerSpeciesId, attackerStatus } = options;
++  const abilityOffense = resolveAbilityOffense(attackerAbility, move, weather, attackerHpFraction, attackerStatus);
+   const effectiveMove = abilityOffense.overrideMoveType ? { ...move, type: abilityOffense.overrideMoveType } : move;
+ 
+   // 페어리오라(오라): 공격측·방어측 중 한쪽이라도 이 특성을 지녔고, 이 기술의 (타입 변경 반영 후)
+diff --git a/src/lib/randomSlotParty.ts b/src/lib/randomSlotParty.ts
+index dffdb002..90ea7a5b 100644
+--- a/src/lib/randomSlotParty.ts
++++ b/src/lib/randomSlotParty.ts
+@@ -1,5 +1,6 @@
+ import type { PartySlot } from "../types/party";
+ import { getPokemon } from "./data";
++import { dexNumberOf } from "./dexOrder";
+ import { findMegaFormByStone } from "./pokemonForm";
+ import { shuffled } from "./battleSeries";
+ 
+@@ -23,17 +24,17 @@ export function buildRandomPartyFromSlots(
+   random: () => number = Math.random,
+ ): { slots: PartySlot[]; fromSaved: number } {
+   const picked: PartySlot[] = [];
+-  const pokemonIds = new Set<string>();
++  const species = new Set<number | undefined>();
+   const itemIds = new Set<string>();
+   let megas = 0;
+   const take = (pool: readonly PartySlot[]) => {
+     for (const slot of shuffled(pool, random)) {
+       if (picked.length >= PARTY_SIZE) return;
+-      if (pokemonIds.has(slot.pokemonId) || (slot.item && itemIds.has(slot.item))) continue;
++      if (species.has(dexNumberOf(slot.pokemonId)) || (slot.item && itemIds.has(slot.item))) continue;
+       const mega = isMega(slot);
+       if (mega && megas >= MAX_MEGAS) continue;
+       picked.push(structuredClone(slot));
+-      pokemonIds.add(slot.pokemonId);
++      species.add(dexNumberOf(slot.pokemonId));
+       if (slot.item) itemIds.add(slot.item);
+       if (mega) megas++;
+     }
+diff --git a/src/lib/speedTable.ts b/src/lib/speedTable.ts
+index 61b45017..20aa9c2e 100644
+--- a/src/lib/speedTable.ts
++++ b/src/lib/speedTable.ts
+@@ -23,7 +23,7 @@ export const SPEED_FORMS: SpeedForm[] = POKEMON.flatMap((p): SpeedForm[] => [
+       ? p.sizeForms.map((s) => ({ name: `${p.name}(${s.label})`, baseSpe: s.spe, pokemonId: p.id, sprite: { sizeForm: s.id } }))
+       : [{ name: p.name, baseSpe: p.baseStats.spe, pokemonId: p.id, sprite: {} }]),
+   ...(p.megaEvolutions ?? []).map((m) => ({ name: m.form, baseSpe: m.baseStats.spe, pokemonId: p.id, sprite: { activeMegaForm: m.form } })),
+-]);
++]).filter((f, i, all) => all.findIndex((g) => g.name === f.name) === i);
+ 
+ /** 같은 값이면 앞쪽(보정 없음)을 대표로 삼는다 */
+ const SPEED_NATURES = [
+diff --git a/src/lib/sprites.ts b/src/lib/sprites.ts
+index 83f1af7b..6d1cf58f 100644
+--- a/src/lib/sprites.ts
++++ b/src/lib/sprites.ts
+@@ -141,7 +141,8 @@ function resolveIn(from: Record<string, string>, pokemon: Pokemon, opts: SpriteF
+     pokemon.megaEvolutions?.find((m) => m.form === opts.activeMegaForm) ??
+     findMegaFormByStone(pokemon, opts.item ?? null);
+   if (mega) {
+-    const hit = find(megaFormFullName(mega));
++    const cf = pickCosmeticForm(pokemon, opts.cosmeticForm);
++    const hit = (cf && find(`${megaFormFullName(mega)}(${cf.label})`)) ?? find(megaFormFullName(mega));
+     if (hit) return hit;
+   }
+ 
+diff --git a/src/types/ability.ts b/src/types/ability.ts
+index 98208cbb..59431b8b 100644
+--- a/src/types/ability.ts
++++ b/src/types/ability.ts
+@@ -56,6 +56,8 @@ export interface AbilityModifierCondition {
+    * 실제로 넘겨준다.
+    */
+   defenderHasStatusCondition?: boolean;
++  /** 공격측 주 상태이상이 이 목록에 있을 때만(독폭주: 독·맹독). 안 넘기면 상태이상 없음 */
++  attackerStatusIn?: StatusCondition[];
+   /**
+    * 이판사판: 기술이 "자신도 데미지를 입는" 반동기일 때만(recoilFraction 또는 crashFraction이
+    * 있는 기술 — 단 발버둥은 제외). 위력 ×1.2.

@@ -223,7 +223,7 @@ export interface Move {
    * 자신이 상대보다 늦게 움직이면 실패. 두 조건 모두 "동시 비공개 선택" 특성상 행동 실행 시점에만
    * 판정 가능해 UI에서 사전 경고를 줄 수 없다),
    * "weather-required"(오로라베일 — 현재 날씨가 requiresWeather와 다르면 실패),
-   * "all-other-moves-used"(비장의무기 — 자신의 나머지 기술을 전부 한 번씩 사용하기 전까지는 실패.
+   * "all-other-moves-used"(비장의무기 — 자신의 나머지 기술을 전부 한 번씩 사용하기 전까지는 고를 수 없고, 불려 나오면 실패.
    * 사용 여부는 BattleFighterState.usedMoveIds로 추적하며, 명중/빗나감과 무관하게 "그 기술로
    * 행동을 실제로 개시하면" 사용한 것으로 친다).
    * 조건을 안 채우면 배틀 엔진이 blockedReason: "usageCondition"으로 실패시킨다.
@@ -498,7 +498,7 @@ export interface Move {
   /**
    * 대타를 무시하는 소리가 아닌 기술에 표시한다(Showdown `bypasssub` — 8.3 D3-fix-45 R1). 도발·트집·사슬묶기·앙코르·헤롱헤롱·원한·안개제거·
    * 흑안개·스왑/복사 계열·저주·날려버리기 등. 소리 기술(classification "소리")은 전부 대타를 무시하므로 따로 표시하지 않는다.
-   * `substituteBlocksMove`(fieldEffects)가 소리·이 필드·틈새포착을 한 곳에서 판정한다.
+   * `substituteBlocksMove`(fieldEffects)가 소리·이 필드·틈새포착·굳건한신념을 한 곳에서 판정한다.
    */
   bypassesSubstitute?: boolean;
   /**
@@ -530,8 +530,8 @@ export interface Move {
    */
   selfDamageFractionOnUse?: number;
   /**
-   * 죽기살기(Endeavor): 명중하면 상대의 현재 HP를 사용자의 현재 HP와 같게 만든다(상대 HP가
-   * 사용자보다 많을 때만 — 적으면 아무 일도 없다). 데미지·상성·랭크 전부 무시.
+   * 죽기살기(Endeavor): 피해 = 상대 본체 HP − 사용자 HP인 일반 피해 기술(Showdown damageCallback).
+   * 위력·급소·랭크·도구 배율은 받지 않고, 상대 HP가 사용자보다 많지 않으면 실패한다. 대타·반응·도구는 보통 기술과 같다.
    */
   setsTargetHpToUserHp?: boolean;
   /**
@@ -812,6 +812,10 @@ export interface Move {
   suppressesTargetAbility?: boolean;
   /** 미러타입(트랙 M3): 자신의 타입을 상대와 같게 만든다 */
   copiesTargetTypes?: boolean;
+  /** 텍스처: 자신의 타입이 첫 번째 칸 기술의 타입이 된다 */
+  changesUserTypeToFirstMoveType?: boolean;
+  /** 텍스처2: 상대가 마지막에 쓴 기술의 타입을 반감·무효로 받는 타입이 된다 */
+  changesUserTypeToResistLastMove?: boolean;
   /** 흉내쟁이가 따라 쓸 수 없는 기술(방어류·강제교체·도구 바꾸기·다른 기술 부르기 등 — 본가 목록). */
   excludedFromCopycat?: boolean;
   /**
@@ -888,6 +892,8 @@ export interface Move {
    * 예: "부리를 가열시켰다!"). runTurn의 turnStartAnnouncements에 포켓몬 이름을 붙여 push한다.
    */
   turnStartUserAnnouncement?: string;
+  /** 힘껏펀치: 이 기술을 고른 턴, 쓰기 전에 피해 기술을 몸(대타 제외)에 맞으면 집중이 흐트러져 기술이 나가지 않고, 풀죽음도 걸리지 않는다 */
+  losesFocusWhenHit?: boolean;
   /**
    * 마법가루(Magic Powder): 명중 시 상대의 타입을 이 타입 하나로 통째로 덮어쓴다(숲의저주의
    * addsTypeToTarget이 "추가"인 것과 달리 이건 "치환"). BattleFighterState.types를 [이 타입]으로

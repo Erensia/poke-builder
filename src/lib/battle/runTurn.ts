@@ -6,7 +6,7 @@ import { hasVolatile } from "@/lib/volatileConditions";
 import { compareTurnOrder } from "@/lib/turnOrder";
 import { buildTurnOrderActor, itemsSuppressedByRoom, orderBySpeed, quickFirstChances } from "./turnOrderInputs";
 import { STRUGGLE_MOVE, SWITCH_PASS_MOVE_ID, activeWeather, applyForecastForm, cloneSide, consumeItem, hasLivingReserve, isFainted, isForcedSwitchBlocked, isSideWiped, opponentKey, sideOf, type BattleState } from "./state";
-import { applyMegaEvolution, finishEntryBundle, forceRandomSwitch, hazardField, isTrappedFromSwitching, performSwitch, runEntryEffects } from "./switching";
+import { applyMegaEvolution, finishEntryBundle, forceRandomSwitch, hazardField, isTrappedFromSwitching, performSwitch, runEntryEffects, settleMirrorHerb } from "./switching";
 import { resolveAction } from "./resolveAction";
 import { finishTurn } from "./finishTurn";
 import { refreshUproar, updateRampage } from "./rampage";
@@ -191,6 +191,7 @@ export function runTurn(
   // 미러코트/카운터/앙갚음/메탈버스트용 — 이번 턴 받은 카테고리별 데미지 누적기를 0으로 초기화한다(F-1).
   state.a.damageTakenThisTurn = { physical: 0, special: 0 };
   state.b.damageTakenThisTurn = { physical: 0, special: 0 };
+  state.a.focusPunch = state.b.focusPunch = undefined;
   if (state.turnNumber !== 1) state.a.usedItemThisTurn = state.b.usedItemThisTurn = false; // Showdown `turn !== 1` — 배틀 시작 소비(시드 등)는 1턴 말에 줍힌다
   // 질투의불꽃용 — 이번 턴이 시작된 시점의 랭크를 스냅샷해 둔다(턴 중 랭크가 올랐는지 판정).
   state.a.statStagesAtTurnStart = { ...state.a.stages };
@@ -229,14 +230,6 @@ export function runTurn(
     }
   }
 
-  // 부리캐논(정신 집중류): 이 기술을 고른 턴 시작 시 "…은(는) 부리를 가열시켰다!"를 알린다.
-  for (const [key, mv] of [["a", moveA], ["b", moveB]] as const) {
-    if (mv.turnStartUserAnnouncement && !isFainted(state[key]) && !didSwitch[key]) {
-      const nm = getPokemon(state[key].slot.pokemonId)?.name ?? "포켓몬";
-      turnStartAnnouncements.push(`${nm}${eunNeun(nm)} ${mv.turnStartUserAnnouncement}`);
-    }
-  }
-
   // 스피드(마비·구애스카프/검은철구·엽록소류·곡예)와 우선도(그래스슬라이더류·짓궂은마음·질풍날개)는
   // 배틀 AI의 speed_order 예측과 공유하는 turnOrderInputs에서 조립한다(턴 시작 시점 기준).
   const actorA = buildTurnOrderActor(state, state.a, moveA);
@@ -268,6 +261,17 @@ export function runTurn(
 
   const order: [FighterKey, FighterKey] = firstIsA ? ["a", "b"] : ["b", "a"];
   const moves: Record<FighterKey, Move> = { a: moveA, b: moveB };
+
+  // 부리캐논·힘껏펀치(정신 집중류): 이 기술을 고른 턴 시작 시 "…은(는) 부리를 가열시켰다!"를 알린다. 빠른 쪽부터(Showdown priorityChargeMove), 일루전이면 위장한 이름으로.
+  for (const key of order) {
+    const mv = moves[key];
+    if (isFainted(state[key]) || didSwitch[key]) continue;
+    if (mv.losesFocusWhenHit) state[key].focusPunch = "focusing";
+    if (mv.turnStartUserAnnouncement) {
+      const nm = getPokemon(state[key].illusionAs ?? state[key].slot.pokemonId)?.name ?? "포켓몬";
+      turnStartAnnouncements.push(`${nm}${eunNeun(nm)} ${mv.turnStartUserAnnouncement}`);
+    }
+  }
 
   // 이번 턴 처리 컨텍스트. 유턴류 자체 교체(§7-2)로 턴 중간에 멈췄다가 resumeTurn으로 이어갈 때
   // 그대로 넘겨받는다. 직렬화하지 않고 JS 메모리에만 들고 다닌다(random·Move 객체 포함).
@@ -618,6 +622,10 @@ function runActionPhase(ctx: RunTurnContext): RunTurnOutcome | RunTurnPaused {
     // 난동(ver.1.9): 시작·이어가기·끝나면 혼란 / 소란이면 잠든 포켓몬 깨움
     updateRampage(state, key, action, random);
     refreshUproar(state, action);
+    // 흉내허브 체크포인트(행동 끝) — 레드카드·교체 판정보다 앞이다. 약점보험이 쌓은 문구도 여기서 이 행동에 붙인다
+    const itemLines: string[] = [];
+    settleMirrorHerb(state, itemLines);
+    if (itemLines.length) action.itemTriggerLines = itemLines;
 
     // 방어측 효과 판정 → 교체 선택 대기열(8.3 A7). 판정 순서는 Showdown: 탈출버튼 → 레드카드 → 위기회피. 탈출버튼과 레드카드는 한 도구라 겹치지 않아
     // 레드카드 → 드래곤테일류 → 탈출버튼 순으로 두어도 같다(탈출버튼은 드래곤테일로 이미 끌려 나갔으면 건너뛰는 기존 가드를 유지한다).

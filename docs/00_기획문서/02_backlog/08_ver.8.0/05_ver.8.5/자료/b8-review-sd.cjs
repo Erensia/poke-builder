@@ -1,0 +1,46 @@
+// 8.5 B8 검수: Showdown bbd68c4f 구속 기술 장면. node b8-review-sd.cjs <ps 경로>
+const {Battle}=require((process.argv[2]||'/home/claude/ps')+'/dist/sim/battle.js');
+const P=(species,moves,x={})=>({name:species,species,moves,ability:x.ability||'noability',item:x.item||'',evs:{hp:1},level:50,...x});
+const BENCH=()=>P('Snorlax',['rest'],{name:'Bench'});
+const st=p=>`${p.name} ${p.hp}/${p.maxhp} [${Object.keys(p.volatiles).filter(v=>/trap|octo|retreat|ingrain/.test(v))}] def${p.boosts.def} spd${p.boosts.spd} trapped=${p.trapped} last=${p.moveLastTurnResult}`;
+function run(id,a,b,steps,x={}){const t=new Battle({formatid:'gen9championsbssregmd',seed:[1,2,3,4]});
+ t.setPlayer('p1',{team:[a,BENCH(),BENCH()]});t.setPlayer('p2',{team:[b,BENCH(),BENCH()]});if(t.requestState==='teampreview')t.makeChoices('default','default');
+ t.randomizer=d=>d;t.randomChance=(n,m)=>!(n===1&&(m===24||m===8));
+ const A=t.p1.active[0],B=t.p2.active[0]; x.pre?.(A,B,t); t.makeRequest?.('move');
+ console.log('\n## '+id);
+ for(const s of steps){const n=t.log.length;try{t.makeChoices(s[0],s[1]);}catch(e){console.log('  choice err',e.message);}
+  for(let g=0;t.requestState==='switch'&&g<3;g++)t.makeChoices(t.p1.activeRequest.forceSwitch?'switch 2':'default',t.p2.activeRequest.forceSwitch?'switch 2':'default');
+  console.log('  ',s.join(' / '),'::',t.log.slice(n).filter(l=>/^\|(move|-fail|-immune|-activate|-start|-end|-unboost|-damage|-miss|switch|faint|cant)/.test(l)).join(' '));
+  console.log('     a:',st(t.p1.active[0]),'\n     b:',st(t.p2.active[0]));}}
+const S='move 1',N='move 2';
+const Z='calmmind';
+run('1 문어굳히기→고스트',P('Grapploct',['octolock',Z]),P('Gengar',[Z]),[[S,S],[N,S]]);
+run('1b 문어굳히기→비고스트, 재사용',P('Grapploct',['octolock',Z]),P('Umbreon',[Z]),[[S,S],[S,S]]);
+run('1c 문어굳히기→고스트+방어',P('Grapploct',['octolock',Z]),P('Gengar',['protect']),[[S,S]]);
+run('1d 문어굳히기→인분',P('Grapploct',['octolock',Z]),P('Umbreon',[Z],{ability:'shielddust'}),[[S,S]]);
+run('1e 문어굳히기→고스트 회피+6(빗나감보다 면역 먼저)',P('Grapploct',['octolock',Z],{item:'blunderpolicy'}),P('Gengar',[Z]),[[S,S]],{pre:(a,b,t)=>{b.boosts.evasion=6;t.randomChance=()=>false;}});
+run('2a 물고버티기 대상 고스트(고스트/강철 킬가르도)',P('Mabosstiff',['jawlock',Z]),P('Aegislash',[Z]),[[S,S],['switch 2',S]]);
+run('2b 물고버티기 사용자 고스트(핼러윈)',P('Mabosstiff',['jawlock',Z]),P('Umbreon',[Z]),[[S,S]],{pre:a=>a.addType('Ghost')});
+run('2c 대상이 검은눈빛 상태',P('Mabosstiff',['meanlook','jawlock']),P('Umbreon',[Z]),[[S,S],[N,S]]);
+run('2d 사용자가 검은눈빛 상태',P('Mabosstiff',[Z,'jawlock']),P('Umbreon',['meanlook',Z]),[[S,S],[N,N]]);
+run('2e 대상이 문어굳히기 상태',P('Mabosstiff',['octolock','jawlock']),P('Umbreon',[Z]),[[S,S],[N,S]]);
+run('2f 대상이 배수의진',P('Mabosstiff',[Z,'jawlock']),P('Falinks',['noretreat',Z]),[[S,S],[N,N]]);
+run('2g 사용자가 배수의진',P('Falinks',['noretreat','jawlock']),P('Umbreon',[Z]),[[S,S],[N,S]]);
+run('2h 대상이 뿌리박기',P('Mabosstiff',[Z,'jawlock']),P('Venusaur',['ingrain',Z]),[[S,S],[N,N]]);
+run('2i 대상 인분',P('Mabosstiff',['jawlock',Z]),P('Umbreon',[Z],{ability:'shielddust'}),[[S,S]]);
+run('2j 대타',P('Mabosstiff',['jawlock',Z]),P('Snorlax',['substitute',Z]),[[N,S],[S,N]]);
+run('2k 재사용: 생명의구슬·울멧 부가 처리가 남는가',P('Mabosstiff',['jawlock',Z],{item:'lifeorb'}),P('Umbreon',[Z],{item:'rockyhelmet'}),[[S,S],[S,S]]);
+run('2l 대상 고스트: 생명의구슬·울멧',P('Mabosstiff',['jawlock',Z],{item:'lifeorb'}),P('Aegislash',[Z],{item:'rockyhelmet'}),[[S,S]]);
+run('3 둘 다 묶임',P('Mabosstiff',['jawlock',Z]),P('Umbreon',[Z]),[[S,S]]);
+run('4a 물고버티기 상대에게 블록',P('Mabosstiff',['jawlock','block']),P('Umbreon',[Z]),[[S,S],[N,S]]);
+run('4b 배수의진 상대에게 블록',P('Snorlax',[Z,'block']),P('Falinks',['noretreat',Z]),[[S,S],[N,N]]);
+run('4c 문어굳히기 상대에게 블록(성공)',P('Snorlax',['octolock','block']),P('Umbreon',[Z]),[[S,S],[N,S]]);
+run('4d 물고버티기 상대에게 그림자꿰매기',P('Mabosstiff',['jawlock','spiritshackle']),P('Snorlax',[Z]),[[S,S],[N,S]]);
+run('4e 배수의진 상대에게 그림자꿰매기',P('Decidueye',[Z,'spiritshackle']),P('Falinks',['noretreat',Z]),[[S,S],[N,N]]);
+run('4f 물고버티기 상대에게 문어굳히기(성공)',P('Mabosstiff',['jawlock','octolock']),P('Umbreon',[Z]),[[S,S],[N,S]]);
+run('5a 검은눈빛→배수의진→건 쪽 교체',P('Gengar',['meanlook',Z]),P('Falinks',[Z,'noretreat']),[[S,S],[N,N],['switch 2',S],[S,'switch 2']]);
+run('5b 배수의진만→상대 교체',P('Gengar',['meanlook',Z]),P('Falinks',['noretreat',Z]),[[N,S],['switch 2',N],[S,'switch 2']]);
+run('5c 물고버티기→배수의진→건 쪽 교체',P('Mabosstiff',['jawlock',Z],{item:'shedshell'}),P('Falinks',[Z,'noretreat']),[[S,S],[N,N],['switch 2',S],[S,'switch 2']]);
+run('4g 매직미러 반사 블록: 사용자 고스트',P('Gengar',['block',Z]),P('Umbreon',[Z],{ability:'magicbounce'}),[[S,S]]);
+run('4h 매직미러 반사 블록: 사용자 배수의진',P('Falinks',['noretreat','block']),P('Umbreon',[Z],{ability:'magicbounce'}),[[S,S],[N,S]]);
+run('4i 매직미러 반사 블록: 일반',P('Snorlax',['block',Z]),P('Umbreon',[Z],{ability:'magicbounce'}),[[S,S]]);

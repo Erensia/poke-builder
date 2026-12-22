@@ -3,21 +3,22 @@ import { isGrounded } from "./grounding";
 import { type EntryHazardTrigger, type FighterKey, type HazardKind, type SwitchLogEntry } from "@/types/battle";
 import { isUncopyableAbility } from "./abilityChange";
 import type { Ability } from "@/types/ability";
-import { NEUTRAL_ACCURACY_STAGES, NEUTRAL_CRIT_STAGE, NEUTRAL_STAGES, type BattleStatKey } from "@/types/battleStats";
+import { BATTLE_STAT_KEYS, NEUTRAL_ACCURACY_STAGES, NEUTRAL_CRIT_STAGE, NEUTRAL_STAGES, type BattleStatKey } from "@/types/battleStats";
 import { NO_STATUS_CONDITION, type StatusCondition, type VolatileCondition, type VolatileConditionState } from "@/types/status";
 import { getAbility, getItem, getPokemon } from "@/lib/data";
 import { eulReul, eunNeun, iGa, roEuro } from "@/lib/josa";
 import { STAT_LABELS } from "@/lib/statLabels";
 import { megaFormFullName } from "@/lib/pokemonForm";
 import { computeRealStats } from "@/lib/statCalculator";
-import { applyStageDelta } from "@/lib/statStages";
+import { applyStageDelta, dropGains, gainsOf } from "@/lib/statStages";
+import { accGainsOf, dropAccGains } from "@/lib/accuracyCrit";
 import { dropReactionText } from "@/lib/battleLogText";
 import { shouldTriggerWhiteHerb } from "@/lib/itemEffects";
 import { inflictStatus, isImmuneToStatus } from "@/lib/statusConditions";
 import { hasVolatile } from "@/lib/volatileConditions";
 import { calcSpikesDamage, calcStealthRockDamage } from "./entryCost";
 import { FIELD_DURATION, FIELD_ENTRY_ANNOUNCEMENT, isStatusBlockedByField } from "@/lib/fieldEffects";
-import { clearNegativeStages, applySyrupOnEntry, WEATHER_DURATION, setEffectiveAbility, abilityOf, activeWeather, applyForecastForm, applyMimicryForm, refreshMimicryTypes, applyTransform, revertTransform, transformBlocked, balloonEntryAnnouncement, cloneSide, consumeItem, contraryDelta, hazardEntryOrder, isFainted, opponentKey, sideOf, statDropBlockStatsOf, statusImmunitiesOf, weatherRockBonusOfItem, type BattleFighterState, type BattleSide, type BattleState, applyOwnStatDropReaction, countLoweredStats } from "./state";
+import { applyEntrySelfBoost, clearNegativeStages, applySyrupOnEntry, WEATHER_DURATION, setEffectiveAbility, abilityOf, activeWeather, applyForecastForm, applyMimicryForm, refreshMimicryTypes, applyTransform, revertTransform, transformBlocked, balloonEntryAnnouncement, cloneSide, consumeItem, contraryDelta, hazardEntryOrder, isFainted, opponentKey, sideOf, statDropBlockStatsOf, statusImmunitiesOf, weatherRockBonusOfItem, type BattleFighterState, type BattleSide, type BattleState, applyOwnStatDropReaction, countLoweredStats } from "./state";
 
 export function isTrappedFromSwitching(fighter: BattleFighterState, state?: BattleState): boolean {
   if (isFainted(fighter)) return false;
@@ -132,7 +133,25 @@ export function applyIntimidateWithReaction(
   intimidater: BattleFighterState,
   intimidateAbility: Ability,
   log: string[],
+  itemsOff = false,
 ): void {
+  // 주눅구슬(Showdown adrenalineorb.onAfterBoost): 위협이 막히거나 되받아쳐져도 발동한다. 안 되는 때 = 대타(위협 자체가 -immune) /
+  // 공격이 랭크 한계라 변화량이 0(상한 처리가 막는 특성보다 먼저 — getCappedBoost → TryBoost) / 스피드가 이미 +6. 기존 반응(정신력·파수견 등의 조기 return)은 건드리지 않고 그 뒤에 처리한다.
+  const stat0 = intimidateAbility.lowersOpponentStatOnEntry!;
+  const room = contraryDelta(opponent, stat0.delta) < 0 ? opponent.stages[stat0.stat] > -6 : opponent.stages[stat0.stat] < 6;
+  const orb = !itemsOff && !abilityOf(opponent)?.disablesOwnItemEffects && opponent.currentItemId ? getItem(opponent.currentItemId) : undefined;
+  const orbReady = opponent.substituteHp === undefined && room && !!orb?.boostsWhenIntimidatedOnce;
+  intimidateReaction(opponent, intimidater, intimidateAbility, log);
+  const b = orb?.boostsWhenIntimidatedOnce;
+  if (!orbReady || !b || opponent.stages[b.stat] === 6) return;
+  consumeItem(opponent);
+  const before = opponent.stages[b.stat];
+  opponent.stages = applyStageDelta(opponent.stages, b.stat, contraryDelta(opponent, b.delta));
+  const label = STAT_LABELS[b.stat];
+  log.push(`${fighterName(opponent)}의 ${orb!.name}! ${label}${iGa(label)} ${opponent.stages[b.stat] > before ? "올라갔다" : "떨어졌다"}!`);
+}
+
+function intimidateReaction(opponent: BattleFighterState, intimidater: BattleFighterState, intimidateAbility: Ability, log: string[]): void {
   const intimidate = intimidateAbility.lowersOpponentStatOnEntry!;
   const intimidaterName = fighterName(intimidater);
   const intimidateAbilityName = intimidateAbility.name;
@@ -161,7 +180,8 @@ export function applyIntimidateWithReaction(
     droppedText: `${intimidaterName}의 ${intimidateAbilityName}! 상대의 공격이 떨어졌다!`,
   });
   // 주눅은 스피드만 올리므로 문구를 고정한다. 막히거나 반사된 위협에는 반응하지 않는다.
-  if (result !== "blocked" && result !== "reflected" && oppAbility?.raisesStatWhenIntimidated) {
+  // 공격이 이미 -6(capped)이면 주눅도 안 올린다 — Showdown rattled.onAfterBoost는 boost.atk가 있을 때만(8.5 N4 별건)
+  if (result !== "blocked" && result !== "reflected" && result !== "capped" && oppAbility?.raisesStatWhenIntimidated) {
     const { stat, delta } = oppAbility.raisesStatWhenIntimidated;
     const b2 = opponent.stages[stat];
     opponent.stages = applyStageDelta(opponent.stages, stat, contraryDelta(opponent, delta));
@@ -343,8 +363,9 @@ function applyEntryAbilityOnSwitchIn(state: BattleState, key: FighterKey, log: s
 
   // 위협류 (파수견·주눅 반응 포함)
   if (ability.lowersOpponentStatOnEntry && !isFainted(opponent)) {
-    applyIntimidateWithReaction(opponent, self, ability, log);
+    applyIntimidateWithReaction(opponent, self, ability, log, state.magicRoomTurnsRemaining !== undefined);
   }
+  applyEntrySelfBoost(self, opponent, ability, state.wonderRoomTurnsRemaining !== undefined, selfName, log);
   // 감미로운꿀(8.3 D3-fix-49 E8-38): 등장 시 상대 회피율 −1 — 포켓몬당 배틀 1회·대타 면역(시작 경로와 같은 본문)
   if (ability.lowersOpponentEvasionOnEntry !== undefined && !isFainted(opponent)) {
     applySyrupOnEntry(self, opponent, ability.lowersOpponentEvasionOnEntry, selfName, getPokemon(opponent.slot.pokemonId)?.name ?? "상대", log);
@@ -579,6 +600,8 @@ export function performSwitch(
   outgoing.usedMoveIds = {};
   // 곡예(Unburden): 본가는 "도구를 잃은 뒤 교체하기 전까지"만 2배 유지 — 교체로 물러나면 해제(§8).
   outgoing.unburdenActive = undefined;
+  outgoing.slowStartTurnsLeft = undefined;
+  outgoing.lastMoveUsedType = undefined;
   // 일루전(§6-1): 물러나면 위장 해제 — 다시 나올 때 파티 상태에 맞춰 재계산된다.
   outgoing.illusionAs = undefined;
   // 변신은 먼저 풀어야 아래 타입·특성 원복이 적용된다(8.3 D3-fix-119)
@@ -641,8 +664,8 @@ export function performSwitch(
   // ── 배턴터치: 스냅샷해둔 랭크·대타·volatile을 새로 나온 포켓몬에게 인계 ──
   // 등장 파이프라인(위협·설치물)보다 먼저 얹어야 위협이 인계된 공격 랭크 위에 정상 적용된다.
   if (baton) {
-    incoming.stages = baton.stages;
-    incoming.accuracyStages = baton.accuracyStages;
+    incoming.stages = dropGains(baton.stages);
+    incoming.accuracyStages = dropAccGains(baton.accuracyStages);
     incoming.critStage = baton.critStage;
     if (baton.substituteHp !== undefined) incoming.substituteHp = baton.substituteHp;
     if (baton.perishCount !== undefined) incoming.perishCount = baton.perishCount;
@@ -718,6 +741,38 @@ export function runEntryEffects(state: BattleState, key: FighterKey, log: string
  * (8.3 D3-fix-49 E8-36, Showdown 하양허브 `onAnySwitchIn` 우선도 −2). 랭크가 마이너스인 하양허브 보유자는 즉시 복구하고 소모한다 —
  * 위협·끈적끈적네트로 내려간 능력을 같은 묶음 안에서 한 번에 되돌린다. 기존 행동 끝 처리(mirroredEffects)는 그대로 둔다(이미 복구했으면 겹치지 않는다).
  */
+/**
+ * 흉내허브 체크포인트(행동 끝·등장 묶음 끝·메가진화 끝·턴 종료 order 29): 상대가 `boost()`로 올린 몫(statStages·accuracyCrit가 누적)을 복사·소비하고
+ * 양쪽 누적을 비운다(보유자가 없어도 비운다 — 안 비우면 나중에 나온 보유자가 예전 상승을 복사한다). 복사로 오른 몫은 상대 허브가 세지 않는다.
+ * 약점보험이 쌓아 둔 문구(fighter.itemLines)도 여기서 같이 내보낸다.
+ */
+export function settleMirrorHerb(state: BattleState, log: string[] = []): void {
+  for (const f of [state.a, state.b]) {
+    if (f.itemLines?.length) log.push(...f.itemLines);
+    f.itemLines = undefined;
+  }
+  const gains = { a: gainsOf(state.a.stages) ?? {}, b: gainsOf(state.b.stages) ?? {} };
+  const acc = { a: accGainsOf(state.a.accuracyStages) ?? {}, b: accGainsOf(state.b.accuracyStages) ?? {} };
+  for (const key of ["a", "b"] as const) {
+    const holder = state[key];
+    const foe = gains[opponentKey(key)] as Partial<Record<BattleStatKey, number>>;
+    const foeAcc = acc[opponentKey(key)] as { accuracy?: number; evasion?: number };
+    const item = effectiveHeldItem(holder, state);
+    if ((!Object.keys(foe).length && !Object.keys(foeAcc).length) || isFainted(holder) || !item?.copiesFoeStatRisesOnce) continue;
+    consumeItem(holder);
+    for (const stat of BATTLE_STAT_KEYS) if (foe[stat]) holder.stages = applyStageDelta(holder.stages, stat, contraryDelta(holder, foe[stat]!));
+    for (const k of ["accuracy", "evasion"] as const) {
+      if (foeAcc[k]) holder.accuracyStages = { ...holder.accuracyStages, [k]: Math.max(-6, Math.min(6, holder.accuracyStages[k] + contraryDelta(holder, foeAcc[k]!))) };
+    }
+    const hn = fighterName(holder);
+    log.push(`${hn}${eunNeun(hn)} ${item.name}${eulReul(item.name)} 써서 상대의 능력 변화를 흉내 냈다!`);
+  }
+  for (const f of [state.a, state.b]) {
+    if (gainsOf(f.stages)) f.stages = dropGains(f.stages);
+    if (accGainsOf(f.accuracyStages)) f.accuracyStages = dropAccGains(f.accuracyStages);
+  }
+}
+
 export function finishEntryBundle(state: BattleState, log: string[]): void {
   // 대기 중인 트레이스(복사할 수 없는 특성 앞에서 기다리다 상대가 바뀐 경우)를 먼저 다시 시도한다 — 복사한 위협으로 내려간 상대의 하양허브가 아래에서 같은 처리 안에 복구되도록(8.3 D3-fix-49 E8-35, 검수 R3).
   // Showdown은 매 갱신(Update)마다 재시도하지만 엔진은 등장·메가 묶음의 끝에서만 근사한다(고민씨 등 특성 변경 기술 경로는 미지원, 설계서 §4).
@@ -736,6 +791,7 @@ export function finishEntryBundle(state: BattleState, log: string[]): void {
     const ability = fighter.effectiveAbilityId ? getAbility(fighter.effectiveAbilityId) : undefined;
     if (ability?.doublesSpeedOnItemLoss && !unburdenBefore) log.push(`${name}의 ${ability.name}! 스피드가 2배로 올랐다!`);
   }
+  settleMirrorHerb(state, log);
 }
 
 interface ApplySwitchOutcome {

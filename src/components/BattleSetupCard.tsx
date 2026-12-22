@@ -3,7 +3,7 @@ import { useLongPressDrag } from "../hooks/useLongPressDrag";
 import { useCardMotion } from "../hooks/usePop";
 import type { PartySlot } from "../types/party";
 import { getPokemon } from "../lib/data";
-import { getEffectiveForm, getEffectiveGender, megaBadgeLabel } from "../lib/pokemonForm";
+import { getEffectiveForm, getEffectiveGender, megaBadgeLabel, resolveLearnset } from "../lib/pokemonForm";
 import { TypeBadge } from "./TypeBadge";
 import { PokemonAvatarWithItem } from "./PokemonAvatarWithItem";
 import { MovePip } from "./MovePip";
@@ -235,7 +235,7 @@ export function BattleSetupCard({
 
       <div className="party-slot-moves">
         {slot!.moves.map((moveId, i) => (
-          <MovePip key={i} group={label} moveIndex={i} moveId={moveId} onPick={() => onPickMove(i as 0 | 1 | 2 | 3)} onSwap={onSwapMoves} />
+          <MovePip key={i} group={label} moveIndex={i} moveId={moveId} onPick={() => onPickMove(i as 0 | 1 | 2 | 3)} onSwap={onSwapMoves} unlearnable={!!moveId && !!pokemon && !resolveLearnset(pokemon, slot!).includes(moveId)} />
         ))}
       </div>
 

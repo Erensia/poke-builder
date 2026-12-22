@@ -1,0 +1,98 @@
+diff --git a/src/data/moves.json b/src/data/moves.json
+index b2d11d42..d6536424 100644
+--- a/src/data/moves.json
++++ b/src/data/moves.json
+@@ -2596,6 +2596,7 @@
+   },
+   {
+     "id": "코칭",
++    "failsInSingles": true,
+     "pressureExempt": true,
+     "bypassesSubstitute": true,
+     "name": "코칭",
+@@ -3104,7 +3105,8 @@
+     ],
+     "highCritRatio": true,
+     "classification": [
+-      "베기"
++      "베기",
++      "바람"
+     ],
+     "makesContact": false
+   },
+@@ -3400,6 +3402,9 @@
+   },
+   {
+     "id": "암해머",
++    "classification": [
++      "펀치"
++    ],
+     "name": "암해머",
+     "type": "격투",
+     "category": "physical",
+@@ -4027,6 +4032,7 @@
+   },
+   {
+     "id": "당신먼저",
++    "failsInSingles": true,
+     "bypassesProtect": true,
+     "bypassesSubstitute": true,
+     "name": "당신먼저",
+@@ -6070,6 +6076,7 @@
+   },
+   {
+     "id": "드래곤옐",
++    "failsInSingles": true,
+     "pressureExempt": true,
+     "name": "드래곤옐",
+     "type": "드래곤",
+@@ -6797,6 +6804,9 @@
+   },
+   {
+     "id": "록블라스트",
++    "classification": [
++      "구슬/폭탄"
++    ],
+     "name": "록블라스트",
+     "type": "바위",
+     "category": "physical",
+@@ -7286,6 +7296,9 @@
+   },
+   {
+     "id": "전자포",
++    "classification": [
++      "구슬/폭탄"
++    ],
+     "name": "전자포",
+     "type": "전기",
+     "category": "special",
+@@ -7753,6 +7766,9 @@
+   },
+   {
+     "id": "브레이크클로",
++    "classification": [
++      "베기"
++    ],
+     "name": "브레이크클로",
+     "type": "노말",
+     "category": "physical",
+@@ -9183,6 +9199,9 @@
+   },
+   {
+     "id": "암석포",
++    "classification": [
++      "구슬/폭탄"
++    ],
+     "name": "암석포",
+     "type": "바위",
+     "category": "physical",
+@@ -9660,6 +9679,9 @@
+   },
+   {
+     "id": "부리캐논",
++    "classification": [
++      "구슬/폭탄"
++    ],
+     "excludedFromCopycat": true,
+     "name": "부리캐논",
+     "excludedFromSleepTalk": true,

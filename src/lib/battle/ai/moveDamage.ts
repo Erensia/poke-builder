@@ -373,6 +373,8 @@ function estimateMoveHitsCore(ctx: MoveHitContext, baseMove: Move): MoveHitEstim
     defenderTailwind: tailwindActiveFor(state, defender),
     attackerUnburden: !!attacker.unburdenActive && !attacker.currentItemId,
     defenderUnburden: !!defender.unburdenActive && !defender.currentItemId,
+    attackerSlowStartOver: attacker.slowStartTurnsLeft === 0,
+    defenderSlowStartOver: defender.slowStartTurnsLeft === 0,
     attackerMovesLast: move.conditionalDoublePower === "moves-after-target" && attackerMovesSecond,
     // 분풀이(이번 턴 능력 하락)·승부굳히기(이번 턴 대상이 이미 데미지)는 결정 시점(턴 시작 전)엔 알 수 없어 기본 위력으로 본다
     // 누르기 등 작아지기 보너스: 대상이 이번 배틀에서 작아지기를 썼으면(엔진과 같은 기록)

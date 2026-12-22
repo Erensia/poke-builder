@@ -139,6 +139,34 @@
     "failsInstruct": true
   },
   {
+    "id": "기어체인지",
+    "pressureExempt": true,
+    "name": "기어체인지",
+    "type": "강철",
+    "category": "status",
+    "power": null,
+    "accuracy": null,
+    "pp": 12,
+    "priority": 0,
+    "effect": "톱니바퀴를 돌려서 자신의 공격을 1랭크, 스피드를 2랭크 올린다.",
+    "tags": [
+      "랭크"
+    ],
+    "statChanges": [
+      {
+        "target": "self",
+        "stat": "atk",
+        "delta": 1
+      },
+      {
+        "target": "self",
+        "stat": "spe",
+        "delta": 2
+      }
+    ],
+    "makesContact": false
+  },
+  {
     "id": "용의춤",
     "pressureExempt": true,
     "name": "용의춤",
@@ -1081,15 +1109,15 @@
     "type": "바위",
     "category": "physical",
     "power": 75,
-    "accuracy": 90,
+    "accuracy": 95,
     "pp": 12,
     "priority": 0,
-    "effect": "큰 바위를 세차게 부딪쳐서 공격한다. 30% 확률로 상대를 풀죽게 만든다.",
+    "effect": "큰 바위를 세차게 부딪쳐서 공격한다. 20% 확률로 상대를 풀죽게 만든다.",
     "inflictsVolatile": [
       {
         "volatile": "flinch",
         "target": "opponent",
-        "chance": 30
+        "chance": 20
       }
     ],
     "tags": [
@@ -1460,7 +1488,7 @@
     "type": "강철",
     "category": "status",
     "power": null,
-    "accuracy": 85,
+    "accuracy": 100,
     "pp": 20,
     "priority": 0,
     "effect": "금속을 긁을 때 나는 듯한 싫은 소리를 들려준다. 상대의 특수방어를 2랭크 떨어뜨린다.",
@@ -1914,7 +1942,7 @@
     "type": "노말",
     "category": "status",
     "power": null,
-    "accuracy": 85,
+    "accuracy": 100,
     "pp": 20,
     "priority": 0,
     "effect": "그만 귀를 막아버리고 싶은 싫은 소리를 내어 상대의 방어를 2랭크 떨어뜨린다.",
@@ -2364,6 +2392,8 @@
     "priority": -3,
     "priorityDisplay": "+5 / -3",
     "effect": "기술을 고른 턴의 맨 처음에 우선도 +5로 정신을 집중하고, 같은 턴 우선도 -3으로 강력한 펀치를 날린다. 펀치가 나가기 전에 데미지를 주는 기술에 맞으면 실패한다.",
+    "losesFocusWhenHit": true,
+    "turnStartUserAnnouncement": "정신을 집중하고 있다!",
     "tags": [
       "정신 집중",
       "펀치",
@@ -2594,6 +2624,7 @@
   },
   {
     "id": "코칭",
+    "failsInSingles": true,
     "pressureExempt": true,
     "bypassesSubstitute": true,
     "name": "코칭",
@@ -2615,7 +2646,7 @@
     "type": "강철",
     "category": "physical",
     "power": 70,
-    "accuracy": 90,
+    "accuracy": 100,
     "pp": 20,
     "priority": 0,
     "effect": "단단한 날개를 상대에게 부딪쳐서 공격한다. 10%의 확률로 자신의 방어가 1랭크 올라간다.",
@@ -3102,7 +3133,8 @@
     ],
     "highCritRatio": true,
     "classification": [
-      "베기"
+      "베기",
+      "바람"
     ],
     "makesContact": false
   },
@@ -3398,6 +3430,9 @@
   },
   {
     "id": "암해머",
+    "classification": [
+      "펀치"
+    ],
     "name": "암해머",
     "type": "격투",
     "category": "physical",
@@ -4025,6 +4060,7 @@
   },
   {
     "id": "당신먼저",
+    "failsInSingles": true,
     "bypassesProtect": true,
     "bypassesSubstitute": true,
     "name": "당신먼저",
@@ -5034,7 +5070,7 @@
     "accuracy": 100,
     "pp": 8,
     "priority": 0,
-    "effect": "이 기술을 제외한 자신의 모든 기술을 한 번씩 사용한 뒤부터 쓸 수 있다. 그 전에는 실패한다.",
+    "effect": "이 기술을 제외한 자신의 모든 기술을 한 번씩 사용한 뒤부터 쓸 수 있다. 그 전에는 고를 수 없다.",
     "tags": [
       "접촉"
     ],
@@ -6068,6 +6104,7 @@
   },
   {
     "id": "드래곤옐",
+    "failsInSingles": true,
     "pressureExempt": true,
     "name": "드래곤옐",
     "type": "드래곤",
@@ -6795,6 +6832,9 @@
   },
   {
     "id": "록블라스트",
+    "classification": [
+      "구슬/폭탄"
+    ],
     "name": "록블라스트",
     "type": "바위",
     "category": "physical",
@@ -7284,6 +7324,9 @@
   },
   {
     "id": "전자포",
+    "classification": [
+      "구슬/폭탄"
+    ],
     "name": "전자포",
     "type": "전기",
     "category": "special",
@@ -7751,6 +7794,9 @@
   },
   {
     "id": "브레이크클로",
+    "classification": [
+      "베기"
+    ],
     "name": "브레이크클로",
     "type": "노말",
     "category": "physical",
@@ -9013,7 +9059,7 @@
     "type": "얼음",
     "category": "special",
     "power": 60,
-    "accuracy": 90,
+    "accuracy": 100,
     "pp": 12,
     "priority": 0,
     "effect": "차가운 숨결을 상대에게 내뿜어 공격한다. 반드시 급소에 맞는다.",
@@ -9181,6 +9227,9 @@
   },
   {
     "id": "암석포",
+    "classification": [
+      "구슬/폭탄"
+    ],
     "name": "암석포",
     "type": "바위",
     "category": "physical",
@@ -9658,6 +9707,9 @@
   },
   {
     "id": "부리캐논",
+    "classification": [
+      "구슬/폭탄"
+    ],
     "excludedFromCopycat": true,
     "name": "부리캐논",
     "excludedFromSleepTalk": true,
@@ -10642,5 +10694,183 @@
     ],
     "makesContact": true,
     "jawLock": true
+  },
+  {
+    "id": "미스트볼",
+    "name": "미스트볼",
+    "type": "에스퍼",
+    "category": "special",
+    "power": 95,
+    "accuracy": 100,
+    "pp": 8,
+    "priority": 0,
+    "effect": "안개 같은 깃털로 감싸 공격한다. 50% 확률로 상대의 특수공격을 1랭크 떨어뜨린다.",
+    "tags": [
+      "랭크",
+      "비접촉",
+      "폭탄"
+    ],
+    "classification": [
+      "구슬/폭탄"
+    ],
+    "statChanges": [
+      {
+        "target": "opponent",
+        "stat": "spa",
+        "delta": -1,
+        "chance": 50
+      }
+    ],
+    "makesContact": false
+  },
+  {
+    "id": "러스터퍼지",
+    "name": "러스터퍼지",
+    "type": "에스퍼",
+    "category": "special",
+    "power": 95,
+    "accuracy": 100,
+    "pp": 8,
+    "priority": 0,
+    "effect": "눈부신 빛을 내보내 공격한다. 50% 확률로 상대의 특수방어를 1랭크 떨어뜨린다.",
+    "tags": [
+      "랭크",
+      "비접촉"
+    ],
+    "statChanges": [
+      {
+        "target": "opponent",
+        "stat": "spd",
+        "delta": -1,
+        "chance": 50
+      }
+    ],
+    "makesContact": false
+  },
+  {
+    "id": "마그마스톰",
+    "name": "마그마스톰",
+    "type": "불꽃",
+    "category": "special",
+    "power": 100,
+    "accuracy": 75,
+    "pp": 8,
+    "priority": 0,
+    "effect": "거센 불꽃 속에 4-5턴 동안 상대를 가두어 공격한다.",
+    "tags": [
+      "구속",
+      "비접촉"
+    ],
+    "bindsTarget": true,
+    "makesContact": false
+  },
+  {
+    "id": "텍스처",
+    "name": "텍스처",
+    "type": "노말",
+    "category": "status",
+    "power": null,
+    "accuracy": null,
+    "pp": 20,
+    "priority": 0,
+    "effect": "자신의 타입을 첫 번째 기술과 같은 타입으로 바꾼다.",
+    "pressureExempt": true,
+    "makesContact": false,
+    "changesUserTypeToFirstMoveType": true
+  },
+  {
+    "id": "텍스처2",
+    "name": "텍스처2",
+    "type": "노말",
+    "category": "status",
+    "power": null,
+    "accuracy": null,
+    "pp": 20,
+    "priority": 0,
+    "effect": "상대가 마지막으로 쓴 기술에 강한 타입으로 자신의 타입을 바꾼다.",
+    "bypassesSubstitute": true,
+    "bypassesProtect": true,
+    "makesContact": false,
+    "changesUserTypeToResistLastMove": true,
+    "notReflectable": true
+  },
+  {
+    "id": "묵사발",
+    "name": "묵사발",
+    "type": "노말",
+    "category": "physical",
+    "power": null,
+    "accuracy": 100,
+    "pp": 8,
+    "priority": 0,
+    "effect": "큰 힘으로 상대를 움켜쥔다. 상대의 HP가 남아 있을수록 위력이 올라간다.",
+    "tags": [
+      "접촉"
+    ],
+    "targetHpRatioPower": 120,
+    "makesContact": true
+  },
+  {
+    "id": "썬더프리즌",
+    "name": "썬더프리즌",
+    "type": "전기",
+    "category": "special",
+    "power": 80,
+    "accuracy": 90,
+    "pp": 16,
+    "priority": 0,
+    "effect": "전기가 튀는 우리 안에 4-5턴 동안 상대를 가두어 공격한다.",
+    "tags": [
+      "구속",
+      "비접촉"
+    ],
+    "bindsTarget": true,
+    "makesContact": false
+  },
+  {
+    "id": "드래곤에너지",
+    "name": "드래곤에너지",
+    "type": "드래곤",
+    "category": "special",
+    "power": 150,
+    "accuracy": 100,
+    "pp": 8,
+    "priority": 0,
+    "effect": "생명력을 힘으로 바꿔 공격한다. 자신의 HP가 적을수록 위력이 떨어진다.",
+    "tags": [
+      "비접촉"
+    ],
+    "userHpScaledPower": 150,
+    "makesContact": false
+  },
+  {
+    "id": "한판내기",
+    "name": "한판내기",
+    "type": "드래곤",
+    "category": "physical",
+    "power": 80,
+    "accuracy": 100,
+    "pp": 12,
+    "priority": 0,
+    "effect": "익숙한 몸놀림으로 공격한다.",
+    "tags": [
+      "비접촉"
+    ],
+    "sheerForce": "powerOnly",
+    "makesContact": false
+  },
+  {
+    "id": "베껴그리기",
+    "name": "베껴그리기",
+    "type": "노말",
+    "category": "status",
+    "power": null,
+    "accuracy": 100,
+    "pp": 12,
+    "priority": 0,
+    "effect": "상대를 베껴 그려 자신의 특성을 상대와 같은 특성으로 바꾼다.",
+    "copiesTargetAbility": true,
+    "bypassesProtect": true,
+    "makesContact": false
   }
 ]

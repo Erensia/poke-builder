@@ -94,7 +94,11 @@ const checkAbility = (where, id) => {
     err(`${where}: 특성 "${id}" 가 abilities.json 에 없음`);
 };
 
+// 도감 번호(src/lib/dexOrder.ts) — 정렬·메가스톤 보호·종 중복 제한이 모두 이 표를 본다
+const DEX = new Map([...readFileSync(join(root, "src", "lib", "dexOrder.ts"), "utf8").matchAll(/^  "([^"]+)": (\d+),/gm)].map((m) => [m[1], m[2]]));
+
 for (const p of POKEMON) {
+  if (!DEX.has(p.id)) err(`dexOrder.ts: "${p.id}" 전국도감 번호 없음`);
   const at = `pokemon.json "${p.id}"`;
   if (!p.name) err(`${at}: name 누락`);
   checkTypes(at, p.types);
@@ -218,7 +222,7 @@ for (const p of POKEMON) {
   if (!baseOk) warn(`sprite: 포켓몬 "${p.id}" 기본 스프라이트 없음 (매니페스트 키 "${norm(p.id)}")`);
 
   for (const mega of p.megaEvolutions ?? [])
-    if (!allowM.has(mega.form) && !manifestHas(megaKey(mega.form)))
+    if (!allowM.has(mega.form) && !manifestHas(megaKey(mega.form)) && !(p.cosmeticForms?.length && p.cosmeticForms.every((f) => manifestHas(`${megaKey(mega.form)}(${f.label})`))))
       warn(`sprite: 메가폼 "${mega.form}" 없음 (매니페스트 키 "${norm(megaKey(mega.form))}")`);
 
   // 기준(standard)이 아닌 폼 변종·크기·겉모습은 전용 파일이 있어야 한다
@@ -273,12 +277,14 @@ for (const [key, url] of Object.entries(JSON.parse(readFileSync(new URL("../src/
       continue;
     }
     const names = new Set();
+    const dexes = new Set();
     const items = new Set();
     party.slots.forEach((slot, i) => {
       const sat = `${at} #${i + 1}(${slot.pokemonId})`;
       const poke = pokemonById.get(slot.pokemonId);
       if (!poke) return err(`${sat}: 포켓몬 없음`);
-      if (names.has(slot.pokemonId)) err(`${sat}: 같은 포켓몬 중복`);
+      if (dexes.has(DEX.get(slot.pokemonId))) err(`${sat}: 같은 종(도감 번호) 중복`);
+      dexes.add(DEX.get(slot.pokemonId));
       names.add(slot.pokemonId);
       const abilities = new Set([...poke.abilities, ...(poke.hiddenAbility ? [poke.hiddenAbility] : [])]);
       for (const fv of poke.formVariants ?? []) {

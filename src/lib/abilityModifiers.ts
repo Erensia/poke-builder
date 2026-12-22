@@ -3,6 +3,7 @@ import type { Move } from "../types/move";
 import type { PokemonType } from "../types/pokemon-type";
 import type { WeatherKind } from "../types/weather";
 import type { FieldKind } from "../types/field";
+import type { StatusCondition } from "../types/status";
 
 /** 특성 배율 조건 판정에 쓰는 전투 상황(안 넘긴 값은 매치업 페이지 기본값 — 풀피·상태이상 없음·날씨/필드 없음) */
 interface ConditionContext {
@@ -11,6 +12,7 @@ interface ConditionContext {
   attackerHpFraction?: number;
   defenderHpIsFull?: boolean;
   defenderHasStatusCondition?: boolean;
+  attackerStatus?: StatusCondition | null;
 }
 
 function conditionMatches(condition: AbilityModifierCondition | undefined, move: Move, context: ConditionContext): boolean {
@@ -50,6 +52,9 @@ function conditionMatches(condition: AbilityModifierCondition | undefined, move:
   if (condition.defenderHasStatusCondition !== undefined) {
     if (condition.defenderHasStatusCondition !== defenderHasStatusCondition) return false;
   }
+  if (condition.attackerStatusIn !== undefined) {
+    if (!context.attackerStatus || !condition.attackerStatusIn.includes(context.attackerStatus)) return false;
+  }
   if (condition.moveHasRecoilDamage !== undefined) {
     // 이판사판: recoilFraction(반동) 또는 crashFraction(빗나가면 자멸) 기술 — 발버둥 제외.
     const hasRecoil =
@@ -77,6 +82,7 @@ export function resolveAbilityOffense(
   move: Move,
   weather?: WeatherKind,
   attackerHpFraction = 1,
+  attackerStatus?: StatusCondition | null,
 ): AbilityOffenseResult {
   const result: AbilityOffenseResult = { multiplier: 1, statMultiplier: 1 };
   if (!ability?.modifiers) return result;
@@ -85,7 +91,7 @@ export function resolveAbilityOffense(
     if (modifier.scope !== "offense") continue;
     // -스킨(페어리·프리즈·스카이·드래곤)은 웨더볼·대지의파동을 바꾸지 않고 ×1.2도 없다 — Showdown noModifyType(8.3 D3-fix-65, E8-59). 타입 변환과 ×1.2가 한 modifier라 같이 빠진다.
     if (modifier.overrideMoveType && (move.weatherBall || move.fieldPulse)) continue;
-    if (!conditionMatches(modifier.condition, move, { weather, attackerHpFraction })) continue;
+    if (!conditionMatches(modifier.condition, move, { weather, attackerHpFraction, attackerStatus })) continue;
     result.multiplier *= modifier.multiplier;
     if (modifier.stage === "attackStat") result.statMultiplier *= modifier.multiplier;
     if (modifier.overrideMoveType) result.overrideMoveType = modifier.overrideMoveType;

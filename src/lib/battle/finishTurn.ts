@@ -7,20 +7,21 @@ import { type Ability } from "@/types/ability";
 import { type Item } from "@/types/item";
 import { getAbility, getItem, getMove, getPokemon } from "@/lib/data";
 import { applyStageDelta } from "@/lib/statStages";
-import { advanceStatusTurn, computeStatusEndOfTurnDamage, inflictStatus } from "@/lib/statusConditions";
+import { advanceStatusTurn, computeStatusEndOfTurnDamage, inflictStatus, isImmuneToStatus } from "@/lib/statusConditions";
 import { consumeVolatileTurn, hasVolatile } from "@/lib/volatileConditions";
 import { rivalryDamageMultiplier } from "@/lib/battlePower";
 import { resolveMoveContext } from "@/lib/moveContext";
-import { computeFieldEndOfTurnHeal } from "@/lib/fieldEffects";
+import { eunNeun } from "@/lib/josa";
+import { computeFieldEndOfTurnHeal, isStatusBlockedByField } from "@/lib/fieldEffects";
 import { calmRampageIfAsleep } from "./rampage";
 import { getHpThresholdBerryHeal, getStatusCureBerryResult, healWithBigRoot, shouldTriggerWhiteHerb } from "@/lib/itemEffects";
-import { NO_STATUS_SELF_CURE_ABILITY_NAMES, SANDSTORM_IMMUNE_ABILITY_NAMES, abilityOf, healFighter, activeWeather, applyForecastForm, refreshMimicryTypes, consumeItem, contraryDelta, hasLivingReserve, isFainted, isForcedSwitchBlocked, isSemiInvulnerable, isSideWiped, opponentKey, sideOf, statDropBlockStatsOf, type BattleFighterState, type BattleState, clearNegativeStages, countLoweredStats, ownStatDropRises } from "./state";
+import { applyBattleBond, applyColorChange, abilityStatusImmunitiesOf, NO_STATUS_SELF_CURE_ABILITY_NAMES, SANDSTORM_IMMUNE_ABILITY_NAMES, abilityOf, healFighter, activeWeather, applyForecastForm, refreshMimicryTypes, consumeItem, contraryDelta, hasLivingReserve, isFainted, isForcedSwitchBlocked, isSemiInvulnerable, isSideWiped, opponentKey, sideOf, statDropBlockStatsOf, type BattleFighterState, type BattleState, clearNegativeStages, countLoweredStats, ownStatDropRises } from "./state";
 import { statusBlockReason } from "./statusBlock";
 import { type RunTurnContext, type RunTurnOutcome } from "./runTurn";
 import { actionFailed } from "./moveFailure";
 import { computeBattleHitChance } from "./hitChance";
 import { resolveHitAndApplyDamage } from "./hitResolution";
-import { forceRandomSwitch, triggerTerrainSeeds } from "./switching";
+import { forceRandomSwitch, settleMirrorHerb, triggerTerrainSeeds } from "./switching";
 import { type ActionLogEntry, type MegaEvolutionLogEntry, type SwitchLogEntry } from "@/types/battle";
 
 interface EndOfTurnFighterContext {
@@ -298,6 +299,7 @@ function applyFutureSight(ctx: EndOfTurnFighterContext): void {
     if (res.isCritical) entry.futureSightCritical = true;
     if (res.hitSubstitute) entry.futureSightSubstitute = res.substituteBroke ? "broke" : "hit";
     landedOnBody = !res.hitSubstitute;
+    if (landedOnBody && applyColorChange(fighter, mc.effectiveMove.type)) entry.colorChange = mc.effectiveMove.type ?? undefined;
     // 위기회피(8.3 A4-b): 정상 공격(resolveAction)과 같은 조건 — HP가 절반 초과 → 이하(0 초과). 대타가 맞으면 본체 HP가 안 변해 미발동.
     // 교체 요구는 턴 종료 효과가 끝난 뒤 settleFutureSightReactions가 확정한다(도망봉인·뿌리박기여도 발동, HP는 다시 보지 않는다).
     if (defenderAbility?.exitsFieldAtHalfHp && hasLivingReserve(sideOf(state, key)) && fighter.currentHp > 0 && hpBefore * 2 > fighter.maxHp && fighter.currentHp * 2 <= fighter.maxHp) {
@@ -306,6 +308,7 @@ function applyFutureSight(ctx: EndOfTurnFighterContext): void {
     }
     // 쓰러뜨린 뒤 발동하는 특성(onSourceAfterFaint)은 필드에 있을 때 유지된다 — resolveAction.applyKnockoutAbilities와 같은 규칙
     if (onField && res.damage > 0 && entry.fainted) {
+      if (applyBattleBond(state, srcKey)) entry.battleBond = true;
       if (attackerAbility?.boostsStatOnKo) src.stages = applyStageDelta(src.stages, attackerAbility.boostsStatOnKo.stat, contraryDelta(src, attackerAbility.boostsStatOnKo.delta));
       if (attackerAbility?.boostsHighestStatOnKo) {
         const highest = BATTLE_STAT_KEYS.reduce((a, b) => (src.realStats[b] > src.realStats[a] ? b : a));
@@ -661,6 +664,13 @@ function applyAbilityImmunityCure(ctx: EndOfTurnFighterContext): void {
   });
 }
 
+/** 슬로스타트: 등장한 턴은 세지 않고 턴 끝마다 1씩, 0이 되면 끝 문구 */
+function tickSlowStart({ key, fighter, fighterAbility, endOfTurn }: EndOfTurnFighterContext): void {
+  if (!fighterAbility?.slowStart || isFainted(fighter) || fighter.enteredThisTurn || fighter.slowStartTurnsLeft === 0) return;
+  fighter.slowStartTurnsLeft = (fighter.slowStartTurnsLeft ?? 5) - 1;
+  if (fighter.slowStartTurnsLeft === 0) endOfTurn.push({ actor: key, damage: 0, remainingHp: fighter.currentHp, fainted: false, slowStartEnded: true });
+}
+
 /**
  * 가속(Speed Boost): 매 턴 종료 시 스피드 1랭크 상승. 이번 턴 도중에 등장한 포켓몬(자발 교체·유턴류·
  * 강제 교체(드래곤테일·레드카드 등) 포함)은 그 턴엔 발동하지 않는다 — Showdown
@@ -682,6 +692,29 @@ function applySpeedBoostAbility(ctx: EndOfTurnFighterContext): void {
     speedBoostAbilityName: fighterAbility.name,
     speedBoostAtCap: fighter.stages.spe === speBefore || undefined,
   });
+}
+
+/**
+ * 맹독구슬·화염구슬(Showdown onResidual order 28 sub 3 → trySetStatus(자기 자신)). 출처가 자신이라 신비의부적·플라워베일·싱크로는 안 걸리고,
+ * 미스트필드는 땅에 있으면 막는다(원인과 무관). 부식 보유자는 독·강철의 독 면역을 무시한다. 타입·특성 면역·이미 걸린 상태는 그대로 막힌다(8.5 N4 R2).
+ */
+function applyStatusOrb({ state, key, fighter, fighterAbility, fighterItem, endOfTurn }: EndOfTurnFighterContext): void {
+  const status = fighterItem?.endOfTurnStatus;
+  if (!status || isFainted(fighter) || fighter.status.condition) return;
+  const immunities = abilityStatusImmunitiesOf(fighter, fighterAbility, { weather: activeWeather(state), self: true });
+  if (isImmuneToStatus(status, fighter.types, immunities, fighterAbility?.bypassesPoisonTypeImmunity)) return;
+  if (isStatusBlockedByField(state.field, status, isGrounded(state, fighter, fighterAbility))) return;
+  fighter.status = inflictStatus(fighter.status, status);
+  const pname = getPokemon(fighter.slot.pokemonId)?.name ?? "포켓몬";
+  const line = status === "burn" ? `${pname}${eunNeun(pname)} ${fighterItem.name} 때문에 화상을 입었다!` : `${pname}${eunNeun(pname)} ${fighterItem.name} 때문에 맹독에 중독됐다!`;
+  endOfTurn.push({ actor: key, damage: 0, remainingHp: fighter.currentHp, fainted: false, heldItemEffectLine: line });
+}
+
+/** 흉내허브 체크포인트(턴 종료 order 29) + 미래예지로 약점보험이 쌓은 문구. 전역 판정이라 두 번째 호출은 할 일이 없다 */
+function applyMirrorHerbCheckpoint({ state, key, fighter, endOfTurn }: EndOfTurnFighterContext): void {
+  const lines: string[] = [];
+  settleMirrorHerb(state, lines);
+  for (const heldItemEffectLine of lines) endOfTurn.push({ actor: key, damage: 0, remainingHp: fighter.currentHp, fainted: false, heldItemEffectLine });
 }
 
 /** 하양허브(Showdown onResidual order 29): 턴 끝 지속 하락(시럽봄·문어굳히기, order 14)도 같은 턴 끝에 복원한다(8.3 D3-fix-57 R1) */
@@ -1004,13 +1037,16 @@ const EOT_HANDLERS: readonly EotHandler[] = [
     },
   },
   { order: 24, deferWipe: true, run: applyPerishSongCountdown },
+  { order: 28, sub: 2, run: tickSlowStart },
   { order: 28, sub: 2, run: applySpeedBoostAbility },
   { order: 28, sub: 2, run: applyMoodyRandomStages },
   { order: 28, sub: 2, run: applyHarvestRestore },
   { order: 28, sub: 2, run: applyPickup },
   { order: 28, sub: 2, run: applyCudChew },
+  { order: 28, sub: 2, run: applyStatusOrb }, // Showdown은 sub 3이지만 새 (order, sub) 묶음은 동속 동전을 하나 더 뽑아 난수 흐름이 바뀐다 — 같은 묶음 맨 뒤에 둔다(8.5 N4 R5)
   { order: 29, run: applyHungerSwitchToggle },
   { order: 29, sub: 1, run: applyWhiteHerbRestore },
+  { order: 29, sub: 1, run: applyMirrorHerbCheckpoint }, // 새 묶음은 동속 동전을 하나 더 뽑으므로 하양허브와 같은 묶음에 둔다(8.5 N4 R5)
   { order: 30, run: applyHeldItemRecheck }, // 같은 (order, sub) 묶음 — 새 묶음은 동속 동전을 하나 더 뽑는다. HP 열매 앞이라 볼주머니 줄도 같은 턴에 나간다
   { order: 30, run: applyBerryHpThresholdHeal },
 ];

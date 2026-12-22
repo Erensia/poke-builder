@@ -1233,5 +1233,98 @@
     "description": "상대에게 공격받으면 곧바로 교체된다. 사용 후 사라진다.",
     "category": "held-item",
     "exitsFieldOnHit": true
+  },
+  {
+    "id": "라티아스나이트",
+    "name": "라티아스나이트",
+    "description": "",
+    "category": "mega-stone"
+  },
+  {
+    "id": "라티오스나이트",
+    "name": "라티오스나이트",
+    "description": "",
+    "category": "mega-stone"
+  },
+  {
+    "id": "히드런나이트",
+    "name": "히드런나이트",
+    "description": "",
+    "category": "mega-stone"
+  },
+  {
+    "id": "싸리용나이트",
+    "name": "싸리용나이트",
+    "description": "",
+    "category": "mega-stone"
+  },
+  {
+    "id": "구애머리띠",
+    "flingPower": 10,
+    "name": "구애머리띠",
+    "description": "공격이 1.5배가 되지만, 한번 기술을 사용하면 교체하기 전까지 그 기술만 사용할 수 있다.",
+    "category": "held-item",
+    "statMultiplier": { "stat": "atk", "multiplier": 1.5 },
+    "locksFirstMoveUsed": true
+  },
+  {
+    "id": "구애안경",
+    "flingPower": 10,
+    "name": "구애안경",
+    "description": "특수공격이 1.5배가 되지만, 한번 기술을 사용하면 교체하기 전까지 그 기술만 사용할 수 있다.",
+    "category": "held-item",
+    "statMultiplier": { "stat": "spa", "multiplier": 1.5 },
+    "locksFirstMoveUsed": true
+  },
+  {
+    "id": "돌격조끼",
+    "flingPower": 80,
+    "name": "돌격조끼",
+    "description": "특수방어가 1.5배가 되지만, 변화 기술을 사용할 수 없다.",
+    "category": "held-item",
+    "statMultiplier": { "stat": "spd", "multiplier": 1.5 },
+    "blocksStatusMoves": true
+  },
+  {
+    "id": "맹독구슬",
+    "flingPower": 30,
+    "name": "맹독구슬",
+    "description": "지니게 하면 턴 종료 시 자신이 맹독 상태가 된다.",
+    "category": "held-item",
+    "flingStatus": "badly-poisoned",
+    "endOfTurnStatus": "badly-poisoned"
+  },
+  {
+    "id": "화염구슬",
+    "flingPower": 30,
+    "name": "화염구슬",
+    "description": "지니게 하면 턴 종료 시 자신이 화상 상태가 된다.",
+    "category": "held-item",
+    "flingStatus": "burn",
+    "endOfTurnStatus": "burn"
+  },
+  {
+    "id": "약점보험",
+    "flingPower": 80,
+    "name": "약점보험",
+    "description": "효과가 굉장한 공격을 받으면 공격과 특수공격이 크게 오른다. 한 번만 쓸 수 있다.",
+    "category": "held-item",
+    "boostsOnSuperEffectiveHitOnce": { "atk": 2, "spa": 2 }
+  },
+  {
+    "id": "흉내허브",
+    "flingPower": 30,
+    "name": "흉내허브",
+    "description": "상대의 능력이 오르면 자신도 같은 만큼 올린다. 한 번만 쓸 수 있다.",
+    "category": "held-item",
+    "copiesFoeStatRisesOnce": true
+  },
+  {
+    "id": "주눅구슬",
+    "flingPower": 30,
+    "name": "주눅구슬",
+    "description": "위협을 받으면 스피드가 오른다. 한 번만 쓸 수 있다.",
+    "category": "held-item",
+    "boostsWhenIntimidatedOnce": { "stat": "spe", "delta": 1 }
   }
 ]

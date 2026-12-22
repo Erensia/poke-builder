@@ -1,5 +1,6 @@
 import type { PartySlot } from "../types/party";
 import { getPokemon } from "./data";
+import { dexNumberOf } from "./dexOrder";
 import { findMegaFormByStone } from "./pokemonForm";
 import { shuffled } from "./battleSeries";
 
@@ -23,17 +24,17 @@ export function buildRandomPartyFromSlots(
   random: () => number = Math.random,
 ): { slots: PartySlot[]; fromSaved: number } {
   const picked: PartySlot[] = [];
-  const pokemonIds = new Set<string>();
+  const species = new Set<number | undefined>();
   const itemIds = new Set<string>();
   let megas = 0;
   const take = (pool: readonly PartySlot[]) => {
     for (const slot of shuffled(pool, random)) {
       if (picked.length >= PARTY_SIZE) return;
-      if (pokemonIds.has(slot.pokemonId) || (slot.item && itemIds.has(slot.item))) continue;
+      if (species.has(dexNumberOf(slot.pokemonId)) || (slot.item && itemIds.has(slot.item))) continue;
       const mega = isMega(slot);
       if (mega && megas >= MAX_MEGAS) continue;
       picked.push(structuredClone(slot));
-      pokemonIds.add(slot.pokemonId);
+      species.add(dexNumberOf(slot.pokemonId));
       if (slot.item) itemIds.add(slot.item);
       if (mega) megas++;
     }

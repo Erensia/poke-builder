@@ -12,6 +12,8 @@ interface AbilityStatBoost {
 }
 
 export interface AbilityModifierCondition {
+  /** 공격자의 상태이상이 이 목록에 있을 때만 (독폭주) */
+  attackerStatusIn?: StatusCondition[];
   /** 이 위력 이하인 기술만 (테크니션: 60) */
   movePowerAtMost?: number;
   /** 기술 자신의 타입이 이 목록에 있을 때만 (모래의힘: 땅/바위/강철) */
@@ -178,7 +180,7 @@ interface AbilityTypeAbsorb {
   /** 무효화한 그 즉시 자신의 랭크를 이 목록만큼 바꾼다(피뢰침: 특공 +1) */
   selfStatChanges?: { stat: BattleStatKey; delta: number }[];
   /**
-   * 타오르는불꽃처럼, 무효화한 이후로 배틀이 끝날 때까지(1v1이라 교체로 초기화될 일이 없음) 자신이
+   * 타오르는불꽃처럼, 무효화한 이후로 교체 전까지(특성이 바뀌어도 유지) 자신이
    * 쓰는 이 타입(=absorbsType.type과 동일) 기술의 위력을 이 배수로 올린다. 실제 활성화 여부는
    * BattleFighterState.ownMoveTypeBoosts 런타임 플래그로 추적한다 — 정적 데이터만 다루는
    * AbilityModifier로는 "배틀 중 발동한 적 있는지"를 표현할 수 없어 별도 필드로 분리했다.
@@ -457,6 +459,8 @@ export interface Ability {
   statusMovePriorityBoost?: number;
   /** 틈새포착: 자신이 공격할 때 상대의 스크린(리플렉터/빛의장막)과 대타출동을 전부 무시한다. */
   bypassesScreensAndSubstitute?: boolean;
+  /** 굳건한신념: 자신이 쓰는 모든 기술이 상대의 대타출동을 지나간다(스크린·신비의부적·흰안개는 그대로). Showdown champions `stalwart` bypasssub. */
+  bypassesSubstitute?: boolean;
   /**
    * 천진: 데미지 계산에서 상대의 능력 랭크 변화를 전부 무시한다 — 공격할 때는 상대(방어측)의
    * 방어/특방 랭크를, 공격받을 때는 상대(공격측)의 공격/특공 랭크를 항상 0랭크로 취급한다.
@@ -526,6 +530,16 @@ export interface Ability {
    * 배틀 끝까지 유지되는 것과 같은 이유.
    */
   doublesSpeedOnItemLoss?: boolean;
+  /** 특상: 등장(획득)할 때 자신의 능력 랭크 변화 */
+  boostsStatOnEntry?: AbilityStatBoost;
+  /** 다운로드: 등장(획득)할 때 상대 방어 >= 특방이면 특공, 아니면 공격 +1 */
+  downloadBoostOnEntry?: boolean;
+  /** 슬로스타트: 등장 후 5턴 동안 물리 공격·스피드 x0.5 */
+  slowStart?: boolean;
+  /** 유대변화: 공격기로 쓰러뜨리면 배틀당 1회 오르는 능력들 */
+  boostsStatsOnKoOnce?: BattleStatKey[];
+  /** 변색: 공격기에 맞으면 그 기술의 타입이 된다 */
+  changesTypeWhenHit?: boolean;
   /**
    * 변환자재: 기술을 실제로 쓸 때마다(명중 여부·카테고리 무관, 타입이 없는 발버둥 등은 예외)
    * 그 기술과 같은 타입으로 자신의 타입이 바뀐다(사용자 확인 — "배틀에 나올 때 단 한 번"이 아니라

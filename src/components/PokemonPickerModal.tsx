@@ -1,3 +1,4 @@
+import { dexNumberOf } from "../lib/dexOrder";
 import { useState } from "react";
 import { Modal } from "./Modal";
 import { TypeBadge } from "./TypeBadge";
@@ -19,7 +20,7 @@ interface PokemonPickerModalProps {
 
 export function PokemonPickerModal({ onSelect, onClose, usedPokemonIds }: PokemonPickerModalProps) {
   const [query, setQuery] = useState("");
-  const usedSet = new Set(usedPokemonIds);
+  const usedSet = new Set(usedPokemonIds?.map(dexNumberOf));
 
   const filtered = POKEMON.filter((p) => p.name.includes(query.trim()));
 
@@ -35,7 +36,7 @@ export function PokemonPickerModal({ onSelect, onClose, usedPokemonIds }: Pokemo
       />
       <ul className="pokemon-picker-list">
         {filtered.map((p) => {
-          const isTaken = usedSet.has(p.id);
+          const isTaken = usedSet.has(dexNumberOf(p.id));
           return (
             <li key={p.id}>
               <button
@@ -57,7 +58,7 @@ export function PokemonPickerModal({ onSelect, onClose, usedPokemonIds }: Pokemo
                   ))}
                 </span>
                 {isTaken ? (
-                  <span className="pokemon-picker-taken">다른 슬롯에 있음</span>
+                  <span className="pokemon-picker-taken">같은 종이 파티에 있음</span>
                 ) : (
                   p.megaEvolutions &&
                   p.megaEvolutions.length > 0 && (

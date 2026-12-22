@@ -15,6 +15,8 @@ interface MovePipProps {
   moveId: string | null;
   onPick: () => void;
   onSwap: (from: number, to: number) => void;
+  /** 이 포켓몬·폼의 학습표에 없는 기술(학습표 정정으로 빠진 기술이 저장 파티에 남은 경우 등, 8.5 L3) — 회색으로 알려 준다 */
+  unlearnable?: boolean;
 }
 
 /**
@@ -22,13 +24,13 @@ interface MovePipProps {
  * 마우스는 HTML5 드래그, 터치·펜은 길게 눌러 끌기(useLongPressDrag). 카드 전체의 슬롯 교체 드래그와 겹치지 않게
  * 칸에서 시작한 pointerdown·dragstart는 카드로 올리지 않는다.
  */
-export function MovePip({ group, moveIndex, moveId, onPick, onSwap }: MovePipProps) {
+export function MovePip({ group, moveIndex, moveId, onPick, onSwap, unlearnable }: MovePipProps) {
   const [dragging, setDragging] = useState(false);
   const [over, setOver] = useState(false);
   // 6.5 M1 — 칸의 기술이 바뀌면(맞바꾸기·고르기·샘플 불러오기) 짧게 튕겨 자리를 잡는다
   const { pop, onAnimationEnd } = usePop(moveId);
   const move = moveId ? getMove(moveId) : undefined;
-  const moveColor = move?.type ? TYPE_COLORS[move.type] : undefined;
+  const moveColor = move?.type && !unlearnable ? TYPE_COLORS[move.type] : undefined;
   const pipKey = (m: number) => `${group}:${m}`;
 
   const touch = useLongPressDrag(
@@ -46,9 +48,10 @@ export function MovePip({ group, moveIndex, moveId, onPick, onSwap }: MovePipPro
     <button
       type="button"
       data-move-pip={pipKey(moveIndex)}
-      className={`party-move-pip tap-target${move ? " has-type" : " is-empty"}${dragging || touch.dragging ? " is-dragging" : ""}${over ? " is-drag-over" : ""}${pop ? " is-pop" : ""}`}
+      className={`party-move-pip tap-target${move && !unlearnable ? " has-type" : " is-empty"}${unlearnable ? " is-unlearnable" : ""}${dragging || touch.dragging ? " is-dragging" : ""}${over ? " is-drag-over" : ""}${pop ? " is-pop" : ""}`}
       onAnimationEnd={onAnimationEnd}
       style={moveColor ? { background: moveColor } : undefined}
+      title={unlearnable ? "사용할 수 없는 기술" : undefined}
       onClick={onPick}
       {...touch.touchProps}
       onPointerDown={(e) => {

@@ -1,0 +1,126 @@
+diff --git a/src/lib/battle/hitResolution.ts b/src/lib/battle/hitResolution.ts
+index d618273..79d6bd3 100644
+--- a/src/lib/battle/hitResolution.ts
++++ b/src/lib/battle/hitResolution.ts
+@@ -1191,6 +1191,7 @@ function applyThiefAndSelfDestruct(c: HitCtx) {
+     c.attackerAbility?.stealsItemOnDamagingHit &&
+     !isFainted(c.attacker) &&
+     !c.attacker.currentItemId &&
++    c.gemMultiplier === 1 && // 주얼을 쓴 행동에서는 못 훔친다(Showdown magician: source.volatiles.gem)
+     isItemRemovable(c.defender, c.defenderAbility)
+   ) {
+     const stolenItem = getItem(c.defender.currentItemId!);
+diff --git a/src/lib/battle/mirroredEffects.ts b/src/lib/battle/mirroredEffects.ts
+index 9bc887d..db653b0 100644
+--- a/src/lib/battle/mirroredEffects.ts
++++ b/src/lib/battle/mirroredEffects.ts
+@@ -49,6 +49,8 @@ interface MirroredMoveEffectsInput {
+   defenderBerriesBlocked: boolean;
+   attackerBerriesBlocked: boolean;
+   blockedByProtect: boolean;
++  /** 이 행동에서 쓴 타입 젬 — 쓴 행동에서는 도구를 못 훔친다(Showdown covet: source.volatiles.gem) */
++  ateGemItemName: string | undefined;
+   sheerForceAbilityName: string | undefined;
+   isDamaging: boolean;
+   selfCuredStatus: StatusCondition | null | undefined;
+@@ -88,6 +90,8 @@ interface MirroredCtx {
+   defenderBerriesBlocked: boolean;
+   attackerBerriesBlocked: boolean;
+   blockedByProtect: boolean;
++  /** 이 행동에서 쓴 타입 젬 — 쓴 행동에서는 도구를 못 훔친다(Showdown covet: source.volatiles.gem) */
++  ateGemItemName: string | undefined;
+   sheerForceAbilityName: string | undefined;
+   isDamaging: boolean;
+   selfCuredStatus: StatusCondition | null | undefined;
+@@ -1514,7 +1518,7 @@ function miscMoveEffects(c: MirroredCtx) {
+       c.itemEffect = { kind: "knockOff", itemName: item.name };
+       c.defender.currentItemId = null;
+       c.defender.choiceLockedMoveId = undefined;
+-    } else if (c.effectiveMove.stealsTargetItem && !c.attacker.currentItemId && !isOwnMegaStone(c.attacker.slot.pokemonId, item.id)) {
++    } else if (c.effectiveMove.stealsTargetItem && !c.attacker.currentItemId && !c.ateGemItemName && !isOwnMegaStone(c.attacker.slot.pokemonId, item.id)) {
+       // 훔치는 쪽의 종 스톤은 못 받는다(Showdown thief·covet singleEvent TakeItem(source)). 매지션은 이 판정이 없다(hitResolution).
+       c.itemEffect = { kind: "steal", itemName: item.name };
+       c.attacker.currentItemId = item.id;
+@@ -2008,6 +2012,7 @@ export function resolveMirroredMoveEffects(input: MirroredMoveEffectsInput) {
+   c.defenderBerriesBlocked = input.defenderBerriesBlocked;
+   c.attackerBerriesBlocked = input.attackerBerriesBlocked;
+   c.blockedByProtect = input.blockedByProtect;
++  c.ateGemItemName = input.ateGemItemName;
+   c.sheerForceAbilityName = input.sheerForceAbilityName;
+   c.isDamaging = input.isDamaging;
+   c.selfCuredStatus = input.selfCuredStatus;
+diff --git a/src/lib/battle/preHitEffects.ts b/src/lib/battle/preHitEffects.ts
+index bdb796b..8f8a1dc 100644
+--- a/src/lib/battle/preHitEffects.ts
++++ b/src/lib/battle/preHitEffects.ts
+@@ -1284,15 +1284,9 @@ function recordUsageEffects(c: PreHitCtx) {
+   // 개시할 때 해제된다.
+   if (c.effectiveMove.glaiveRush) c.attacker.glaiveRushVulnerable = true;
+ 
+-  // 노말주얼 등 타입 젬(Item.oneTimeGemMultiplier): 대전 중 처음 이 타입의 데미지 기술을 쓰면
+-  // 위력이 오르고 그 즉시 소모된다 — 소모 자체는 "사용하는 순간" 일어나 명중·빗나감과 무관하다
+-  // (변환자재와 같은 시점). 다단히트 타마다 재판정하면 안 되므로 여기서 한 번만 판정해
+-  // gemMultiplier에 담고, resolveHit이 매 타 이 배율을 곱한다.
+-  const isDamagingMove =
+-    c.effectiveMove.category !== "status" &&
+-    (c.effectiveMove.power !== null || c.effectiveMove.fixedDamage !== undefined);
++  // 노말주얼 등 타입 젬(Item.oneTimeGemMultiplier)의 배율. 소모 판정은 명중 굴림 뒤(실제 타격할 때)에 한다.
++  // 다단히트 타마다 재판정하면 안 되므로 한 번만 정해 gemMultiplier에 담고, resolveHit이 매 타 곱한다.
+   c.gemMultiplier = 1;
+-  if (isDamagingMove) consumeTypeGem(c);
+ }
+ 
+ function consumeTypeGem(c: PreHitCtx) {
+@@ -1434,8 +1428,6 @@ function rollHit(c: PreHitCtx) {
+       changedOwnTypeAbilityName: c.changedOwnTypeAbilityName,
+       // 대검돌격 약점은 명중 굴림 전에 확정된다(빗나가도 적용). 전광쌍격 타입 소실은 피해 직후 resolveMainHit에서 정한다(8.3 D3-fix-63).
+       glaiveRushArmed: c.effectiveMove.glaiveRush || undefined,
+-      // 타입 젬도 명중 굴림 전에 이미 소모됐다(빗나가도 소모된 채로 남는다).
+-      ateGemItemName: c.ateGemItemName,
+     } };
+   }
+ }
+@@ -1600,8 +1592,13 @@ export function resolvePreHitEffects(
+     const r = rollHit(c);
+     if (r) return r.value;
+   }
+-  // 죽기살기: 실제로 맞을 때만 주얼을 쓴다(Showdown onSourceTryPrimaryHit — 실패·무효·방어면 남는다). 피해는 배율을 받지 않는다(8.5 B9)
+-  if (c.effectiveMove.setsTargetHpToUserHp && !c.blockedByProtect && c.typeEffectiveness !== 0 && c.attacker.currentHp < c.defender.currentHp) consumeTypeGem(c);
++  // 주얼은 실제로 타격할 때만 쓴다(Showdown onSourceTryPrimaryHit — 빗나감·방어·무효·실패면 남는다). 죽기살기는 HP 조건까지 본다(피해는 배율을 받지 않는다)
++  const gemMove = c.effectiveMove;
++  if (
++    gemMove.category !== "status" &&
++    (gemMove.power !== null || gemMove.fixedDamage !== undefined || (gemMove.setsTargetHpToUserHp && c.attacker.currentHp < c.defender.currentHp)) &&
++    !c.blockedByProtect && c.typeEffectiveness !== 0 && !c.absorbedByDefenderAbility && !c.ohkoImmune && !c.ohkoBlockedByAbilityName
++  ) consumeTypeGem(c);
+   applyHitReactions(c);
+   applyProtectReactions(c);
+   return collectResult(c);
+diff --git a/src/lib/battle/resolveAction.ts b/src/lib/battle/resolveAction.ts
+index e4ed227..3bbcb0a 100644
+--- a/src/lib/battle/resolveAction.ts
++++ b/src/lib/battle/resolveAction.ts
+@@ -307,7 +307,7 @@ function resolveMirroredPhase(c: ActionCtx) {
+   // 부자유친·연속기가 대타를 깨고 본체 타가 이어졌으면(마지막 타가 본체) 상대 방향 효과·도구 효과는 그 타에 붙는다 — 대타 차단을 풀어 넘긴다(Showdown 타마다 spreadMoveHit, 8.3 D3-fix-115).
+   // 단일 대상이라 본체 타가 있었다면 대타 외 차단(방어·황금몸·가루·방음·방탄·면역)은 성립할 수 없다.
+   const mirrorResult = resolveMirroredMoveEffects({
+-    abilityLoweredAttackerDropCount: c.abilityLoweredAttackerDropCount, bouncedByMagicMirror: c.bouncedByMagicMirror, destinyBondWasArmed: c.destinyBondWasArmed, instructed: c.instructed, move: c.move, effectiveMove: c.effectiveMove, opponentEffectsBlocked: c.opponentEffectsBlocked && !c.bodyHitAfterSubstitute, random: c.random, state: c.state, hit: c.hit, movesSecond: c.movesSecond, defenderKey: c.defenderKey, damage: c.damage, hitSubstitute: c.hitSubstitute && !c.bodyHitAfterSubstitute, bodyHitAfterSubstitute: c.bodyHitAfterSubstitute, bodyHitCount: c.bodyHitCount, defenderMove: c.defenderMove, actorKey: c.actorKey, defenderBerriesBlocked: c.defenderBerriesBlocked, attackerBerriesBlocked: c.attackerBerriesBlocked, blockedByProtect: c.blockedByProtect, sheerForceAbilityName: c.sheerForceAbilityName, isDamaging: c.isDamaging, selfCuredStatus: c.selfCuredStatus, terrainSeedMessages: c.terrainSeedMessages, defenderAbility: c.defenderAbility, attacker: c.attacker, defender: c.defender, attackerAbility: c.attackerAbility, attackerItem: c.attackerItem, defenderItem: c.defenderItem, abilityInflictedStatusOnAttacker: c.abilityInflictedStatusOnAttacker, abilityInflictedStatusAbilityName: c.abilityInflictedStatusAbilityName, statusCureBerryItemName: c.statusCureBerryItemName, mentalMoveBlockedByAbilityName: c.mentalMoveBlockedByAbilityName,
++    abilityLoweredAttackerDropCount: c.abilityLoweredAttackerDropCount, bouncedByMagicMirror: c.bouncedByMagicMirror, destinyBondWasArmed: c.destinyBondWasArmed, instructed: c.instructed, move: c.move, effectiveMove: c.effectiveMove, opponentEffectsBlocked: c.opponentEffectsBlocked && !c.bodyHitAfterSubstitute, random: c.random, state: c.state, hit: c.hit, movesSecond: c.movesSecond, defenderKey: c.defenderKey, damage: c.damage, hitSubstitute: c.hitSubstitute && !c.bodyHitAfterSubstitute, bodyHitAfterSubstitute: c.bodyHitAfterSubstitute, bodyHitCount: c.bodyHitCount, defenderMove: c.defenderMove, actorKey: c.actorKey, defenderBerriesBlocked: c.defenderBerriesBlocked, attackerBerriesBlocked: c.attackerBerriesBlocked, blockedByProtect: c.blockedByProtect, ateGemItemName: c.ateGemItemName, sheerForceAbilityName: c.sheerForceAbilityName, isDamaging: c.isDamaging, selfCuredStatus: c.selfCuredStatus, terrainSeedMessages: c.terrainSeedMessages, defenderAbility: c.defenderAbility, attacker: c.attacker, defender: c.defender, attackerAbility: c.attackerAbility, attackerItem: c.attackerItem, defenderItem: c.defenderItem, abilityInflictedStatusOnAttacker: c.abilityInflictedStatusOnAttacker, abilityInflictedStatusAbilityName: c.abilityInflictedStatusAbilityName, statusCureBerryItemName: c.statusCureBerryItemName, mentalMoveBlockedByAbilityName: c.mentalMoveBlockedByAbilityName,
+   });
+   c.bouncedMoveName = mirrorResult.bouncedMoveName;
+   c.bounceUserBlock = mirrorResult.bounceUserBlock;
+diff --git a/src/types/item.ts b/src/types/item.ts
+index 851dc0e..aabdfcb 100644
+--- a/src/types/item.ts
++++ b/src/types/item.ts
+@@ -135,8 +135,8 @@ export interface Item {
+    */
+   contactAttackerDamageDenominator?: number;
+   /**
+-   * 노말주얼 등 타입 젬 — 대전 중 처음 이 타입의 데미지 기술을 쓰면(명중 여부 무관, 사용하는
+-   * 순간) 위력이 이 배율만큼 오르고 그 즉시 소모된다. 실크스카프류(moveTypeMultiplier)와 달리
++   * 노말주얼 등 타입 젬 — 이 타입의 데미지 기술이 처음 실제로 타격할 때(빗나감·방어·무효·실패면
++   * 남는다) 위력이 이 배율만큼 오르고 소모된다. 실크스카프류(moveTypeMultiplier)와 달리
+    * "1회용"이라는 점이 다르다.
+    */
+   oneTimeGemMultiplier?: { type: PokemonType; multiplier: number };

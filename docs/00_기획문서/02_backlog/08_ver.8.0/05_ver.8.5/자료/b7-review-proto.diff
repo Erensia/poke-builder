@@ -1,0 +1,120 @@
+diff --git a/src/components/battleLog/battleRules.ts b/src/components/battleLog/battleRules.ts
+index 30a28d0e..7b81e612 100644
+--- a/src/components/battleLog/battleRules.ts
++++ b/src/components/battleLog/battleRules.ts
+@@ -1,6 +1,6 @@
+ import { getPokemon, getMove } from "../../lib/data";
+ import { eulReul, eunNeun } from "../../lib/josa";
+-import { choiceLockedMoveOf, hasUsableMove, moveRestrictionOf, type BattleSide, type BattleState } from "../../lib/battle/state";
++import { choiceLockedMoveOf, hasUsableMove, isLastResortLocked, moveRestrictionOf, type BattleSide, type BattleState } from "../../lib/battle/state";
+ import type { PartySlot } from "../../types/party";
+ import { forcedLockedAction } from "../../lib/battle/lockedAction";
+ import type { BattleBoardProps } from "./battleBoardTypes";
+@@ -114,6 +114,9 @@ export function battleRules(battleState: BattleState | null, partySlots: { a: Pa
+       const movename = getMove(moveId)?.name ?? "그 기술";
+       return `${movename}${eunNeun(movename)} 연속으로 쓸 수 없다!`;
+     }
++    if (move && isLastResortLocked(fighter, move)) {
++      return `${pokemonName}${eunNeun(pokemonName)} 다른 기술을 모두 쓰기 전에는 ${move.name}${eulReul(move.name)} 쓸 수 없다!`;
++    }
+     const opponent = battleState[side === "a" ? "b" : "a"];
+     if (opponent.volatile.active.imprison && opponent.remainingPp[moveId] !== undefined) {
+       const movename = getMove(moveId)?.name ?? "그 기술";
+diff --git a/src/data/moves.json b/src/data/moves.json
+index cdf87e93..558f708c 100644
+--- a/src/data/moves.json
++++ b/src/data/moves.json
+@@ -5034,7 +5034,7 @@
+     "accuracy": 100,
+     "pp": 8,
+     "priority": 0,
+-    "effect": "이 기술을 제외한 자신의 모든 기술을 한 번씩 사용한 뒤부터 쓸 수 있다. 그 전에는 실패한다.",
++    "effect": "이 기술을 제외한 자신의 모든 기술을 한 번씩 사용한 뒤부터 쓸 수 있다. 그 전에는 고를 수 없다.",
+     "tags": [
+       "접촉"
+     ],
+diff --git a/src/lib/battle/ai/usageConditions.ts b/src/lib/battle/ai/usageConditions.ts
+index 02ef93ab..1f5f0834 100644
+--- a/src/lib/battle/ai/usageConditions.ts
++++ b/src/lib/battle/ai/usageConditions.ts
+@@ -1,16 +1,17 @@
+ import { type Move } from "@/types/move";
+ import { hasVolatile } from "@/lib/volatileConditions";
+-import { abilityOf, activeWeather, isHealingMove, type BattleFighterState, type BattleState } from "../state";
++import { abilityOf, activeWeather, isHealingMove, isLastResortLocked, type BattleFighterState, type BattleState } from "../state";
+ import { effectiveHeldItem } from "../turnOrderInputs";
+ 
+ /**
+- * 고를 수조차 없는 경우(Showdown도 선택을 막는다): 중력·회복봉인·지옥찌르기·연속 금지(거대해머).
++ * 고를 수조차 없는 경우(Showdown도 선택을 막는다): 중력·회복봉인·지옥찌르기·연속 금지(거대해머)·비장의무기(8.5 B7).
+  * 여기 걸리지 않고 사용 조건만 안 맞는 기술은 "고를 수는 있지만 실패"다(8.3 D3-fix-106 S-a).
+  */
+ export function isSelectionBlocked(state: BattleState, fighter: BattleFighterState, move: Move): boolean {
+   if (move.blockedByGravity && state.gravityTurnsRemaining !== undefined) return true;
+   if (hasVolatile(fighter.volatile, "healBlock") && isHealingMove(move)) return true;
+   if (hasVolatile(fighter.volatile, "throatChop") && (move.classification ?? []).includes("소리")) return true;
++  if (isLastResortLocked(fighter, move)) return true;
+   return !!move.cannotUseConsecutively && fighter.lastMoveId === move.id;
+ }
+ 
+@@ -47,11 +48,6 @@ export function isUsageBlocked(state: BattleState, fighter: BattleFighterState,
+     case "not-no-retreat":
+       if (hasVolatile(fighter.volatile, "noRetreat")) return true;
+       break;
+-    case "all-other-moves-used": {
+-      const others = Object.keys(fighter.remainingPp).filter((id) => id !== move.id);
+-      if (others.length === 0 || fighter.remainingPp[move.id] === undefined || !others.every((id) => fighter.usedMoveIds?.[id])) return true;
+-      break;
+-    }
+   }
+   if (move.spitUpPower && (fighter.stockpileCount ?? 0) === 0) return true;
+   if (move.addsStockpile && (fighter.stockpileCount ?? 0) >= 3) return true;
+diff --git a/src/lib/battle/preHitEffects.ts b/src/lib/battle/preHitEffects.ts
+index 8432f461..19297d3d 100644
+--- a/src/lib/battle/preHitEffects.ts
++++ b/src/lib/battle/preHitEffects.ts
+@@ -21,7 +21,7 @@ import { WEIGHT_MOVE_FALLBACK_POWER, absoluteWeightPowerValue, computeDamage, sh
+ import { applyWeatherBall, solarPowerHalved } from "@/lib/weatherEffects";
+ import { applyFieldPulse, getFieldPowerMultiplier, isMagicBounceReflectable, isOpponentTargetingMove, isPriorityMoveBlockedByField, isStatusBlockedByField, opponentEffectBlockers, targetsFoePokemon } from "@/lib/fieldEffects";
+ import { computeBattleHitChance, toxicNeverMisses } from "./hitChance";
+-import { CONFUSION_SELF_HIT_MOVE, STRUGGLE_MOVE, abilityOf, healFighter, moveRestrictionOf, choiceLockedMoveOf, activeWeather, consumeItem, contraryDelta, contraryMoveFor, releaseStockpileStages, hasSheerForceSecondaryEffect, fighterWeightKg, isFainted, opponentKey, sideOf, statusImmunitiesOf, type BattleFighterState, type BattleState } from "./state";
++import { CONFUSION_SELF_HIT_MOVE, STRUGGLE_MOVE, abilityOf, healFighter, isLastResortLocked, moveRestrictionOf, choiceLockedMoveOf, activeWeather, consumeItem, contraryDelta, contraryMoveFor, releaseStockpileStages, hasSheerForceSecondaryEffect, fighterWeightKg, isFainted, opponentKey, sideOf, statusImmunitiesOf, type BattleFighterState, type BattleState } from "./state";
+ 
+ /** resolvePreHitEffects의 단계 사이에서 공유되는 값 — 한 단계 안에서만 쓰는 변수는 각 단계 함수의 지역 변수다 */
+ interface PreHitCtx {
+@@ -360,12 +360,8 @@ function checkMoveTryGates(c: PreHitCtx) {
+     return { value: c.blocked("usageCondition") };
+   }
+   // 비장의무기: 자신의 다른 기술(remainingPp에 등록된 id들)을 전부 한 번씩 사용하기 전까지는 실패.
+-  if (c.move.usageCondition === "all-other-moves-used") {
+-    const otherMoveIds = Object.keys(c.attacker.remainingPp).filter((id) => id !== c.move.id);
+-    const allUsed = otherMoveIds.every((id) => c.attacker.usedMoveIds?.[id]);
+-    // 배우지 않은 채 부른(흉내쟁이) 비장의무기는 실패(Showdown lastresort.onTry, 8.3 D3-fix-104)
+-    if (otherMoveIds.length === 0 || !allUsed || c.attacker.remainingPp[c.move.id] === undefined) return { value: c.blocked("usageCondition") };
+-  }
++  // 배우지 않은 채 부른(흉내쟁이) 비장의무기도 실패(Showdown lastresort.onTry, 8.3 D3-fix-104)
++  if (isLastResortLocked(c.attacker, c.move)) return { value: c.blocked("usageCondition") };
+   // 소란피기(ver.1.9): 소란 중에는 잠자기가 실패한다(잠들 수 없음)
+   if (c.move.restSleep && c.attacker.sleepBlockedByUproar) {
+     return { value: c.blocked("usageCondition") };
+diff --git a/src/lib/battle/state.ts b/src/lib/battle/state.ts
+index 14637672..45f67387 100644
+--- a/src/lib/battle/state.ts
++++ b/src/lib/battle/state.ts
+@@ -834,6 +834,16 @@ export function moveRestrictionOf(fighter: BattleFighterState, move: Move, state
+   return undefined;
+ }
+ 
++/**
++ * 비장의무기(usageCondition "all-other-moves-used")를 아직 못 쓰는가 — 다른 기술이 없거나, 안 쓴 것이 있거나, 배우지 않은 채 불려 나왔다.
++ * Showdown champions `onDisableMove`(선택)와 `onTry`(실행)의 공통 조건. 화면·AI·엔진이 모두 이 함수를 본다(8.5 B7).
++ */
++export function isLastResortLocked(fighter: BattleFighterState, move: Move): boolean {
++  if (move.usageCondition !== "all-other-moves-used") return false;
++  const others = Object.keys(fighter.remainingPp).filter((id) => id !== move.id);
++  return others.length === 0 || fighter.remainingPp[move.id] === undefined || !others.every((id) => fighter.usedMoveIds?.[id]);
++}
++
+ /** 구멍파기·다이빙·공중날기·고스트다이브 등으로 숨은 상태(Showdown isSemiInvulnerable) — 필드의 회복·상태 면역을 받지 않는다(8.3 D3-fix-100) */
+ export function isSemiInvulnerable(fighter: BattleFighterState): boolean {
+   return !!(fighter.chargingMoveId && getMove(fighter.chargingMoveId)?.chargeHideType);

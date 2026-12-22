@@ -203,7 +203,7 @@ export function ObservationsSection({ s }: { s: ReturnType<typeof useDefenseInfe
 
 /** DefenseInferencePanel의 일부 화면 — 세션(useDefenseInferenceState 결과)에서 필요한 값만 꺼내 쓴다 */
 export function AssumptionsSection({ s }: { s: ReturnType<typeof useDefenseInferenceState> }) {
-  const { hasDealtRows, activeAbilityId, setAbilityId, defenderPokemon, anyMega, abilityOptions, itemId, setItemId, defStage, setDefStage, spdStage, setSpdStage, tolerant, setTolerant, hasReceivedRows, activeAtkAbilityId, setAtkAbilityId, anyMegaReceived, atkAbilityOptions, atkItemOptions, activeAtkItemId, setAtkItemId, atkStage, setAtkStage, spaStage, setSpaStage, oppBurned, setOppBurned, oppSpeed, setOppSpeed, oppAttack, setOppAttack, needsSpeed, needsAttack, fillSpeed, fillAttack } = s;
+  const { hasDealtRows, activeAbilityId, setAbilityId, defenderPokemon, anyMega, abilityOptions, itemId, setItemId, defStage, setDefStage, spdStage, setSpdStage, tolerant, setTolerant, hasReceivedRows, activeAtkAbilityId, setAtkAbilityId, anyMegaReceived, atkAbilityOptions, atkItemOptions, activeAtkItemId, setAtkItemId, atkStage, setAtkStage, spaStage, setSpaStage, oppBurned, setOppBurned, oppSlowStartOver, setOppSlowStartOver, oppSpeed, setOppSpeed, oppAttack, setOppAttack, needsSpeed, needsAttack, fillSpeed, fillAttack } = s;
   return (
     <>
       <section className="dinf-section">
@@ -311,6 +311,12 @@ export function AssumptionsSection({ s }: { s: ReturnType<typeof useDefenseInfer
               <input type="checkbox" checked={oppBurned} onChange={(e) => setOppBurned(e.target.checked)} />
               <span>상대가 화상 (물리 공격 반감 — 근성·객기는 예외)</span>
             </label>
+            {activeAtkAbilityId === "슬로스타트" && (
+              <label className="toggle-pill tap-target">
+                <input type="checkbox" checked={oppSlowStartOver} onChange={(e) => setOppSlowStartOver(e.target.checked)} />
+                <span>슬로스타트 5턴 경과 (상대 공격 반감 해제)</span>
+              </label>
+            )}
           </>
         )}
         {(needsSpeed || needsAttack) && (

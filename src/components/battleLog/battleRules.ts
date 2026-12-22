@@ -1,6 +1,6 @@
-import { getPokemon, getMove } from "../../lib/data";
+import { getPokemon, getItem, getMove } from "../../lib/data";
 import { eulReul, eunNeun } from "../../lib/josa";
-import { choiceLockedMoveOf, hasUsableMove, moveRestrictionOf, type BattleSide, type BattleState } from "../../lib/battle/state";
+import { blocksStatusMovesOf, choiceLockedMoveOf, hasUsableMove, isLastResortLocked, moveRestrictionOf, type BattleSide, type BattleState } from "../../lib/battle/state";
 import type { PartySlot } from "../../types/party";
 import { forcedLockedAction } from "../../lib/battle/lockedAction";
 import type { BattleBoardProps } from "./battleBoardTypes";
@@ -85,10 +85,13 @@ export function battleRules(battleState: BattleState | null, partySlots: { a: Pa
     const locked = choiceLockedMoveId(side);
     if (locked !== null && moveId !== locked) {
       const lockedName = getMove(locked)?.name ?? "그 기술";
-      return `${pokemonName}${eunNeun(pokemonName)} 구애스카프 때문에 ${lockedName}만 쓸 수 있다!`;
+      return `${pokemonName}${eunNeun(pokemonName)} ${getItem(fighter.currentItemId ?? "")?.name ?? "구애 도구"} 때문에 ${lockedName}만 쓸 수 있다!`;
     }
     if (fighter.volatile.active.taunt && getMove(moveId)?.category === "status") {
       return `${pokemonName}${eunNeun(pokemonName)} 도발에 걸려 변화기를 쓸 수 없다!`;
+    }
+    if (blocksStatusMovesOf(fighter, battleState) && getMove(moveId)?.category === "status") {
+      return `${pokemonName}${eunNeun(pokemonName)} ${getItem(fighter.currentItemId ?? "")?.name ?? "돌격조끼"} 때문에 변화기를 쓸 수 없다!`;
     }
     const disableEntry = fighter.volatile.active.disable;
     if (disableEntry && disableEntry.moveId === moveId) {
@@ -113,6 +116,9 @@ export function battleRules(battleState: BattleState | null, partySlots: { a: Pa
     if (getMove(moveId)?.cannotUseConsecutively && fighter.lastMoveId === moveId) {
       const movename = getMove(moveId)?.name ?? "그 기술";
       return `${movename}${eunNeun(movename)} 연속으로 쓸 수 없다!`;
+    }
+    if (move && isLastResortLocked(fighter, move)) {
+      return `${pokemonName}${eunNeun(pokemonName)} 다른 기술을 모두 쓰기 전에는 ${move.name}${eulReul(move.name)} 쓸 수 없다!`;
     }
     const opponent = battleState[side === "a" ? "b" : "a"];
     if (opponent.volatile.active.imprison && opponent.remainingPp[moveId] !== undefined) {

@@ -1,0 +1,567 @@
+diff --git a/src/data/abilities.json b/src/data/abilities.json
+index 59e33fb3..16853319 100644
+--- a/src/data/abilities.json
++++ b/src/data/abilities.json
+@@ -1818,27 +1818,32 @@
+   {
+     "id": "변색",
+     "name": "변색",
+-    "description": "공격을 받으면 그 기술의 타입으로 바뀐다."
++    "description": "공격을 받으면 그 기술의 타입으로 바뀐다.",
++    "changesTypeWhenHit": true
+   },
+   {
+     "id": "꾸덕꾸덕굳기",
+     "name": "꾸덕꾸덕굳기",
+-    "description": "물타입 기술을 받으면 방어가 2랭크 올라간다."
++    "description": "물타입 기술을 받으면 방어가 2랭크 올라간다.",
++    "hitTrigger": { "on": "damaging", "moveTypeIn": ["물"], "selfStatChanges": [{ "stat": "def", "delta": 2 }] }
+   },
+   {
+     "id": "다운로드",
+     "name": "다운로드",
+-    "description": "등장하면 상대의 방어와 특수방어를 비교해 더 약한 쪽을 노려 공격이나 특수공격이 1랭크 올라간다."
++    "description": "등장하면 상대의 방어와 특수방어를 비교해 더 약한 쪽을 노려 공격이나 특수공격이 1랭크 올라간다.",
++    "downloadBoostOnEntry": true
+   },
+   {
+     "id": "슬로스타트",
+     "name": "슬로스타트",
+-    "description": "등장하고 5턴 동안 공격과 스피드가 절반이 된다."
++    "description": "등장하고 5턴 동안 공격과 스피드가 절반이 된다.",
++    "slowStart": true
+   },
+   {
+     "id": "유대변화",
+     "name": "유대변화",
+-    "description": "상대를 쓰러뜨리면 공격·특수공격·스피드가 1랭크씩 올라간다. 배틀 중 한 번만 발동한다."
++    "description": "상대를 쓰러뜨리면 공격·특수공격·스피드가 1랭크씩 올라간다. 배틀 중 한 번만 발동한다.",
++    "boostsStatsOnKoOnce": ["atk", "spa", "spe"]
+   },
+   {
+     "id": "트랜지스터",
+@@ -1904,7 +1909,8 @@
+   {
+     "id": "특상",
+     "name": "특상",
+-    "description": "등장하면 특수공격이 1랭크 올라간다."
++    "description": "등장하면 특수공격이 1랭크 올라간다.",
++    "boostsStatOnEntry": { "stat": "spa", "delta": 1 }
+   },
+   {
+     "id": "협연",
+diff --git a/src/data/moves.json b/src/data/moves.json
+index b93d8d41..b2d11d42 100644
+--- a/src/data/moves.json
++++ b/src/data/moves.json
+@@ -10725,7 +10725,8 @@
+     "priority": 0,
+     "effect": "자신의 타입을 첫 번째 기술과 같은 타입으로 바꾼다.",
+     "pressureExempt": true,
+-    "makesContact": false
++    "makesContact": false,
++    "changesUserTypeToFirstMoveType": true
+   },
+   {
+     "id": "텍스처2",
+@@ -10739,7 +10740,9 @@
+     "effect": "상대가 마지막으로 쓴 기술에 강한 타입으로 자신의 타입을 바꾼다.",
+     "bypassesSubstitute": true,
+     "bypassesProtect": true,
+-    "makesContact": false
++    "makesContact": false,
++    "changesUserTypeToResistLastMove": true,
++    "notReflectable": true
+   },
+   {
+     "id": "묵사발",
+diff --git a/src/lib/battle/abilityChange.ts b/src/lib/battle/abilityChange.ts
+index 80686425..54e4a538 100644
+--- a/src/lib/battle/abilityChange.ts
++++ b/src/lib/battle/abilityChange.ts
+@@ -11,12 +11,17 @@ import { NO_STATUS_SELF_CURE_ABILITY_NAMES, abilityOf, statusImmunitiesOf, type
+ const FIXED_ABILITY_IDS: ReadonlySet<string> = new Set(["일루전", "배틀스위치", "탈", "마이티체인지", "유대변화"]);
+ 
+ /** 복사(역할·트레이스)·건네기(동료만들기)의 원본이 될 수 없는 특성 */
+-const UNCOPYABLE_ABILITY_IDS: ReadonlySet<string> = new Set([...FIXED_ABILITY_IDS, "트레이스", "괴짜", "리시버", "사령탑"]);
++const UNCOPYABLE_ABILITY_IDS: ReadonlySet<string> = new Set([...FIXED_ABILITY_IDS, "트레이스", "괴짜", "리시버", "사령탑", "꼬르륵스위치", "기분파"]);
+ 
+ export function isFixedAbility(abilityId: string | null | undefined): boolean {
+   return !!abilityId && FIXED_ABILITY_IDS.has(abilityId);
+ }
+ 
++/** 스킬스왑·떠도는영혼으로 바꿀 수 없는 특성(Showdown failskillswap) — 위액으로는 지울 수 있다 */
++export function isUnswappableAbility(abilityId: string | null | undefined): boolean {
++  return isFixedAbility(abilityId) || abilityId === "사령탑" || abilityId === "꼬르륵스위치";
++}
++
+ export function isUncopyableAbility(abilityId: string | null | undefined): boolean {
+   return !!abilityId && UNCOPYABLE_ABILITY_IDS.has(abilityId);
+ }
+diff --git a/src/lib/battle/ai/moveDamage.ts b/src/lib/battle/ai/moveDamage.ts
+index 82d20141..ee002de2 100644
+--- a/src/lib/battle/ai/moveDamage.ts
++++ b/src/lib/battle/ai/moveDamage.ts
+@@ -373,6 +373,8 @@ function estimateMoveHitsCore(ctx: MoveHitContext, baseMove: Move): MoveHitEstim
+     defenderTailwind: tailwindActiveFor(state, defender),
+     attackerUnburden: !!attacker.unburdenActive && !attacker.currentItemId,
+     defenderUnburden: !!defender.unburdenActive && !defender.currentItemId,
++    attackerSlowStartOver: attacker.slowStartTurnsLeft === 0,
++    defenderSlowStartOver: defender.slowStartTurnsLeft === 0,
+     attackerMovesLast: move.conditionalDoublePower === "moves-after-target" && attackerMovesSecond,
+     // 분풀이(이번 턴 능력 하락)·승부굳히기(이번 턴 대상이 이미 데미지)는 결정 시점(턴 시작 전)엔 알 수 없어 기본 위력으로 본다
+     // 누르기 등 작아지기 보너스: 대상이 이번 배틀에서 작아지기를 썼으면(엔진과 같은 기록)
+diff --git a/src/lib/battle/ai/statusMoveEffects.ts b/src/lib/battle/ai/statusMoveEffects.ts
+index ec584819..2a370a23 100644
+--- a/src/lib/battle/ai/statusMoveEffects.ts
++++ b/src/lib/battle/ai/statusMoveEffects.ts
+@@ -41,7 +41,7 @@ import {
+   transformBlocked,
+ } from "../state";
+ import { restFailure } from "../statusBlock";
+-import { cureConditionsBlockedByAbility, isFixedAbility, isUncopyableAbility } from "../abilityChange";
++import { isUnswappableAbility, cureConditionsBlockedByAbility, isFixedAbility, isUncopyableAbility } from "../abilityChange";
+ import { calcEntryHazardDamage } from "../entryCost";
+ import { isGrounded } from "../grounding";
+ import { isTrappedFromSwitching } from "../switching";
+@@ -473,7 +473,7 @@ export function effectMoveFails(state: BattleState, key: FighterKey, move: Move)
+   if (kind === "abilitySwap") {
+     const mine = me.effectiveAbilityId;
+     const theirs = target.effectiveAbilityId;
+-    return isFixedAbility(mine) || isFixedAbility(theirs) || (!mine && !theirs) || mine === theirs;
++    return isUnswappableAbility(mine) || isUnswappableAbility(theirs) || (!mine && !theirs) || mine === theirs;
+   }
+   if (kind === "abilityGive") {
+     const mine = me.effectiveAbilityId;
+diff --git a/src/lib/battle/finishTurn.ts b/src/lib/battle/finishTurn.ts
+index 66d0310c..ec31bd00 100644
+--- a/src/lib/battle/finishTurn.ts
++++ b/src/lib/battle/finishTurn.ts
+@@ -14,7 +14,7 @@ import { resolveMoveContext } from "@/lib/moveContext";
+ import { computeFieldEndOfTurnHeal } from "@/lib/fieldEffects";
+ import { calmRampageIfAsleep } from "./rampage";
+ import { getHpThresholdBerryHeal, getStatusCureBerryResult, healWithBigRoot, shouldTriggerWhiteHerb } from "@/lib/itemEffects";
+-import { NO_STATUS_SELF_CURE_ABILITY_NAMES, SANDSTORM_IMMUNE_ABILITY_NAMES, abilityOf, healFighter, activeWeather, applyForecastForm, refreshMimicryTypes, consumeItem, contraryDelta, hasLivingReserve, isFainted, isForcedSwitchBlocked, isSemiInvulnerable, isSideWiped, opponentKey, sideOf, statDropBlockStatsOf, type BattleFighterState, type BattleState, clearNegativeStages, countLoweredStats, ownStatDropRises } from "./state";
++import { applyBattleBond, applyColorChange, NO_STATUS_SELF_CURE_ABILITY_NAMES, SANDSTORM_IMMUNE_ABILITY_NAMES, abilityOf, healFighter, activeWeather, applyForecastForm, refreshMimicryTypes, consumeItem, contraryDelta, hasLivingReserve, isFainted, isForcedSwitchBlocked, isSemiInvulnerable, isSideWiped, opponentKey, sideOf, statDropBlockStatsOf, type BattleFighterState, type BattleState, clearNegativeStages, countLoweredStats, ownStatDropRises } from "./state";
+ import { statusBlockReason } from "./statusBlock";
+ import { type RunTurnContext, type RunTurnOutcome } from "./runTurn";
+ import { actionFailed } from "./moveFailure";
+@@ -305,7 +305,9 @@ function applyFutureSight(ctx: EndOfTurnFighterContext): void {
+       entry.futureSightExitAbilityName = defenderAbility.name;
+     }
+     // 쓰러뜨린 뒤 발동하는 특성(onSourceAfterFaint)은 필드에 있을 때 유지된다 — resolveAction.applyKnockoutAbilities와 같은 규칙
++    if (!res.hitSubstitute) applyColorChange(fighter, mc.effectiveMove.type);
+     if (onField && res.damage > 0 && entry.fainted) {
++      applyBattleBond(state, srcKey);
+       if (attackerAbility?.boostsStatOnKo) src.stages = applyStageDelta(src.stages, attackerAbility.boostsStatOnKo.stat, contraryDelta(src, attackerAbility.boostsStatOnKo.delta));
+       if (attackerAbility?.boostsHighestStatOnKo) {
+         const highest = BATTLE_STAT_KEYS.reduce((a, b) => (src.realStats[b] > src.realStats[a] ? b : a));
+@@ -669,6 +671,10 @@ function applyAbilityImmunityCure(ctx: EndOfTurnFighterContext): void {
+  * 교체(applySwitch)는 다음 턴 시작에 지워지므로 다음 턴 끝부터 발동한다. 이번 턴 데미지로 방금
+  * 쓰러졌으면(isFainted) 발동하지 않는다.
+  */
++function tickSlowStart({ fighter, fighterAbility }: EndOfTurnFighterContext): void {
++  if (!fighterAbility?.slowStart || fighter.enteredThisTurn || fighter.slowStartTurnsLeft === 0) return;
++  fighter.slowStartTurnsLeft = (fighter.slowStartTurnsLeft ?? 5) - 1;
++}
+ function applySpeedBoostAbility(ctx: EndOfTurnFighterContext): void {
+   const { key, fighter, fighterAbility, endOfTurn } = ctx;
+   if (!fighterAbility?.boostsSpeedEachTurnEnd || isFainted(fighter) || fighter.enteredThisTurn) return;
+@@ -1004,6 +1010,7 @@ const EOT_HANDLERS: readonly EotHandler[] = [
+     },
+   },
+   { order: 24, deferWipe: true, run: applyPerishSongCountdown },
++  { order: 28, sub: 2, run: tickSlowStart },
+   { order: 28, sub: 2, run: applySpeedBoostAbility },
+   { order: 28, sub: 2, run: applyMoodyRandomStages },
+   { order: 28, sub: 2, run: applyHarvestRestore },
+diff --git a/src/lib/battle/hitResolution.ts b/src/lib/battle/hitResolution.ts
+index 79d6bd35..05ccf172 100644
+--- a/src/lib/battle/hitResolution.ts
++++ b/src/lib/battle/hitResolution.ts
+@@ -1,5 +1,5 @@
+ import { type ChargeHideType, type Move } from "@/types/move";
+-import { isFixedAbility } from "./abilityChange";
++import { isFixedAbility, isUnswappableAbility } from "./abilityChange";
+ import { isGrounded } from "./grounding";
+ import { type WeatherKind } from "@/types/weather";
+ import { type PokemonType } from "@/types/pokemon-type";
+@@ -819,7 +819,7 @@ function defineAbilityHitEffect(c: HitCtx) {
+     if (
+       trigger.swapsAbilityWithAttacker &&
+       c.attacker.effectiveAbilityId !== c.defender.effectiveAbilityId &&
+-      !isFixedAbility(c.attacker.effectiveAbilityId)
++      !isUnswappableAbility(c.attacker.effectiveAbilityId)
+     ) {
+       const tmp = c.attacker.effectiveAbilityId;
+       setEffectiveAbility(c.attacker, c.defender.effectiveAbilityId);
+diff --git a/src/lib/battle/mirroredEffects.ts b/src/lib/battle/mirroredEffects.ts
+index db653b01..b257ed4c 100644
+--- a/src/lib/battle/mirroredEffects.ts
++++ b/src/lib/battle/mirroredEffects.ts
+@@ -6,6 +6,8 @@ import { NO_STATUS_CONDITION, type StatusCondition, type StatusConditionState, t
+ import { type Ability } from "@/types/ability";
+ import { type Item } from "@/types/item";
+ import { getAbility, getItem, getMove, getPokemon } from "@/lib/data";
++import { POKEMON_TYPES } from "@/types/pokemon-type";
++import { getEffectiveness } from "@/lib/typeEffectiveness";
+ import { isOwnMegaStone } from "@/lib/itemEffects";
+ import { abilityOf, refreshMimicryTypes, transformBlocked } from "./state";
+ import { applyMoveStatChanges, applyStageDelta } from "@/lib/statStages";
+@@ -21,7 +23,7 @@ import { resolveMoveContext } from "@/lib/moveContext";
+ import { reflectSynchronize } from "./synchronize";
+ import { eatBerryNow } from "./fling";
+ import { type ItemEffectLog, type SpinCleared, type SpinClearedHazard } from "@/types/battle";
+-import { cureConditionsBlockedByAbility, isFixedAbility, isUncopyableAbility } from "./abilityChange";
++import { isUnswappableAbility, cureConditionsBlockedByAbility, isFixedAbility, isUncopyableAbility } from "./abilityChange";
+ import { encorableMoveId, lastSlotMoveId, healFighter, moveRestrictionOf, abilityStatusImmunitiesOf, SWITCH_PASS_MOVE_ID, layHazard, setEffectiveAbility, activeWeather, applyTransform, consumeItem, contraryDelta, contraryMoveFor, releaseStockpileStages, emptyHazardState, hasCourtChangeEffects, hasLivingReserve, isFainted, isItemRemovable, sideOf, statDropBlockStatsOf, statusImmunitiesOf, type BattleFighterState, type BattleState, clearNegativeStages, countLoweredStats, ownStatDropRises } from "./state";
+ import { applyAbilityGainEntry, triggerTerrainSeeds } from "./switching";
+ import { restFailure, statusBlockReason } from "./statusBlock";
+@@ -1669,7 +1671,7 @@ function abilitySwapAndSubstitute(c: MirroredCtx) {
+   if (c.effectiveMove.swapsAbilityWithTarget && c.hit && !c.opponentEffectsBlocked && !isFainted(c.defender)) {
+     const mine = c.attacker.effectiveAbilityId;
+     const theirs = c.defender.effectiveAbilityId;
+-    if (isFixedAbility(mine) || isFixedAbility(theirs) || (!mine && !theirs)) {
++    if (isUnswappableAbility(mine) || isUnswappableAbility(theirs) || (!mine && !theirs)) {
+       c.abilityChangeFailed = true;
+     } else {
+       setEffectiveAbility(c.attacker, theirs);
+@@ -1716,6 +1718,17 @@ function abilitySwapAndSubstitute(c: MirroredCtx) {
+     }
+   }
+ 
++  const toType = (t: PokemonType | undefined) => {
++    if (!t || c.attacker.types.includes(t)) { c.abilityChangeFailed = true; return; } // 시제품: 실패 플래그만 빌려 쓴다
++    c.attacker.types = [t];
++    c.attacker.addedType = undefined;
++  };
++  if (c.effectiveMove.changesUserTypeToFirstMoveType) toType(getMove(Object.keys(c.attacker.remainingPp)[0])?.type ?? undefined);
++  if (c.effectiveMove.changesUserTypeToResistLastMove && c.hit) {
++    const last = c.defender.lastMoveUsedType;
++    const pool = last && !c.opponentEffectsBlocked ? POKEMON_TYPES.filter((t) => getEffectiveness(last, [t]) < 1 && !c.attacker.types.includes(t)) : [];
++    toType(pool[Math.floor(c.random() * pool.length)]);
++  }
+   if (!c.opponentEffectsBlocked && c.effectiveMove.copiesTargetTypes && !isFainted(c.defender)) {
+     c.attacker.types = [...c.defender.types];
+     c.attacker.addedType = undefined;
+@@ -2040,6 +2053,7 @@ export function resolveMirroredMoveEffects(input: MirroredMoveEffectsInput) {
+ 
+   if (bouncedByMagicMirror) {
+     c.bounceActive = true;
++    c.defender.lastMoveUsedType = c.move.type; // 반사한 쪽이 쓴 기술(아래에서 바인딩이 맞바뀐다)
+     c.bouncedMoveName = c.move.name;
+     c.bouncedByAbilityName = c.defenderAbility!.name;
+     [c.attacker, c.defender] = [c.defender, c.attacker];
+diff --git a/src/lib/battle/preHitEffects.ts b/src/lib/battle/preHitEffects.ts
+index 626611f7..89ef5110 100644
+--- a/src/lib/battle/preHitEffects.ts
++++ b/src/lib/battle/preHitEffects.ts
+@@ -938,8 +938,10 @@ function resolveDynamicMoveType(c: PreHitCtx) {
+     field: c.state.field,
+     attackerItem: c.attackerItem,
+     attackerSpeciesId: c.attacker.slot.pokemonId,
++    attackerSlowStartOver: c.attacker.slowStartTurnsLeft === 0,
+   });
+   c.contextEffectiveMove = _d0.effectiveMove;
++  c.attacker.lastMoveUsedType = _d0.effectiveMove.type;
+   // 애널라이즈는 위력이 아니라 특성 배율 — 뒤의 가변 위력 계산이 덮지 않고, 위력 체인에서 한 번만 반올림한다(8.3 D3-fix-100)
+   c.abilityOffenseMultiplier = _d0.abilityOffenseMultiplier * stakeoutMultiplier * analyticMultiplier;
+   c.contextBasePower = fieldAdjustedMove.power;
+@@ -1231,6 +1233,7 @@ function recordChosenMove(c: PreHitCtx) {
+   bindItems(c); // 구애 고정은 지금 지닌 도구(서투름·매직룸 반영)로 판정한다. 발버둥은 잠그지 않는다
+   c.prevLastMoveId = c.attacker.lastMoveId;
+   c.attacker.lastMoveId = c.move.id;
++  c.attacker.lastMoveUsedType = c.move.type;
+   (c.attacker.usedMoveIds ??= {})[c.move.id] = true;
+   // 배틀의 직전 기술도 BeforeMove를 통과하면 남는다(Showdown clearActiveMove — 막힘·준비 턴·미래예지 포함, 8.3 D3-fix-104)
+   c.previousMoveUsedId = c.state.lastMoveUsedId;
+diff --git a/src/lib/battle/resolveAction.ts b/src/lib/battle/resolveAction.ts
+index 3bbcb0a3..c0c58dd8 100644
+--- a/src/lib/battle/resolveAction.ts
++++ b/src/lib/battle/resolveAction.ts
+@@ -7,7 +7,7 @@ import { applyFlingEffect } from "./fling";
+ import { applyStageDelta } from "@/lib/statStages";
+ import { isOpponentTargetingMove, type OpponentEffectBlockers } from "@/lib/fieldEffects";
+ import { getHpThresholdBerryHeal } from "@/lib/itemEffects";
+-import { GRAVITY_DURATION, MAGIC_ROOM_DURATION, MAGNET_RISE_DURATION, SCREEN_DURATION, TAILWIND_DURATION, TRICK_ROOM_DURATION, WONDER_ROOM_DURATION, WEATHER_DURATION, refreshMimicryTypes, activeWeather, applyForecastForm, consumeItem, contraryDelta, hasLivingReserve, isFainted, isForcedSwitchBlocked, sideOf, type BattleState } from "./state";
++import { applyBattleBond, applyColorChange, GRAVITY_DURATION, MAGIC_ROOM_DURATION, MAGNET_RISE_DURATION, SCREEN_DURATION, TAILWIND_DURATION, TRICK_ROOM_DURATION, WONDER_ROOM_DURATION, WEATHER_DURATION, refreshMimicryTypes, activeWeather, applyForecastForm, consumeItem, contraryDelta, hasLivingReserve, isFainted, isForcedSwitchBlocked, sideOf, type BattleState } from "./state";
+ import { hasVolatile } from "@/lib/volatileConditions";
+ import { isTrappedFromSwitching } from "./switching";
+ import { resolvePreHitEffects } from "./preHitEffects";
+@@ -712,6 +712,7 @@ function triggerBerryHeals(c: ActionCtx, perHit = false): HitBerryHeal[] {
+ 
+ /** 자기과신·천정부지·마지막일침·스크린 부수기·곡예 — 쓰러뜨린 뒤/도구를 잃은 뒤의 발동 */
+ function applyKnockoutAbilities(c: ActionCtx) {
++  if (c.isDamaging && c.damage > 0 && isFainted(c.defender)) applyBattleBond(c.state, c.actorKey);
+ 
+   // 자기과신: 자신의 데미지로 상대를 실제로 쓰러뜨렸을 때만 발동. 쓰러진 상대를 노리는 기술은
+   // preHitEffects에서 실패해 데미지가 0이므로, 여기서 데미지가 있으면서 isFainted(defender)이면
+@@ -1216,6 +1217,7 @@ export function resolveAction(
+   applyWeatherAndSideMoves(c);
+   triggerBerryHeals(c);
+   applyKnockoutAbilities(c);
++  if (c.isDamaging && c.hit && !c.blockedByProtect && c.typeEffectiveness !== 0 && !c.abilityAbsorbedMoveType && !c.counterFailed && (!c.hitSubstitute || c.bodyHitAfterSubstitute)) applyColorChange(c.defender, c.effectiveMove.type);
+   finalizeAction(c);
+   return collectResult(c);
+ }
+diff --git a/src/lib/battle/state.ts b/src/lib/battle/state.ts
+index cbcd919b..1ed143ce 100644
+--- a/src/lib/battle/state.ts
++++ b/src/lib/battle/state.ts
+@@ -10,7 +10,8 @@ import { NO_STATUS_CONDITION, NO_VOLATILE_CONDITIONS, type StatusCondition, type
+ import { type Ability } from "@/types/ability";
+ import { getAbility, getItem, getMove, getPokemon } from "@/lib/data";
+ import { isOwnMegaStone } from "@/lib/itemEffects";
+-import { eulReul, eunNeun, roEuro } from "@/lib/josa";
++import { eulReul, eunNeun, iGa, roEuro } from "@/lib/josa";
++import { STAT_LABELS } from "@/lib/statLabels";
+ import { findMegaFormByStone, getEffectiveForm, getEffectiveGender } from "@/lib/pokemonForm";
+ import { computeRealStats } from "@/lib/statCalculator";
+ import { computeSpeedWithEffects } from "@/lib/speedStat";
+@@ -174,6 +175,12 @@ export interface BattleFighterState {
+    * 동일하다(Ability.doublesSpeedOnItemLoss 참고).
+    */
+   unburdenActive?: boolean;
++  /** 슬로스타트 남은 턴. 없으면 5(= 아직 안 셈), 0이면 끝남. 특성을 잃거나 물러나면 지운다 */
++  slowStartTurnsLeft?: number;
++  /** 유대변화를 이미 썼다(배틀 1회 — 교체해도 유지) */
++  bondTriggered?: boolean;
++  /** 실제로 나간 마지막 기술의 최종 타입(텍스처2). 타입 없는 기술이면 null */
++  lastMoveUsedType?: PokemonType | null;
+   /**
+    * 총대장: 등장할 때 센 "쓰러진 같은 편 수"(Ability.powerBoostPerFaintedAlly.maxCount로 상한).
+    * 물러나면 초기화되고, 다시 등장하면 그 시점 기준으로 새로 센다. 0/undefined면 배율 없음.
+@@ -509,6 +516,7 @@ export function setEffectiveAbility(fighter: BattleFighterState, abilityId: stri
+   const before = fighter.effectiveAbilityId;
+   fighter.effectiveAbilityId = abilityId;
+   if (before !== abilityId && before && getAbility(before)?.doublesSpeedOnItemLoss) fighter.unburdenActive = undefined;
++  if (before !== abilityId) fighter.slowStartTurnsLeft = undefined;
+ }
+ 
+ /**
+@@ -950,6 +958,33 @@ function makeStartOrder(a: BattleFighterState, b: BattleFighterState, random?: (
+  * 감미로운꿀(lowersOpponentEvasionOnEntry) 등장 효과 — 시작·교체·메가·트레이스 복사가 같은 본문을 쓴다(8.3 D3-fix-49 E8-38).
+  * 포켓몬당 배틀 1회(`syrupTriggered`, 대타 앞에서도 소모), 상대가 대타를 세웠으면 효과 없음, 아니면 회피율 변화(심술꾸러기는 +1로 반전).
+  */
++export function applyEntrySelfBoost(self: BattleFighterState, opponent: BattleFighterState, ability: Ability, wonderRoom: boolean, name: string, log: string[]): void {
++  let boost = ability.boostsStatOnEntry;
++  if (ability.downloadBoostOnEntry) {
++    if (isFainted(opponent)) return;
++    const { def, spd } = opponent.realStats, s = opponent.stages;
++    // 원더룸: 실수치는 그대로, 랭크만 서로 바꿔 곱한다(Showdown getStat unmodified)
++    boost = { stat: getStatWithStage(def, wonderRoom ? s.spd : s.def) >= getStatWithStage(spd, wonderRoom ? s.def : s.spd) ? "spa" : "atk", delta: 1 };
++  }
++  if (ability.slowStart) log.push(`${name}${eunNeun(name)} 아직 컨디션이 나쁘다!`);
++  if (!boost) return;
++  const before = self.stages[boost.stat];
++  self.stages = applyStageDelta(self.stages, boost.stat, boost.delta);
++  log.push(`${name}의 ${ability.name}! ${name}의 ${STAT_LABELS[boost.stat]}${iGa(STAT_LABELS[boost.stat])} ${self.stages[boost.stat] > before ? "올라갔다" : "더 이상 올라가지 않는다"}!`);
++}
++function getStatWithStage(v: number, st: number): number {
++  return st >= 0 ? Math.floor((v * (2 + st)) / 2) : Math.floor((v * 2) / (2 - st));
++}
++export const slowStartActive = (f: BattleFighterState): boolean => !!abilityOf(f)?.slowStart && f.slowStartTurnsLeft !== 0;
++
++/** 변색: 공격기에 맞은 뒤(추가 효과까지 끝난 뒤) 그 기술의 타입이 된다 */
++export function applyColorChange(target: BattleFighterState, type: PokemonType | null): boolean {
++  if (!type || isFainted(target) || !abilityOf(target)?.changesTypeWhenHit || target.types.includes(type)) return false;
++  target.types = [type];
++  target.addedType = undefined;
++  return true;
++}
++
+ export function applySyrupOnEntry(fighter: BattleFighterState, opponent: BattleFighterState, delta: number, pokemonName: string, opponentName: string, log: string[]): void {
+   if (fighter.syrupTriggered) return;
+   fighter.syrupTriggered = true;
+@@ -1141,6 +1176,7 @@ function resolveEntryAbilityEffects(
+   const aAbility = aFighter.effectiveAbilityId ? getAbility(aFighter.effectiveAbilityId) : undefined;
+   const bAbility = bFighter.effectiveAbilityId ? getAbility(bFighter.effectiveAbilityId) : undefined;
+   if (
++    ![aAbility, bAbility].some((x) => x?.boostsStatOnEntry || x?.downloadBoostOnEntry || x?.slowStart) &&
+     !aAbility?.lowersOpponentStatOnEntry &&
+     !bAbility?.lowersOpponentStatOnEntry &&
+     !aAbility?.setsFieldOnEntry &&
+@@ -1190,6 +1226,7 @@ function resolveEntryAbilityEffects(
+     if (ability.lowersOpponentStatOnEntry) {
+       applyIntimidateWithReaction(opponent, fighter, ability, announcements);
+     }
++    applyEntrySelfBoost(fighter, opponent, ability, false, pokemonName, announcements);
+     // 감미로운꿀(포챔스판): 등장 시 상대의 회피율을 1랭크 떨어뜨린다(위협의 회피율 버전).
+     if (ability.lowersOpponentEvasionOnEntry !== undefined) {
+       applySyrupOnEntry(fighter, opponent, ability.lowersOpponentEvasionOnEntry, pokemonName, getPokemon(opponentSlot.pokemonId)?.name ?? "상대", announcements);
+@@ -1468,3 +1505,11 @@ export function choiceLockedMoveOf(fighter: BattleFighterState, state?: BattleSt
+ 
+ /** 순풍 지속 턴(쓴 턴 포함) */
+ export const TAILWIND_DURATION = 4;
++
++/** 유대변화: 공격기로 상대를 쓰러뜨렸을 때 배틀당 1회(마지막 상대면 미발동) */
++export function applyBattleBond(state: BattleState, key: FighterKey): void {
++  const f = state[key], stats = abilityOf(f)?.boostsStatsOnKoOnce;
++  if (!stats || f.bondTriggered || f.transformed || isFainted(f) || !hasLivingReserve(sideOf(state, opponentKey(key)))) return;
++  f.bondTriggered = true;
++  for (const s of stats) f.stages = applyStageDelta(f.stages, s, 1);
++}
+diff --git a/src/lib/battle/switching.ts b/src/lib/battle/switching.ts
+index 9331fb0a..1b7ea033 100644
+--- a/src/lib/battle/switching.ts
++++ b/src/lib/battle/switching.ts
+@@ -17,7 +17,7 @@ import { inflictStatus, isImmuneToStatus } from "@/lib/statusConditions";
+ import { hasVolatile } from "@/lib/volatileConditions";
+ import { calcSpikesDamage, calcStealthRockDamage } from "./entryCost";
+ import { FIELD_DURATION, FIELD_ENTRY_ANNOUNCEMENT, isStatusBlockedByField } from "@/lib/fieldEffects";
+-import { clearNegativeStages, applySyrupOnEntry, WEATHER_DURATION, setEffectiveAbility, abilityOf, activeWeather, applyForecastForm, applyMimicryForm, refreshMimicryTypes, applyTransform, revertTransform, transformBlocked, balloonEntryAnnouncement, cloneSide, consumeItem, contraryDelta, hazardEntryOrder, isFainted, opponentKey, sideOf, statDropBlockStatsOf, statusImmunitiesOf, weatherRockBonusOfItem, type BattleFighterState, type BattleSide, type BattleState, applyOwnStatDropReaction, countLoweredStats } from "./state";
++import { applyEntrySelfBoost, clearNegativeStages, applySyrupOnEntry, WEATHER_DURATION, setEffectiveAbility, abilityOf, activeWeather, applyForecastForm, applyMimicryForm, refreshMimicryTypes, applyTransform, revertTransform, transformBlocked, balloonEntryAnnouncement, cloneSide, consumeItem, contraryDelta, hazardEntryOrder, isFainted, opponentKey, sideOf, statDropBlockStatsOf, statusImmunitiesOf, weatherRockBonusOfItem, type BattleFighterState, type BattleSide, type BattleState, applyOwnStatDropReaction, countLoweredStats } from "./state";
+ 
+ export function isTrappedFromSwitching(fighter: BattleFighterState, state?: BattleState): boolean {
+   if (isFainted(fighter)) return false;
+@@ -345,6 +345,7 @@ function applyEntryAbilityOnSwitchIn(state: BattleState, key: FighterKey, log: s
+   if (ability.lowersOpponentStatOnEntry && !isFainted(opponent)) {
+     applyIntimidateWithReaction(opponent, self, ability, log);
+   }
++  applyEntrySelfBoost(self, opponent, ability, state.wonderRoomTurnsRemaining !== undefined, selfName, log);
+   // 감미로운꿀(8.3 D3-fix-49 E8-38): 등장 시 상대 회피율 −1 — 포켓몬당 배틀 1회·대타 면역(시작 경로와 같은 본문)
+   if (ability.lowersOpponentEvasionOnEntry !== undefined && !isFainted(opponent)) {
+     applySyrupOnEntry(self, opponent, ability.lowersOpponentEvasionOnEntry, selfName, getPokemon(opponent.slot.pokemonId)?.name ?? "상대", log);
+@@ -579,6 +580,8 @@ export function performSwitch(
+   outgoing.usedMoveIds = {};
+   // 곡예(Unburden): 본가는 "도구를 잃은 뒤 교체하기 전까지"만 2배 유지 — 교체로 물러나면 해제(§8).
+   outgoing.unburdenActive = undefined;
++  outgoing.slowStartTurnsLeft = undefined;
++  outgoing.lastMoveUsedType = undefined;
+   // 일루전(§6-1): 물러나면 위장 해제 — 다시 나올 때 파티 상태에 맞춰 재계산된다.
+   outgoing.illusionAs = undefined;
+   // 변신은 먼저 풀어야 아래 타입·특성 원복이 적용된다(8.3 D3-fix-119)
+diff --git a/src/lib/battle/turnOrderInputs.ts b/src/lib/battle/turnOrderInputs.ts
+index 4c864595..45a1b274 100644
+--- a/src/lib/battle/turnOrderInputs.ts
++++ b/src/lib/battle/turnOrderInputs.ts
+@@ -41,6 +41,7 @@ export function computeTurnOrderSpeed(state: BattleState, fighter: BattleFighter
+     unburdenActive: !!fighter.unburdenActive && !fighter.currentItemId,
+     // 순풍(트랙 M1): 이 포켓몬이 속한 편에 순풍이 불고 있으면 2배
+     tailwind: tailwindActiveFor(state, fighter),
++    slowStartOver: fighter.slowStartTurnsLeft === 0,
+   });
+ }
+ 
+diff --git a/src/lib/fieldEffects.ts b/src/lib/fieldEffects.ts
+index 5df1e70f..0f898aec 100644
+--- a/src/lib/fieldEffects.ts
++++ b/src/lib/fieldEffects.ts
+@@ -86,7 +86,7 @@ export function isOpponentTargetingMove(move: Move): boolean {
+   if (move.setsDisable || move.setsEncore || move.reducesTargetLastMovePp) return true;
+   // 트랙 M3: 상대 특성·타입을 바꾸는 기술(심플빔·고민씨·스킬스왑·동료만들기·위액·마법가루·물붓기·숲의저주·핼러윈)
+   if (move.setsTargetAbilityId || move.swapsAbilityWithTarget || move.givesAbilityToTarget || move.suppressesTargetAbility) return true;
+-  if (move.setsTargetType || move.addsTypeToTarget) return true;
++  if (move.setsTargetType || move.addsTypeToTarget || move.changesUserTypeToResistLastMove) return true;
+   // 트랙 M6: 부식가스(상대 도구 제거)
+   if (move.removesTargetItem) return true;
+   if (move.curesStatus?.target === "opponent") return true;
+diff --git a/src/lib/matchupEvaluator.ts b/src/lib/matchupEvaluator.ts
+index 69a2fe61..7ea8869e 100644
+--- a/src/lib/matchupEvaluator.ts
++++ b/src/lib/matchupEvaluator.ts
+@@ -117,6 +117,8 @@ export interface SlotMatchupOptions {
+   attackerTailwind?: boolean;
+   defenderTailwind?: boolean;
+   attackerUnburden?: boolean;
++  attackerSlowStartOver?: boolean;
++  defenderSlowStartOver?: boolean;
+   defenderUnburden?: boolean;
+   /**
+    * ver.1.9 매치업 페이지 — 특성 HP 조건(맹화류 1/3 이하)에만 쓰는 HP 비율. 생략하면 attackerHpFraction과 같다
+@@ -375,6 +377,7 @@ function powerSpeeds(c: SlotMatchupCtx): [number, number] {
+       weather: c.effectiveWeather,
+       field: c.field,
+       unburdenActive: !!(att ? c.options.attackerUnburden : c.options.defenderUnburden),
++      slowStartOver: !!(att ? c.options.attackerSlowStartOver : c.options.defenderSlowStartOver),
+       tailwind: !!(att ? c.options.attackerTailwind : c.options.defenderTailwind),
+     });
+   };
+@@ -521,6 +524,7 @@ function computeOffense(c: SlotMatchupCtx) {
+     defenderGrounded: c.defenderRuntime?.grounded,
+     attackerItem: c.attackerItem,
+     attackerSpeciesId: c.attackerSlot.pokemonId ?? undefined,
++    attackerSlowStartOver: c.options.attackerSlowStartOver,
+   });
+   c.effectiveMove = _d0.effectiveMove;
+   c.abilityOffenseMultiplier = _d0.abilityOffenseMultiplier;
+diff --git a/src/lib/moveContext.ts b/src/lib/moveContext.ts
+index 321f56e0..2fe74a39 100644
+--- a/src/lib/moveContext.ts
++++ b/src/lib/moveContext.ts
+@@ -66,6 +66,8 @@ interface MoveContextOptions {
+   /** 전기구슬(종 한정 공격 스탯 배율)용 공격측 실효 도구·종 */
+   attackerItem?: Item;
+   attackerSpeciesId?: string;
++  /** 슬로스타트 5턴이 지났으면 true. 안 넘기면 아직 절반 */
++  attackerSlowStartOver?: boolean;
+ }
+ 
+ export function resolveMoveContext(
+@@ -169,7 +171,7 @@ export function resolveMoveContext(
+     abilityDefenseMultiplier *= superEffectiveShare;
+   }
+ 
+-  const itemStat = getItemAttackStatMultiplier(attackerItem, attackerSpeciesId, effectiveMove.category);
++  const itemStat = getItemAttackStatMultiplier(attackerItem, attackerSpeciesId, effectiveMove.category) * (attackerAbility?.slowStart && !options.attackerSlowStartOver && effectiveMove.category === "physical" ? 0.5 : 1);
+   return {
+     effectiveMove,
+     abilityOffenseMultiplier: abilityOffense.multiplier * auraMultiplier * itemStat,
+diff --git a/src/lib/speedStat.ts b/src/lib/speedStat.ts
+index 2a0680c1..5431134e 100644
+--- a/src/lib/speedStat.ts
++++ b/src/lib/speedStat.ts
+@@ -29,6 +29,8 @@ export interface SpeedEffectInput {
+   unburdenActive: boolean;
+   /** 이 포켓몬이 속한 편에 순풍이 불고 있는가 */
+   tailwind: boolean;
++  /** 슬로스타트 5턴이 지났으면 true */
++  slowStartOver?: boolean;
+ }
+ 
+ /**
+@@ -48,7 +50,7 @@ export function computeSpeedWithEffects(i: SpeedEffectInput): number {
+   return computeSpeedStat({
+     baseSpe: i.realSpe,
+     stage: i.stage,
+-    multipliers: [status.multiplier, fieldMultiplier, getItemSpeedMultiplier(i.item), weatherMultiplier, i.unburdenActive ? 2 : 1, i.tailwind ? 2 : 1],
++    multipliers: [status.multiplier, fieldMultiplier, getItemSpeedMultiplier(i.item), weatherMultiplier, i.unburdenActive ? 2 : 1, i.tailwind ? 2 : 1, ability?.slowStart && !i.slowStartOver ? 0.5 : 1],
+     halvedByParalysis: status.halved,
+   });
+ }
+diff --git a/src/types/ability.ts b/src/types/ability.ts
+index 1d8ee235..84b25b7f 100644
+--- a/src/types/ability.ts
++++ b/src/types/ability.ts
+@@ -530,6 +530,16 @@ export interface Ability {
+    * 배틀 끝까지 유지되는 것과 같은 이유.
+    */
+   doublesSpeedOnItemLoss?: boolean;
++  /** 특상: 등장(획득)할 때 자신의 능력 랭크 변화 */
++  boostsStatOnEntry?: AbilityStatBoost;
++  /** 다운로드: 등장(획득)할 때 상대 방어 >= 특방이면 특공, 아니면 공격 +1 */
++  downloadBoostOnEntry?: boolean;
++  /** 슬로스타트: 5턴 동안 물리 공격·스피드 x0.5 */
++  slowStart?: boolean;
++  /** 유대변화: 공격기로 쓰러뜨리면 배틀당 1회 오르는 능력들 */
++  boostsStatsOnKoOnce?: BattleStatKey[];
++  /** 변색: 공격기에 맞으면 그 기술의 타입이 된다 */
++  changesTypeWhenHit?: boolean;
+   /**
+    * 변환자재: 기술을 실제로 쓸 때마다(명중 여부·카테고리 무관, 타입이 없는 발버둥 등은 예외)
+    * 그 기술과 같은 타입으로 자신의 타입이 바뀐다(사용자 확인 — "배틀에 나올 때 단 한 번"이 아니라
+diff --git a/src/types/move.ts b/src/types/move.ts
+index ee8879d6..3ec4a4c6 100644
+--- a/src/types/move.ts
++++ b/src/types/move.ts
+@@ -812,6 +812,10 @@ export interface Move {
+   suppressesTargetAbility?: boolean;
+   /** 미러타입(트랙 M3): 자신의 타입을 상대와 같게 만든다 */
+   copiesTargetTypes?: boolean;
++  /** 텍스처 */
++  changesUserTypeToFirstMoveType?: boolean;
++  /** 텍스처2 */
++  changesUserTypeToResistLastMove?: boolean;
+   /** 흉내쟁이가 따라 쓸 수 없는 기술(방어류·강제교체·도구 바꾸기·다른 기술 부르기 등 — 본가 목록). */
+   excludedFromCopycat?: boolean;
+   /**

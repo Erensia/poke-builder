@@ -57,6 +57,7 @@ export interface DropReactionRise {
 export type ActionBlockReason =
   | "status"
   | "flinch"
+  | "focusLost"
   | "recharge"
   | "confusion"
   | "attract"
@@ -271,6 +272,8 @@ export interface ActionLogEntry {
    * 0(면역 등)이면 반동도 자연히 0.
    */
   recoilDamage: number;
+  /** 이 행동 직후 발동한 도구 문구(약점보험·흉내허브) — 화면이 행동 줄 뒤에 그대로 찍는다 */
+  itemTriggerLines?: string[];
   /** 기합의띠·기합의머리띠 덕분에 기절할 데미지를 버티고 HP 1로 남았으면 그 도구 이름 */
   enduredItemName?: string;
   /** 옹골참 덕분에 기절할 데미지를 버티고 HP 1로 남았으면 그 특성 이름 */
@@ -303,6 +306,8 @@ export interface ActionLogEntry {
   futureSightFailed?: boolean;
   /** 상대가 차지 기술로 무적인 동안 그 무적을 못 뚫는 기술을 써서 빗나갔으면 true */
   evadedByCharge?: boolean;
+  /** 방어측 도구(반짝가루)가 없었으면 맞았을 빗나감이면 그 도구 이름 */
+  dodgedByItemName?: string;
   /** 생명의구슬처럼 도구 때문에 입은 반동 데미지(최대 HP 비율 고정) — recoilDamage와 계산 기준이 달라 분리 */
   itemRecoilDamage?: number;
   /** itemRecoilDamage를 준 도구 이름(UI 문구용) */
@@ -399,6 +404,13 @@ export interface ActionLogEntry {
   /** 트랙 M3: 스킬스왑(swap)·동료만들기(give)·역할(copy)·위액(suppress) 성공. abilityName은 건넨/복사한 특성 */
   abilityChange?: { kind: "swap" | "give" | "copy" | "suppress"; abilityName?: string };
   abilityChangeFailed?: boolean;
+  /** 변색: 맞은 쪽(대상)이 이 타입이 됐다 */
+  colorChange?: PokemonType;
+  /** 텍스처·텍스처2: 사용자가 이 타입이 됐다 */
+  changedUserType?: PokemonType;
+  typeChangeFailed?: boolean;
+  /** 유대변화가 이번 행동에 발동했다 */
+  battleBond?: boolean;
   /** 미러타입(트랙 M3): 복사한 타입 */
   copiedTypes?: PokemonType[];
   volatileBlockedByAbility?: { abilityName: string; volatile: VolatileCondition; self: boolean };
@@ -478,11 +490,9 @@ export interface ActionLogEntry {
   selfDamageOnUse?: number;
   /** 떨어뜨리기 등 cancelsTargetCharge 기술이 상대의 차징(공중날기 등)을 캔슬시켰으면 그 기술 이름 */
   canceledTargetChargeMoveName?: string;
-  /** 죽기살기(Endeavor)가 상대 HP를 사용자 HP와 같게 깎았으면, 실제로 깎은 양 */
-  endeavorDamage?: number;
   /** 미러코트/카운터가 되받아친 데미지(받은 데미지 ×2) */
   counterDamage?: number;
-  /** 미러코트/카운터가 실패했으면(받은 데미지 없음·상대 면역 타입) true */
+  /** 미러코트/카운터가 실패했으면(받은 데미지 없음·상대 면역 타입), 죽기살기가 실패했으면(사용자 HP가 상대 본체 HP 이상) true */
   counterFailed?: boolean;
   /** 멸망의노래가 이번에 새로 걸렸으면 true */
   perishSongStarted?: boolean;
@@ -700,6 +710,12 @@ export interface EndOfTurnLogEntry {
   futureSightImmune?: true;
   /** 미래예지 적중으로 대상의 위기회피가 발동했다(8.3 A4-b) — 그 특성 이름. 교체 요구는 턴 종료 뒤 `forcedSwitch`로 전달된다 */
   futureSightExitAbilityName?: string;
+  /** 미래예지 지연 타격으로 유대변화가 발동했다 */
+  battleBond?: true;
+  /** 미래예지 지연 타격으로 변색이 발동했다(actor가 맞은 쪽) */
+  colorChange?: PokemonType;
+  /** 슬로스타트 5턴이 끝났다 */
+  slowStartEnded?: true;
   /** 미래예지 적중으로 대상의 레드카드가 발동해 카드가 소모됐다(8.3 A4-b) — 그 도구 이름. 사용자 교체는 턴 종료 뒤 `SwitchLogEntry.endOfTurn` */
   futureSightRedCardItemName?: string;
   /** 사용자가 필드에 있을 때 생명의구슬 같은 도구 때문에 입은 반동(damage·remainingHp는 사용자 쪽 값) — actor는 사용자 쪽 */

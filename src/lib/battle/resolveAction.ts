@@ -1,3 +1,4 @@
+import { type PokemonType } from "@/types/pokemon-type";
 import { type Move } from "@/types/move";
 import { type FieldKind } from "@/types/field";
 import { type ActionLogEntry, type DropReactionRise, type FighterKey, type ItemEffectLog, type SpinCleared } from "@/types/battle";
@@ -7,7 +8,7 @@ import { applyFlingEffect } from "./fling";
 import { applyStageDelta } from "@/lib/statStages";
 import { isOpponentTargetingMove, type OpponentEffectBlockers } from "@/lib/fieldEffects";
 import { getHpThresholdBerryHeal } from "@/lib/itemEffects";
-import { GRAVITY_DURATION, MAGIC_ROOM_DURATION, MAGNET_RISE_DURATION, SCREEN_DURATION, TAILWIND_DURATION, TRICK_ROOM_DURATION, WONDER_ROOM_DURATION, WEATHER_DURATION, refreshMimicryTypes, activeWeather, applyForecastForm, consumeItem, contraryDelta, hasLivingReserve, isFainted, isForcedSwitchBlocked, sideOf, type BattleState } from "./state";
+import { applyBattleBond, applyColorChange, GRAVITY_DURATION, MAGIC_ROOM_DURATION, MAGNET_RISE_DURATION, SCREEN_DURATION, TAILWIND_DURATION, TRICK_ROOM_DURATION, WONDER_ROOM_DURATION, WEATHER_DURATION, refreshMimicryTypes, activeWeather, applyForecastForm, consumeItem, contraryDelta, hasLivingReserve, isFainted, isForcedSwitchBlocked, sideOf, type BattleState } from "./state";
 import { hasVolatile } from "@/lib/volatileConditions";
 import { isTrappedFromSwitching } from "./switching";
 import { resolvePreHitEffects } from "./preHitEffects";
@@ -118,7 +119,6 @@ interface ActionCtx {
   destinyBondTriggered: boolean;
   disguiseRecoilDamage: number | undefined;
   drainHealAmount: number;
-  endeavorDamage: number;
   enduredAbilityName: string | undefined;
   enduredItemName: string | undefined;
   enduredProtectMoveName: string | undefined;
@@ -251,6 +251,10 @@ interface ActionCtx {
   volatileBlockedByAbility: { abilityName: string; volatile: VolatileCondition; self: boolean; } | undefined;
   abilityChange: { kind: "swap" | "give" | "copy" | "suppress"; abilityName?: string; } | undefined;
   abilityChangeFailed: boolean;
+  battleBond?: boolean;
+  colorChange?: PokemonType;
+  changedUserType?: PokemonType;
+  typeChangeFailed?: boolean;
   copiedTypes: ("노말" | "불꽃" | "물" | "풀" | "전기" | "얼음" | "격투" | "독" | "땅" | "비행" | "에스퍼" | "벌레" | "바위" | "고스트" | "드래곤" | "악" | "강철" | "페어리")[] | undefined;
   smackedDownTarget: boolean;
   meltedItemName: string | undefined;
@@ -308,7 +312,7 @@ function resolveMirroredPhase(c: ActionCtx) {
   // 부자유친·연속기가 대타를 깨고 본체 타가 이어졌으면(마지막 타가 본체) 상대 방향 효과·도구 효과는 그 타에 붙는다 — 대타 차단을 풀어 넘긴다(Showdown 타마다 spreadMoveHit, 8.3 D3-fix-115).
   // 단일 대상이라 본체 타가 있었다면 대타 외 차단(방어·황금몸·가루·방음·방탄·면역)은 성립할 수 없다.
   const mirrorResult = resolveMirroredMoveEffects({
-    abilityLoweredAttackerDropCount: c.abilityLoweredAttackerDropCount, bouncedByMagicMirror: c.bouncedByMagicMirror, destinyBondWasArmed: c.destinyBondWasArmed, instructed: c.instructed, move: c.move, effectiveMove: c.effectiveMove, opponentEffectsBlocked: c.opponentEffectsBlocked && !c.bodyHitAfterSubstitute, random: c.random, state: c.state, hit: c.hit, movesSecond: c.movesSecond, defenderKey: c.defenderKey, damage: c.damage, hitSubstitute: c.hitSubstitute && !c.bodyHitAfterSubstitute, bodyHitAfterSubstitute: c.bodyHitAfterSubstitute, bodyHitCount: c.bodyHitCount, defenderMove: c.defenderMove, actorKey: c.actorKey, defenderBerriesBlocked: c.defenderBerriesBlocked, attackerBerriesBlocked: c.attackerBerriesBlocked, blockedByProtect: c.blockedByProtect, sheerForceAbilityName: c.sheerForceAbilityName, isDamaging: c.isDamaging, selfCuredStatus: c.selfCuredStatus, terrainSeedMessages: c.terrainSeedMessages, defenderAbility: c.defenderAbility, attacker: c.attacker, defender: c.defender, attackerAbility: c.attackerAbility, attackerItem: c.attackerItem, defenderItem: c.defenderItem, abilityInflictedStatusOnAttacker: c.abilityInflictedStatusOnAttacker, abilityInflictedStatusAbilityName: c.abilityInflictedStatusAbilityName, statusCureBerryItemName: c.statusCureBerryItemName, mentalMoveBlockedByAbilityName: c.mentalMoveBlockedByAbilityName,
+    abilityLoweredAttackerDropCount: c.abilityLoweredAttackerDropCount, bouncedByMagicMirror: c.bouncedByMagicMirror, destinyBondWasArmed: c.destinyBondWasArmed, instructed: c.instructed, move: c.move, effectiveMove: c.effectiveMove, opponentEffectsBlocked: c.opponentEffectsBlocked && !c.bodyHitAfterSubstitute, random: c.random, state: c.state, hit: c.hit, movesSecond: c.movesSecond, defenderKey: c.defenderKey, damage: c.damage, hitSubstitute: c.hitSubstitute && !c.bodyHitAfterSubstitute, bodyHitAfterSubstitute: c.bodyHitAfterSubstitute, bodyHitCount: c.bodyHitCount, defenderMove: c.defenderMove, actorKey: c.actorKey, defenderBerriesBlocked: c.defenderBerriesBlocked, attackerBerriesBlocked: c.attackerBerriesBlocked, blockedByProtect: c.blockedByProtect, ateGemItemName: c.ateGemItemName, sheerForceAbilityName: c.sheerForceAbilityName, isDamaging: c.isDamaging, selfCuredStatus: c.selfCuredStatus, terrainSeedMessages: c.terrainSeedMessages, defenderAbility: c.defenderAbility, attacker: c.attacker, defender: c.defender, attackerAbility: c.attackerAbility, attackerItem: c.attackerItem, defenderItem: c.defenderItem, abilityInflictedStatusOnAttacker: c.abilityInflictedStatusOnAttacker, abilityInflictedStatusAbilityName: c.abilityInflictedStatusAbilityName, statusCureBerryItemName: c.statusCureBerryItemName, mentalMoveBlockedByAbilityName: c.mentalMoveBlockedByAbilityName,
   });
   c.bouncedMoveName = mirrorResult.bouncedMoveName;
   c.bounceUserBlock = mirrorResult.bounceUserBlock;
@@ -414,6 +418,8 @@ function resolveMirroredPhase(c: ActionCtx) {
   c.abilityChange = mirrorResult.abilityChange;
   c.abilityChangeFailed = mirrorResult.abilityChangeFailed;
   c.copiedTypes = mirrorResult.copiedTypes;
+  c.changedUserType = mirrorResult.changedUserType;
+  c.typeChangeFailed = mirrorResult.typeChangeFailed;
   c.smackedDownTarget = mirrorResult.smackedDownTarget;
   c.meltedItemName = mirrorResult.meltedItemName;
   c.meltFailed = mirrorResult.meltFailed;
@@ -711,8 +717,16 @@ function triggerBerryHeals(c: ActionCtx, perHit = false): HitBerryHeal[] {
   return eaten;
 }
 
+/** 변색: 추가 효과까지 끝난 뒤, 본체가 공격기에 맞았으면(피해 0 포함) 타입이 바뀐다 */
+function applyHitTypeChange(c: ActionCtx) {
+  const bodyHit = !c.hitSubstitute || c.bodyHitAfterSubstitute;
+  if (!c.isDamaging || !c.hit || !bodyHit || c.blockedByProtect || c.counterFailed || c.typeEffectiveness === 0 || c.abilityAbsorbedMoveType) return;
+  if (applyColorChange(c.defender, c.effectiveMove.type)) c.colorChange = c.effectiveMove.type ?? undefined;
+}
+
 /** 자기과신·천정부지·마지막일침·스크린 부수기·곡예 — 쓰러뜨린 뒤/도구를 잃은 뒤의 발동 */
 function applyKnockoutAbilities(c: ActionCtx) {
+  if (c.isDamaging && c.damage > 0 && isFainted(c.defender) && applyBattleBond(c.state, c.actorKey)) c.battleBond = true;
 
   // 자기과신: 자신의 데미지로 상대를 실제로 쓰러뜨렸을 때만 발동. 쓰러진 상대를 노리는 기술은
   // preHitEffects에서 실패해 데미지가 0이므로, 여기서 데미지가 있으면서 isFainted(defender)이면
@@ -812,7 +826,6 @@ function collectResult(c: ActionCtx) {
     crashDamage: c.crashDamage || undefined,
     selfDamageOnUse: c.selfDamageOnUse || undefined,
     canceledTargetChargeMoveName: c.canceledTargetChargeMoveName,
-    endeavorDamage: c.endeavorDamage || undefined,
     counterDamage: c.counterDamage || undefined,
     counterFailed: c.counterFailed || undefined,
     perishSongStarted: c.perishSongStarted || undefined,
@@ -915,6 +928,10 @@ function collectResult(c: ActionCtx) {
     volatileBlockedByAbility: c.volatileBlockedByAbility,
     abilityChange: c.abilityChange,
     abilityChangeFailed: c.abilityChangeFailed || undefined,
+    battleBond: c.battleBond || undefined,
+    colorChange: c.colorChange,
+    changedUserType: c.changedUserType,
+    typeChangeFailed: c.typeChangeFailed || undefined,
     copiedTypes: c.copiedTypes,
     smackedDownTarget: c.smackedDownTarget || undefined,
     meltedItemName: c.meltedItemName,
@@ -1175,7 +1192,6 @@ export function resolveAction(
   c.destinyBondTriggered = _d0.destinyBondTriggered;
   c.disguiseRecoilDamage = _d0.disguiseRecoilDamage;
   c.drainHealAmount = _d0.drainHealAmount;
-  c.endeavorDamage = _d0.endeavorDamage;
   c.enduredAbilityName = _d0.enduredAbilityName;
   c.enduredItemName = _d0.enduredItemName;
   c.enduredProtectMoveName = _d0.enduredProtectMoveName;
@@ -1219,6 +1235,7 @@ export function resolveAction(
   applyWeatherAndSideMoves(c);
   triggerBerryHeals(c);
   applyKnockoutAbilities(c);
+  applyHitTypeChange(c);
   finalizeAction(c);
   return collectResult(c);
 }

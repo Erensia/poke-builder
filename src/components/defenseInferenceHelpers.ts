@@ -46,6 +46,7 @@ export function describeConditions(c: SpeedConditions): string[] {
   if (c.oppItemId) out.push(getItem(c.oppItemId)?.name ?? c.oppItemId);
   if (c.oppAbilityId) out.push(getAbility(c.oppAbilityId)?.name ?? c.oppAbilityId);
   if (c.oppUnburden) out.push("곡예 발동 후");
+  if (c.oppSlowStartOver) out.push("슬로스타트 5턴 경과");
   return out;
 }
 
