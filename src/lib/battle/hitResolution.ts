@@ -1045,7 +1045,7 @@ function resolveCountersAndFollowUp(c: HitCtx) {
 
   // 떨어뜨리기(cancelsTargetCharge, E-1): 공중날기 등으로 무적인 상대에게 명중하면 그 차징을 캔슬.
 
-  if (c.effectiveMove.cancelsTargetCharge && c.defender.chargingMoveId && c.damage > 0) {
+  if (c.effectiveMove.cancelsTargetCharge && c.defender.chargingMoveId && getMove(c.defender.chargingMoveId)?.chargeHideType === "sky" && c.damage > 0) {
     c.canceledTargetChargeMoveName = getMove(c.defender.chargingMoveId)?.name;
     c.defender.chargingMoveId = undefined;
   }
@@ -1366,7 +1366,7 @@ export function resolveHitAndApplyDamage(input: HitResolutionInput) {
   // 지진이 땅속의 구멍파기를, 파도타기가 물속의 다이빙을 실제로 맞혔을 때의 위력 배가.
   // evadedByCharge가 false인데 defenderHideType이 있다는 건 bypassesHiding 예외로 명중했다는 뜻.
   c.hitHiddenDefender = !!defenderHideType && !evadedByCharge;
-  c.hidingBypassMultiplier = c.hitHiddenDefender ? (c.effectiveMove.hidingBypassMultiplier ?? 1) : 1;
+  c.hidingBypassMultiplier = defenderHideType && c.effectiveMove.bypassesHiding?.includes(defenderHideType) ? (c.effectiveMove.hidingBypassMultiplier ?? 1) : 1;
   defineResolveHit(c);
   defineEnduranceHelpers(c);
   defineDamageHelpers(c);
