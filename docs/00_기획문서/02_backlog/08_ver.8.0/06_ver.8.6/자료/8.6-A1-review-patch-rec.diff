@@ -1,0 +1,40 @@
+diff --git a/src/lib/battle/hitResolution.ts b/src/lib/battle/hitResolution.ts
+index 693c2620..19cbdde5 100644
+--- a/src/lib/battle/hitResolution.ts
++++ b/src/lib/battle/hitResolution.ts
+@@ -1138,8 +1138,8 @@ function applyRecoilAndDrain(c: HitCtx) {
+   // 발버둥 반동: 필중이라 항상 이 지점까지 오고, 명중/기절 여부와 무관하게 사용자가
+   // 최대 HP의 1/4만큼 반동 데미지를 입는다 (상대 데미지와는 별개 계산).
+   c.selfDamage = 0;
+-  if (c.move.id === STRUGGLE_MOVE.id) {
+-    c.selfDamage = Math.floor(c.attacker.maxHp / 4);
++  if (c.move.id === STRUGGLE_MOVE.id && !c.blockedByProtect && !isFainted(c.attacker)) {
++    c.selfDamage = Math.round(c.attacker.maxHp / 4);
+     c.attacker.currentHp = Math.max(0, c.attacker.currentHp - c.selfDamage);
+   }
+ 
+diff --git a/src/lib/battle/runTurn.ts b/src/lib/battle/runTurn.ts
+index 6e30c0c9..b8798cb8 100644
+--- a/src/lib/battle/runTurn.ts
++++ b/src/lib/battle/runTurn.ts
+@@ -162,7 +162,7 @@ export function runTurn(
+ 
+   // 교체한 쪽은 이번 턴 행동하지 않는다. 아래 로직은 전부 Move 객체를 전제하므로, 교체 액션은
+   // 절대 실행되지 않는 무해한 센티넬로 대체한다(순서 계산의 우선도만 0으로 참여).
+-  const SWITCH_PASS_MOVE: Move = { ...STRUGGLE_MOVE, id: SWITCH_PASS_MOVE_ID, name: "교체", category: "status", power: null };
++  const SWITCH_PASS_MOVE: Move = { ...STRUGGLE_MOVE, makesContact: undefined, id: SWITCH_PASS_MOVE_ID, name: "교체", category: "status", power: null };
+   const moveA: Move = actionA.kind === "move" ? actionA.move : SWITCH_PASS_MOVE;
+   const moveB: Move = actionB.kind === "move" ? actionB.move : SWITCH_PASS_MOVE;
+ 
+diff --git a/src/lib/battle/state.ts b/src/lib/battle/state.ts
+index 333d15cb..4d2666f9 100644
+--- a/src/lib/battle/state.ts
++++ b/src/lib/battle/state.ts
+@@ -89,6 +89,7 @@ export const STRUGGLE_MOVE: Move = {
+   accuracy: null,
+   pp: 1,
+   priority: 0,
++  makesContact: true,
+   effect: "사용할 수 있는 기술이 없을 때 자동으로 사용된다. 필중이며, 사용자는 최대 HP의 1/4만큼 반동 데미지를 입는다.",
+ };
+ 
