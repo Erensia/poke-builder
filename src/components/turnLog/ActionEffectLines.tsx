@@ -703,20 +703,6 @@ export function ActionEffectLines({
           {eunNeun(actorName)} 전력을 다하기 시작했다!
         </div>
       )}
-      {/* 편승 — 상대의 랭크 상승을 그대로 복사 */}
-      {!action.blockedReason &&
-        action.opportunistAbilityName &&
-        (action.opportunistCopiedStats?.length ?? 0) > 0 &&
-        (() => {
-          const copied = action.opportunistCopiedStats ?? [];
-          const joined = copied.map((s) => STAT_LABELS[s.stat]).join(", ");
-          return (
-            <div className="battle-turn-line is-muted">
-              {action.opportunistAbilityName}! 상대의 능력 상승에 편승해서 {joined}
-              {iGa(joined)} 올라갔다!
-            </div>
-          );
-        })()}
       {/* 정리정돈 — 설치물·대타 정리 완료 */}
       {!action.blockedReason && action.tidyUpDone && (
         <div className="battle-turn-line is-muted">정리정돈 끝!</div>

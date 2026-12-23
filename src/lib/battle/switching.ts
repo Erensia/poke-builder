@@ -736,14 +736,32 @@ export function runEntryEffects(state: BattleState, key: FighterKey, log: string
   return hits;
 }
 
+/** 상대가 오른 몫(foe·foeAcc)만큼 보유자를 올리고, 실제로 바뀐 능력치의 이름을 돌려준다 — 편승·흉내허브 공용 */
+function copyFoeRises(holder: BattleFighterState, foe: Partial<Record<BattleStatKey, number>>, foeAcc: { accuracy?: number; evasion?: number }): string[] {
+  const risen: string[] = [];
+  for (const stat of BATTLE_STAT_KEYS) {
+    if (!foe[stat]) continue;
+    const before = holder.stages[stat];
+    holder.stages = applyStageDelta(holder.stages, stat, contraryDelta(holder, foe[stat]!));
+    if (holder.stages[stat] !== before) risen.push(STAT_LABELS[stat]);
+  }
+  for (const k of ["accuracy", "evasion"] as const) {
+    if (!foeAcc[k]) continue;
+    const next = Math.max(-6, Math.min(6, holder.accuracyStages[k] + contraryDelta(holder, foeAcc[k]!)));
+    if (next !== holder.accuracyStages[k]) risen.push(k === "accuracy" ? "명중률" : "회피율");
+    holder.accuracyStages = { ...holder.accuracyStages, [k]: next };
+  }
+  return risen;
+}
+
 /**
  * 등장 묶음(시작 = 양쪽, 유턴류 동시 교체 = 양쪽, 그 외 = 한 마리·메가진화)의 설치물·등장 특성이 **모두 끝난 뒤** 양쪽 활성 포켓몬에 한 번 부른다
  * (8.3 D3-fix-49 E8-36, Showdown 하양허브 `onAnySwitchIn` 우선도 −2). 랭크가 마이너스인 하양허브 보유자는 즉시 복구하고 소모한다 —
  * 위협·끈적끈적네트로 내려간 능력을 같은 묶음 안에서 한 번에 되돌린다. 기존 행동 끝 처리(mirroredEffects)는 그대로 둔다(이미 복구했으면 겹치지 않는다).
  */
 /**
- * 흉내허브 체크포인트(행동 끝·등장 묶음 끝·메가진화 끝·턴 종료 order 29): 상대가 `boost()`로 올린 몫(statStages·accuracyCrit가 누적)을 복사·소비하고
- * 양쪽 누적을 비운다(보유자가 없어도 비운다 — 안 비우면 나중에 나온 보유자가 예전 상승을 복사한다). 복사로 오른 몫은 상대 허브가 세지 않는다.
+ * 편승·흉내허브 체크포인트(행동 끝·등장 묶음 끝·메가진화 끝·턴 종료 order 29): 상대가 `boost()`로 올린 몫(statStages·accuracyCrit가 누적)을 복사·소비하고
+ * 양쪽 누적을 비운다(보유자가 없어도 비운다 — 안 비우면 나중에 나온 보유자가 예전 상승을 복사한다). 복사로 오른 몫은 상대 편승·허브가 세지 않는다.
  * 약점보험이 쌓아 둔 문구(fighter.itemLines)도 여기서 같이 내보낸다.
  */
 export function settleMirrorHerb(state: BattleState, log: string[] = []): void {
@@ -757,13 +775,17 @@ export function settleMirrorHerb(state: BattleState, log: string[] = []): void {
     const holder = state[key];
     const foe = gains[opponentKey(key)] as Partial<Record<BattleStatKey, number>>;
     const foeAcc = acc[opponentKey(key)] as { accuracy?: number; evasion?: number };
-    const item = effectiveHeldItem(holder, state);
-    if ((!Object.keys(foe).length && !Object.keys(foeAcc).length) || isFainted(holder) || !item?.copiesFoeStatRisesOnce) continue;
-    consumeItem(holder);
-    for (const stat of BATTLE_STAT_KEYS) if (foe[stat]) holder.stages = applyStageDelta(holder.stages, stat, contraryDelta(holder, foe[stat]!));
-    for (const k of ["accuracy", "evasion"] as const) {
-      if (foeAcc[k]) holder.accuracyStages = { ...holder.accuracyStages, [k]: Math.max(-6, Math.min(6, holder.accuracyStages[k] + contraryDelta(holder, foeAcc[k]!))) };
+    if ((!Object.keys(foe).length && !Object.keys(foeAcc).length) || isFainted(holder)) continue;
+    const ability = holder.effectiveAbilityId ? getAbility(holder.effectiveAbilityId) : undefined;
+    if (ability?.copiesOpponentStatBoosts) {
+      const risen = copyFoeRises(holder, foe, foeAcc);
+      const joined = risen.join(", ");
+      if (joined) log.push(`${fighterName(holder)}의 ${ability.name}! 상대의 능력 상승에 편승해서 ${joined}${iGa(joined)} 올라갔다!`);
     }
+    const item = effectiveHeldItem(holder, state);
+    if (!item?.copiesFoeStatRisesOnce) continue;
+    consumeItem(holder);
+    copyFoeRises(holder, foe, foeAcc);
     const hn = fighterName(holder);
     log.push(`${hn}${eunNeun(hn)} ${item.name}${eulReul(item.name)} 써서 상대의 능력 변화를 흉내 냈다!`);
   }

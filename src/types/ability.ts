@@ -780,9 +780,7 @@ export interface Ability {
   chargesOnDamageTaken?: boolean;
   /**
    * 편승(Opportunist): 상대의 능력치 랭크가 올라가면(자기 강화기·부가효과 등 원인 무관) 자신도
-   * 같은 능력치를 같은 폭만큼 올린다. 배틀 엔진이 기술 한 번의 랭크 변화가 전부 반영된 뒤,
-   * 상대가 이번 기술로 얻은 양(+)의 랭크 상승분을 이 특성 소유자에게 그대로 복사한다(심술꾸러기·
-   * 클리어바디류는 복사 적용 시점에서 그대로 존중). 자기 자신의 상승은 복사하지 않는다.
+   * 같은 능력치를 같은 폭만큼 올린다. 행동 끝·등장 묶음 끝·메가진화 끝·턴 종료에 settleMirrorHerb가 한 번에 정산한다.
    */
   copiesOpponentStatBoosts?: boolean;
   /**

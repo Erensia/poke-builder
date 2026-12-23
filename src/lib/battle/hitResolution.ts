@@ -723,7 +723,7 @@ function defineAbilityHitEffect(c: HitCtx) {
       ev.damageToAttacker = (ev.damageToAttacker ?? 0) + amount;
       evAny = true;
     }
-    if (trigger.selfStatChanges) {
+    if (trigger.selfStatChanges && !isFainted(c.defender)) {
       for (const change of trigger.selfStatChanges) {
         const before = c.defender.stages[change.stat];
         c.defender.stages = applyStageDelta(c.defender.stages, change.stat, contraryDelta(c.defender, change.delta));

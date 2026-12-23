@@ -134,9 +134,13 @@ const ACC_GAINS = Symbol("accuracyGains");
 type AccGains = Partial<Record<AccuracyEvasionKey, number>>;
 export const accGainsOf = (s: AccuracyEvasionStages): AccGains | undefined => (s as { [ACC_GAINS]?: AccGains })[ACC_GAINS];
 export const dropAccGains = (s: AccuracyEvasionStages): AccuracyEvasionStages => ({ accuracy: s.accuracy, evasion: s.evasion });
-function withAccGain(s: AccuracyEvasionStages, key: AccuracyEvasionKey, up: number): AccuracyEvasionStages {
+/** 명중·회피 랭크를 바꾼다. 오른 몫은 누적한다 */
+export function withAccStage(s: AccuracyEvasionStages, key: AccuracyEvasionKey, value: number): AccuracyEvasionStages {
+  const next = { ...s, [key]: value };
+  const up = value - s[key];
+  if (up <= 0) return next;
   const g = accGainsOf(s);
-  return { ...s, [ACC_GAINS]: { ...g, [key]: (g?.[key] ?? 0) + up } } as AccuracyEvasionStages;
+  return { ...next, [ACC_GAINS]: { ...g, [key]: (g?.[key] ?? 0) + up } } as AccuracyEvasionStages;
 }
 
 /** move.statChanges 중 target에 해당하는 accuracy/evasion 항목만 골라 적용한다 */
@@ -159,10 +163,7 @@ export function applyMoveAccuracyEvasionChanges(
 
     const key: AccuracyEvasionKey = effect.stat;
     const value = effect.setTo !== undefined ? effect.setTo : next[key] + (effect.delta ?? 0);
-    const clamped = clampAccuracyStage(value);
-    const up = clamped - next[key];
-    next = { ...next, [key]: clamped };
-    if (up > 0) next = withAccGain(next, key, up);
+    next = withAccStage(next, key, clampAccuracyStage(value));
   }
   return next;
 }
