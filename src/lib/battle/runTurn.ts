@@ -162,7 +162,8 @@ export function runTurn(
 
   // 교체한 쪽은 이번 턴 행동하지 않는다. 아래 로직은 전부 Move 객체를 전제하므로, 교체 액션은
   // 절대 실행되지 않는 무해한 센티넬로 대체한다(순서 계산의 우선도만 0으로 참여).
-  const SWITCH_PASS_MOVE: Move = { ...STRUGGLE_MOVE, id: SWITCH_PASS_MOVE_ID, name: "교체", category: "status", power: null };
+  // 접촉 표시는 물려받지 않는다(8.6 A1) — 실행되지 않는 합성 기술이지만 로그에 남는 경우가 있다
+  const SWITCH_PASS_MOVE: Move = { ...STRUGGLE_MOVE, makesContact: undefined, id: SWITCH_PASS_MOVE_ID, name: "교체", category: "status", power: null };
   const moveA: Move = actionA.kind === "move" ? actionA.move : SWITCH_PASS_MOVE;
   const moveB: Move = actionB.kind === "move" ? actionB.move : SWITCH_PASS_MOVE;
 
