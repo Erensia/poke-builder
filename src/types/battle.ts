@@ -272,7 +272,7 @@ export interface ActionLogEntry {
    * 0(면역 등)이면 반동도 자연히 0.
    */
   recoilDamage: number;
-  /** 이 행동 직후 발동한 도구 문구(약점보험·흉내허브) — 화면이 행동 줄 뒤에 그대로 찍는다 */
+  /** 이 행동 직후 발동한 도구·편승 문구(약점보험·흉내허브·편승) — 화면이 행동 줄 뒤에 그대로 찍는다 */
   itemTriggerLines?: string[];
   /** 기합의띠·기합의머리띠 덕분에 기절할 데미지를 버티고 HP 1로 남았으면 그 도구 이름 */
   enduredItemName?: string;
@@ -682,10 +682,6 @@ export interface ActionLogEntry {
    * "왜 같이 쓰러졌는지" 전용 문구를 보여줄 수 있게 별도 플래그로 남긴다.
    */
   triggeredDestinyBond?: boolean;
-  /** 편승 — 상대가 이번 기술로 올린 랭크를 그대로 복사해 자신도 올렸으면 그 목록 */
-  opportunistCopiedStats?: { stat: BattleStatKey; delta: number }[];
-  /** opportunistCopiedStats를 발동시킨 특성 이름 */
-  opportunistAbilityName?: string;
   /** 전기로바꾸기 — 충전 상태라 이번 전기 기술의 위력이 2배가 됐으면 그 특성 이름 */
   electromorphosisEmpoweredAbilityName?: string;
   /** 변덕레이저 — 확률 발동으로 위력이 2배가 됐으면 true */

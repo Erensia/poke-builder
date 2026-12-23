@@ -175,8 +175,6 @@ interface ActionCtx {
   dropReactionRises: DropReactionRise[];
   restoredStatsSelfItemName: string | undefined;
   restoredStatsOpponentItemName: string | undefined;
-  opportunistCopiedStats: { stat: BattleStatKey; delta: number; }[] | undefined;
-  opportunistAbilityName: string | undefined;
   opponentStatDrops: { stat: BattleStatKey | AccuracyEvasionKey; delta: number; }[];
   invertedTargetStages: boolean;
   addedTypeToTarget: "노말" | "불꽃" | "물" | "풀" | "전기" | "얼음" | "격투" | "독" | "땅" | "비행" | "에스퍼" | "벌레" | "바위" | "고스트" | "드래곤" | "악" | "강철" | "페어리" | undefined;
@@ -335,8 +333,6 @@ function resolveMirroredPhase(c: ActionCtx) {
   c.dropReactionRises = mirrorResult.dropReactionRises;
   c.restoredStatsSelfItemName = mirrorResult.restoredStatsSelfItemName;
   c.restoredStatsOpponentItemName = mirrorResult.restoredStatsOpponentItemName;
-  c.opportunistCopiedStats = mirrorResult.opportunistCopiedStats;
-  c.opportunistAbilityName = mirrorResult.opportunistAbilityName;
   c.opponentStatDrops = mirrorResult.opponentStatDrops;
   c.invertedTargetStages = mirrorResult.invertedTargetStages;
   c.addedTypeToTarget = mirrorResult.addedTypeToTarget;
@@ -1040,8 +1036,6 @@ function collectResult(c: ActionCtx) {
     changedOwnTypeAbilityName: c.changedOwnTypeAbilityName,
     ateGemItemName: c.ateGemItemName,
     balloonPoppedItemName: c.balloonPoppedItemName,
-    opportunistCopiedStats: c.opportunistCopiedStats,
-    opportunistAbilityName: c.opportunistAbilityName,
     electromorphosisEmpoweredAbilityName: c.electromorphosisEmpoweredAbilityName,
     fickleBeamEmpowered: c.fickleBeamEmpowered || undefined,
     tidyUpDone: c.tidyUpDone || undefined,

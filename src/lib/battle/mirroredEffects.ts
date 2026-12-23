@@ -11,8 +11,8 @@ import { getEffectiveness } from "@/lib/typeEffectiveness";
 import { isOwnMegaStone } from "@/lib/itemEffects";
 import { isOutOfReach } from "./hitChance";
 import { abilityOf, refreshMimicryTypes, transformBlocked } from "./state";
-import { applyMoveStatChanges, applyStageDelta, dropGains, gainsOf, withGains } from "@/lib/statStages";
-import { dropAccGains, applyMoveAccuracyEvasionChanges, applyMoveCritStageChanges } from "@/lib/accuracyCrit";
+import { applyMoveStatChanges, applyStageDelta, dropGains } from "@/lib/statStages";
+import { dropAccGains, withAccStage, applyMoveAccuracyEvasionChanges, applyMoveCritStageChanges } from "@/lib/accuracyCrit";
 import { inflictRestSleep, inflictStatus, isImmuneToStatus } from "@/lib/statusConditions";
 import { hasTrappedVolatile, hasVolatile, inflictVolatile } from "@/lib/volatileConditions";
 import { rankStageMultiplier } from "@/lib/battlePower";
@@ -145,8 +145,6 @@ interface MirroredCtx {
   dropReactionRises: DropReactionRise[];
   restoredStatsSelfItemName: string | undefined;
   restoredStatsOpponentItemName: string | undefined;
-  opportunistCopiedStats: { stat: BattleStatKey; delta: number; }[] | undefined;
-  opportunistAbilityName: string | undefined;
   opponentStatDrops: { stat: BattleStatKey | AccuracyEvasionKey; delta: number }[];
   invertedTargetStages: boolean;
   addedTypeToTarget: PokemonType | undefined;
@@ -365,7 +363,7 @@ function applyStatChanges(c: MirroredCtx) {
     userTypes: c.attacker.types,
     weather: statChangeWeather,
   });
-  c.defender.stages = c.opponentEffectsBlocked
+  c.defender.stages = c.opponentEffectsBlocked || isFainted(c.defender)
     ? c.defender.stages
     : applyMoveStatChanges(c.defender.stages, contraryMoveFor(statChangeMove, c.defender, c.defenderAbility), "opponent", {
         userTypes: c.attacker.types,
@@ -401,7 +399,7 @@ function applyStatChanges(c: MirroredCtx) {
 }
 
 /**
- * 명중률·회피율 랭크 변화 적용(8.3 B3·B8) — 8.3 D3-fix-52(검수 R1)에서 `opportunistAndAccuracyChanges`의 맨 앞에서 여기(자기 랭크 변화 직후)로 앞당겼다.
+ * 명중률·회피율 랭크 변화 적용(8.3 B3·B8) — 8.3 D3-fix-52(검수 R1)에서 `statDropAndAccuracyLines`의 맨 앞에서 여기(자기 랭크 변화 직후)로 앞당겼다.
  * 오기·승기가 명중·회피 하락도 세야 하는데, 반응 호출은 하양허브(그 안에서 5종만 복원)·편승 복사보다 **앞**이어야 하기 때문이다. 문구용 수집 루프는 제자리(직전 값은 `c.*AccuracyStagesBeforeChange`).
  */
 function applyAccuracyEvasionChanges(c: MirroredCtx) {
@@ -415,7 +413,7 @@ function applyAccuracyEvasionChanges(c: MirroredCtx) {
         userTypes: c.attacker.types,
       });
   const defenderAccuracyBeforeChange = c.defender.accuracyStages.accuracy;
-  c.defender.accuracyStages = c.opponentEffectsBlocked || !landed
+  c.defender.accuracyStages = c.opponentEffectsBlocked || !landed || isFainted(c.defender)
     ? c.defender.accuracyStages
     : applyMoveAccuracyEvasionChanges(c.defender.accuracyStages, contraryMoveFor(c.effectiveMove, c.defender, c.defenderAbility), "opponent", {
         userTypes: c.attacker.types,
@@ -494,51 +492,8 @@ function blockAndReflectStatDrops(c: MirroredCtx) {
   }
 }
 
-/** 편승 복사, 상대 랭크다운 결과 모으기, 명중률·회피율 변화 */
-function opportunistAndAccuracyChanges(c: MirroredCtx) {
-
-  // 편승(Opportunist): 이번 기술로 한쪽이 자신의 랭크를 올렸으면(위 statChanges·competitive·하양허브
-  // 후처리까지 전부 반영된 최종값 기준), 상대 쪽에 편승 특성이 있으면 그 상승분을 그대로 복사한다.
-  // 자기 자신의 상승은 복사 대상이 아니고, 복사 적용 시엔 복사자 쪽 심술꾸러기/클리어바디류를 존중한다.
-  function applyOpportunistCopy(
-    copier: BattleFighterState,
-    copierAbility: Ability | undefined,
-    riser: BattleFighterState,
-    riserBefore: StatStages,
-  ): { stat: BattleStatKey; delta: number }[] {
-    if (!copierAbility?.copiesOpponentStatBoosts) return [];
-    const copied: { stat: BattleStatKey; delta: number }[] = [];
-    for (const stat of Object.keys(riser.stages) as BattleStatKey[]) {
-      const gain = riser.stages[stat] - riserBefore[stat];
-      if (gain <= 0) continue;
-      const before = copier.stages[stat];
-      // 편승이 복사한 상승은 상대 흉내허브가 세지 않는다(Showdown onFoeAfterBoost: effect가 Opportunist면 무시) — 복사 전 누적으로 되돌린다
-      copier.stages = withGains(applyStageDelta(copier.stages, stat, contraryDelta(copier, gain)), gainsOf(copier.stages));
-      const applied = copier.stages[stat] - before;
-      if (applied !== 0) copied.push({ stat, delta: applied });
-    }
-    return copied;
-  }
-  const opportunistCopiedByDefender = applyOpportunistCopy(
-    c.defender,
-    c.defenderAbility,
-    c.attacker,
-    c.attackerStagesBeforeMoveChange,
-  );
-  const opportunistCopiedByAttacker = applyOpportunistCopy(
-    c.attacker,
-    c.attackerAbility,
-    c.defender,
-    c.defenderStagesBeforeMoveChange,
-  );
-  c.opportunistCopiedStats = opportunistCopiedByDefender.length > 0
-      ? opportunistCopiedByDefender
-      : opportunistCopiedByAttacker.length > 0
-        ? opportunistCopiedByAttacker
-        : undefined;
-  c.opportunistAbilityName = c.opportunistCopiedStats
-    ? (opportunistCopiedByDefender.length > 0 ? c.defenderAbility : c.attackerAbility)?.name
-    : undefined;
+/** 상대 랭크다운 결과 모으기, 명중률·회피율 변화 */
+function statDropAndAccuracyLines(c: MirroredCtx) {
 
   // 상대 랭크다운 결과 문구용(§1 C-6): 이 기술이 실제로 상대 랭크를 내린 것만 모은다. 최종
   // defender.stages 기준이라 클리어바디로 막혔거나 미러아머로 반사됐거나 하양허브로 되돌아간
@@ -1490,7 +1445,7 @@ function miscMoveEffects(c: MirroredCtx) {
       if (stat === "accuracy" || stat === "evasion") {
         const before = c.attacker.accuracyStages[stat];
         const after = Math.max(-6, Math.min(6, before + contraryDelta(c.attacker, c.effectiveMove.raisesRandomStat)));
-        c.attacker.accuracyStages = { ...c.attacker.accuracyStages, [stat]: after };
+        c.attacker.accuracyStages = withAccStage(c.attacker.accuracyStages, stat, after);
         c.acupressureRaised = { stat, delta: after - before };
       } else {
         const before = c.attacker.stages[stat];
@@ -2004,7 +1959,7 @@ function collectResult(c: MirroredCtx) {
     [c.attackerItem, c.defenderItem] = [c.defenderItem, c.attackerItem];
   }
   return {
-    defenderAbility: c.defenderAbility, attacker: c.attacker, defender: c.defender, attackerAbility: c.attackerAbility, attackerItem: c.attackerItem, defenderItem: c.defenderItem, abilityInflictedStatusOnAttacker: c.abilityInflictedStatusOnAttacker, abilityInflictedStatusAbilityName: c.abilityInflictedStatusAbilityName, statusCureBerryItemName: c.statusCureBerryItemName, mentalMoveBlockedByAbilityName: c.mentalMoveBlockedByAbilityName, syncAttackerCuredItemName: c.syncAttackerCuredItemName, bouncedMoveName: c.bouncedMoveName, bounceUserBlock: c.bounceUserBlock, bouncedByAbilityName: c.bouncedByAbilityName, secondaryBlockedByAbilityName: c.secondaryBlockedByAbilityName, berryEatFailed: c.berryEatFailed, stuffCheeksBerryHeal: c.stuffCheeksBerryHeal, stuffCheeksBerryName: c.stuffCheeksBerryName, costHpFailed: c.costHpFailed, costStatsMaxed: c.costStatsMaxed, soulBeatHpCost: c.soulBeatHpCost, selfStatRises: c.selfStatRises, selfStatsAtMax: c.selfStatsAtMax, selfStatDrops: c.selfStatDrops, reflectedStatDropAbilityName: c.reflectedStatDropAbilityName, reflectedStatDrops: c.reflectedStatDrops, targetStatChanged: c.targetStatChanged, targetMirrorArmor: c.targetMirrorArmor, dropReactionRises: c.dropReactionRises, restoredStatsSelfItemName: c.restoredStatsSelfItemName, restoredStatsOpponentItemName: c.restoredStatsOpponentItemName, opportunistCopiedStats: c.opportunistCopiedStats, opportunistAbilityName: c.opportunistAbilityName, opponentStatDrops: c.opponentStatDrops, invertedTargetStages: c.invertedTargetStages, addedTypeToTarget: c.addedTypeToTarget, overwroteTargetType: c.overwroteTargetType, targetMoveTypeOverride: c.targetMoveTypeOverride, inflictedStatus: c.inflictedStatus, statusInflictFailed: c.statusInflictFailed, statusBlocked: c.statusBlocked,  curedStatus: c.curedStatus, curedStatusTarget: c.curedStatusTarget, inflictedVolatile: c.inflictedVolatile, reinflictedAfterBerry: c.reinflictedAfterBerry, tidyUpDone: c.tidyUpDone, spinCleared: c.spinCleared, courtChangeDone: c.courtChangeDone, courtChangeFailed: c.courtChangeFailed, defogFieldCleared: c.defogFieldCleared, revivedPartyName: c.revivedPartyName, reviveFailed: c.reviveFailed, saltCureApplied: c.saltCureApplied, balloonPoppedItemName: c.balloonPoppedItemName, octolockApplied: c.octolockApplied, jawLockApplied: c.jawLockApplied, selfWokeBeforeMove: c.selfWokeBeforeMove, restSlept: c.restSlept, healedAmount: c.healedAmount, healedTarget: c.healedTarget, averagedDefensesMoveName: c.averagedDefensesMoveName, swappedSpeedMoveName: c.swappedSpeedMoveName, transformedIntoName: c.transformedIntoName, transformFailed: c.transformFailed, instructFailed: c.instructFailed, instructedMoveId: c.instructedMoveId, regenSetFailed: c.regenSetFailed, leechSeedSetFailed: c.leechSeedSetFailed, leechSeedBlockedByGrass: c.leechSeedBlockedByGrass, curseHpCost: c.curseHpCost, curseSetFailed: c.curseSetFailed, abilitySwappedTargetToName: c.abilitySwappedTargetToName, abilitySwapFailed: c.abilitySwapFailed, substituteSetFailed: c.substituteSetFailed, shedTailFailed: c.shedTailFailed, shedTailSucceeded: c.shedTailSucceeded, setDisabledMoveName: c.setDisabledMoveName, disableSetFailed: c.disableSetFailed, setEncoreMoveName: c.setEncoreMoveName, encoreSetFailed: c.encoreSetFailed, swappedStatsMoveName: c.swappedStatsMoveName, swappedStagesMoveName: c.swappedStagesMoveName, protectSucceeded: c.protectSucceeded, protectFailed: c.protectFailed, protectStanceEntered: c.protectStanceEntered, fieldSetFailed: c.fieldSetFailed, stealthRockSetForSide: c.stealthRockSetForSide, spikesSetForSide: c.spikesSetForSide, toxicSpikesSetForSide: c.toxicSpikesSetForSide, stickyWebSetForSide: c.stickyWebSetForSide, hazardSetFailed: c.hazardSetFailed, swappedItems: c.swappedItems, itemSwapFailed: c.itemSwapFailed, painSplitHp: c.painSplitHp, stockpileHealFailed: c.stockpileHealFailed, recycledItemName: c.recycledItemName, recycleFailed: c.recycleFailed, copiedStagesFromName: c.copiedStagesFromName, averagedAttacksMoveName: c.averagedAttacksMoveName, spitePp: c.spitePp, spiteFailed: c.spiteFailed, acupressureRaised: c.acupressureRaised, acupressureFailed: c.acupressureFailed, volatileBlockedByAbility: c.volatileBlockedByAbility, abilityChange: c.abilityChange, abilityChangeFailed: c.abilityChangeFailed, copiedTypes: c.copiedTypes, changedUserType: c.changedUserType, typeChangeFailed: c.typeChangeFailed, smackedDownTarget: c.smackedDownTarget, meltedItemName: c.meltedItemName, meltFailed: c.meltFailed, itemEffect: c.itemEffect, targetStagesReset: c.targetStagesReset, magneticFluxFailed: c.magneticFluxFailed, partyStatusCuredCount: c.partyStatusCuredCount, teaTime: c.teaTime, teaTimeFailed: c.teaTimeFailed, liquidOozeDamage: c.liquidOozeDamage, liquidOozeAbilityName: c.liquidOozeAbilityName, itemRecoilDamage: c.itemRecoilDamage, itemRecoilItemName: c.itemRecoilItemName, strengthSapFailed: c.strengthSapFailed,
+    defenderAbility: c.defenderAbility, attacker: c.attacker, defender: c.defender, attackerAbility: c.attackerAbility, attackerItem: c.attackerItem, defenderItem: c.defenderItem, abilityInflictedStatusOnAttacker: c.abilityInflictedStatusOnAttacker, abilityInflictedStatusAbilityName: c.abilityInflictedStatusAbilityName, statusCureBerryItemName: c.statusCureBerryItemName, mentalMoveBlockedByAbilityName: c.mentalMoveBlockedByAbilityName, syncAttackerCuredItemName: c.syncAttackerCuredItemName, bouncedMoveName: c.bouncedMoveName, bounceUserBlock: c.bounceUserBlock, bouncedByAbilityName: c.bouncedByAbilityName, secondaryBlockedByAbilityName: c.secondaryBlockedByAbilityName, berryEatFailed: c.berryEatFailed, stuffCheeksBerryHeal: c.stuffCheeksBerryHeal, stuffCheeksBerryName: c.stuffCheeksBerryName, costHpFailed: c.costHpFailed, costStatsMaxed: c.costStatsMaxed, soulBeatHpCost: c.soulBeatHpCost, selfStatRises: c.selfStatRises, selfStatsAtMax: c.selfStatsAtMax, selfStatDrops: c.selfStatDrops, reflectedStatDropAbilityName: c.reflectedStatDropAbilityName, reflectedStatDrops: c.reflectedStatDrops, targetStatChanged: c.targetStatChanged, targetMirrorArmor: c.targetMirrorArmor, dropReactionRises: c.dropReactionRises, restoredStatsSelfItemName: c.restoredStatsSelfItemName, restoredStatsOpponentItemName: c.restoredStatsOpponentItemName, opponentStatDrops: c.opponentStatDrops, invertedTargetStages: c.invertedTargetStages, addedTypeToTarget: c.addedTypeToTarget, overwroteTargetType: c.overwroteTargetType, targetMoveTypeOverride: c.targetMoveTypeOverride, inflictedStatus: c.inflictedStatus, statusInflictFailed: c.statusInflictFailed, statusBlocked: c.statusBlocked,  curedStatus: c.curedStatus, curedStatusTarget: c.curedStatusTarget, inflictedVolatile: c.inflictedVolatile, reinflictedAfterBerry: c.reinflictedAfterBerry, tidyUpDone: c.tidyUpDone, spinCleared: c.spinCleared, courtChangeDone: c.courtChangeDone, courtChangeFailed: c.courtChangeFailed, defogFieldCleared: c.defogFieldCleared, revivedPartyName: c.revivedPartyName, reviveFailed: c.reviveFailed, saltCureApplied: c.saltCureApplied, balloonPoppedItemName: c.balloonPoppedItemName, octolockApplied: c.octolockApplied, jawLockApplied: c.jawLockApplied, selfWokeBeforeMove: c.selfWokeBeforeMove, restSlept: c.restSlept, healedAmount: c.healedAmount, healedTarget: c.healedTarget, averagedDefensesMoveName: c.averagedDefensesMoveName, swappedSpeedMoveName: c.swappedSpeedMoveName, transformedIntoName: c.transformedIntoName, transformFailed: c.transformFailed, instructFailed: c.instructFailed, instructedMoveId: c.instructedMoveId, regenSetFailed: c.regenSetFailed, leechSeedSetFailed: c.leechSeedSetFailed, leechSeedBlockedByGrass: c.leechSeedBlockedByGrass, curseHpCost: c.curseHpCost, curseSetFailed: c.curseSetFailed, abilitySwappedTargetToName: c.abilitySwappedTargetToName, abilitySwapFailed: c.abilitySwapFailed, substituteSetFailed: c.substituteSetFailed, shedTailFailed: c.shedTailFailed, shedTailSucceeded: c.shedTailSucceeded, setDisabledMoveName: c.setDisabledMoveName, disableSetFailed: c.disableSetFailed, setEncoreMoveName: c.setEncoreMoveName, encoreSetFailed: c.encoreSetFailed, swappedStatsMoveName: c.swappedStatsMoveName, swappedStagesMoveName: c.swappedStagesMoveName, protectSucceeded: c.protectSucceeded, protectFailed: c.protectFailed, protectStanceEntered: c.protectStanceEntered, fieldSetFailed: c.fieldSetFailed, stealthRockSetForSide: c.stealthRockSetForSide, spikesSetForSide: c.spikesSetForSide, toxicSpikesSetForSide: c.toxicSpikesSetForSide, stickyWebSetForSide: c.stickyWebSetForSide, hazardSetFailed: c.hazardSetFailed, swappedItems: c.swappedItems, itemSwapFailed: c.itemSwapFailed, painSplitHp: c.painSplitHp, stockpileHealFailed: c.stockpileHealFailed, recycledItemName: c.recycledItemName, recycleFailed: c.recycleFailed, copiedStagesFromName: c.copiedStagesFromName, averagedAttacksMoveName: c.averagedAttacksMoveName, spitePp: c.spitePp, spiteFailed: c.spiteFailed, acupressureRaised: c.acupressureRaised, acupressureFailed: c.acupressureFailed, volatileBlockedByAbility: c.volatileBlockedByAbility, abilityChange: c.abilityChange, abilityChangeFailed: c.abilityChangeFailed, copiedTypes: c.copiedTypes, changedUserType: c.changedUserType, typeChangeFailed: c.typeChangeFailed, smackedDownTarget: c.smackedDownTarget, meltedItemName: c.meltedItemName, meltFailed: c.meltFailed, itemEffect: c.itemEffect, targetStagesReset: c.targetStagesReset, magneticFluxFailed: c.magneticFluxFailed, partyStatusCuredCount: c.partyStatusCuredCount, teaTime: c.teaTime, teaTimeFailed: c.teaTimeFailed, liquidOozeDamage: c.liquidOozeDamage, liquidOozeAbilityName: c.liquidOozeAbilityName, itemRecoilDamage: c.itemRecoilDamage, itemRecoilItemName: c.itemRecoilItemName, strengthSapFailed: c.strengthSapFailed,
   };
 }
 
@@ -2102,7 +2057,7 @@ export function resolveMirroredMoveEffects(input: MirroredMoveEffectsInput) {
   eatBerriesAndPayHp(c);
   applyStatChanges(c);
   blockAndReflectStatDrops(c);
-  opportunistAndAccuracyChanges(c);
+  statDropAndAccuracyLines(c);
   resetAndTypeChanges(c);
   inflictStatuses(c);
   statusCureAndVolatile(c);
