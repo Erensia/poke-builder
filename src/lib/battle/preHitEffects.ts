@@ -732,6 +732,7 @@ function handleChargeAndCopyMoves(c: PreHitCtx) {
   // 6.3 B2 미래예지: 데미지 없이 상대 편에 공격을 예약한다(이미 예약돼 있으면 실패). 2턴 뒤 턴 종료에 finishTurn이 때린다.
   if (c.move.delayedAttackTurns) {
     const side = sideOf(c.state, c.defenderKey);
+    recordMoveUse(c, c.move); // 예약 턴도 메트로놈 연속 기록에 남는다(Showdown TryMove, 8.6 A2)
     const failed = !!side.futureSight;
     if (!failed) {
       side.futureSight = { turnsRemaining: c.move.delayedAttackTurns + 1, move: c.move, sourceIndex: sideOf(c.state, c.actorKey).activeIndex };
@@ -1216,9 +1217,11 @@ function applyConditionalPower(c: PreHitCtx) {
 function recordMoveUse(c: PreHitCtx, move: Move) {
 
   // 메트로놈(연속 같은 기술 위력 증가)용 스트릭 갱신 — 여기까지 왔다는 건 앞의 모든 행동방해
-  // 판정(상태이상/풀죽음/반동/혼란/차지 등)을 통과해서 실제로 이 기술을 쓴다는 뜻이라, 명중 여부와
-  // 무관하게 여기서 갱신한다(본가 규칙 — 빗나가도 스트릭은 유지되고, 다른 기술을 쓰면 끊긴다).
-  c.attacker.lastMoveStreak = c.attacker.streakMoveId === move.id ? (c.attacker.lastMoveStreak ?? 1) + 1 : 1;
+  // 판정(상태이상/풀죽음/반동/혼란/차지 등)을 통과해서 실제로 이 기술을 쓴다는 뜻이다. 다른 기술을 쓰거나 직전 행동이
+  // 성공이 아니면(streakBroken: 빗나감·방어·무효·행동불능 등) 끊기고, 2턴 기술의 공격 턴은 직전 결과와 상관없이 이어진다(8.6 A2).
+  const same = c.attacker.streakMoveId === move.id;
+  const releasing = c.releasingCharge;
+  c.attacker.lastMoveStreak = same && (releasing || !c.attacker.streakBroken) ? (c.attacker.lastMoveStreak ?? 1) + 1 : releasing ? 2 : 1;
   c.attacker.streakMoveId = move.id;
   if (move.id !== STRUGGLE_MOVE.id) c.state.lastMoveUsedId = move.id;
 

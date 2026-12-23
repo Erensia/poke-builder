@@ -8,6 +8,7 @@ import { buildTurnOrderActor, itemsSuppressedByRoom, orderBySpeed, quickFirstCha
 import { STRUGGLE_MOVE, SWITCH_PASS_MOVE_ID, activeWeather, applyForecastForm, cloneSide, consumeItem, hasLivingReserve, isFainted, isForcedSwitchBlocked, isSideWiped, opponentKey, sideOf, type BattleState } from "./state";
 import { applyMegaEvolution, finishEntryBundle, forceRandomSwitch, hazardField, isTrappedFromSwitching, performSwitch, runEntryEffects, settleMirrorHerb } from "./switching";
 import { resolveAction } from "./resolveAction";
+import { actionFailed } from "./moveFailure";
 import { finishTurn } from "./finishTurn";
 import { refreshUproar, updateRampage } from "./rampage";
 import { forcedLockedAction } from "./lockedAction";
@@ -619,6 +620,8 @@ function runActionPhase(ctx: RunTurnContext): RunTurnOutcome | RunTurnPaused {
     if (next.instructed) action.instructed = true;
     if (action.instructedMoveId) ctx.instructedNext = { key: opponentKey(key), move: getMove(action.instructedMoveId)! };
     actions.push(action);
+    // 8.6 A2: 메트로놈 연속 기록 — 행동 직후에 적는다(finishTurn은 위장 중인 조로아크의 행동을 못 찾는다)
+    state[key].streakBroken = action.blockedReason !== undefined || action.blockedByProtectMoveName !== undefined || actionFailed(action);
     overrideEncoredPending(ctx, key, action);
     // 난동(ver.1.9): 시작·이어가기·끝나면 혼란 / 소란이면 잠든 포켓몬 깨움
     updateRampage(state, key, action, random);

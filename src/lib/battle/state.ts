@@ -135,6 +135,8 @@ export interface BattleFighterState {
   lastMoveStreak?: number;
   /** 메트로놈 도구 연속 판정용 — 실제로 나간 기술(잠꼬대·흉내쟁이가 부른 기술) id. lastMoveId는 고른 기술이다(8.3 D3-fix-101) */
   streakMoveId?: string;
+  /** 직전 턴 행동이 성공이 아니었다 — 메트로놈 연속 횟수를 끊는다(8.6 A2, Showdown moveLastTurnResult) */
+  streakBroken?: boolean;
   /** 비축하기(Stockpile) 스택(0~3). 토해내기가 위력·랭크 소비에 쓴다. */
   stockpileCount?: number;
   /** 비축하기로 방어·특방이 실제로 바뀐 횟수(Showdown stockpile effectState.def/spd, Gen 7+). 되돌릴 때 이 횟수만큼 −1을 특성 보정과 함께 건다(8.3 D3-fix-113) */
