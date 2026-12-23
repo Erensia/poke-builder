@@ -1135,11 +1135,11 @@ function redCardDragsAttacker(c: HitCtx): boolean {
 
 function applyRecoilAndDrain(c: HitCtx) {
 
-  // 발버둥 반동: 필중이라 항상 이 지점까지 오고, 명중/기절 여부와 무관하게 사용자가
-  // 최대 HP의 1/4만큼 반동 데미지를 입는다 (상대 데미지와는 별개 계산).
+  // 발버둥 반동(Showdown struggleRecoil): 사용자가 최대 HP의 1/4(반올림)을 입는다(상대 데미지와는 별개 계산).
+  // 방어류에 막히면 없고, 접촉 반응(까칠한피부 등)으로 먼저 쓰러졌으면 주지 않는다(8.6 A1).
   c.selfDamage = 0;
-  if (c.move.id === STRUGGLE_MOVE.id) {
-    c.selfDamage = Math.floor(c.attacker.maxHp / 4);
+  if (c.move.id === STRUGGLE_MOVE.id && !c.blockedByProtect && !isFainted(c.attacker)) {
+    c.selfDamage = Math.round(c.attacker.maxHp / 4);
     c.attacker.currentHp = Math.max(0, c.attacker.currentHp - c.selfDamage);
   }
 

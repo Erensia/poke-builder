@@ -89,6 +89,7 @@ export const STRUGGLE_MOVE: Move = {
   accuracy: null,
   pp: 1,
   priority: 0,
+  makesContact: true,
   effect: "사용할 수 있는 기술이 없을 때 자동으로 사용된다. 필중이며, 사용자는 최대 HP의 1/4만큼 반동 데미지를 입는다.",
 };
 
