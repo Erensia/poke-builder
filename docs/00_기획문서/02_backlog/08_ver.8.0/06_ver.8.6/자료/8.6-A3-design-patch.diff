@@ -1,0 +1,113 @@
+diff --git a/src/lib/battle/mirroredEffects.ts b/src/lib/battle/mirroredEffects.ts
+index 355f817..e5cb8d5 100644
+--- a/src/lib/battle/mirroredEffects.ts
++++ b/src/lib/battle/mirroredEffects.ts
+@@ -49,6 +49,7 @@ interface MirroredMoveEffectsInput {
+   defenderMove: Move;
+   actorKey: FighterKey;
+   defenderBerriesBlocked: boolean;
++  defenderOutOfReach: boolean;
+   attackerBerriesBlocked: boolean;
+   blockedByProtect: boolean;
+   /** 이 행동에서 쓴 타입 젬 — 쓴 행동에서는 도구를 못 훔친다(Showdown covet: source.volatiles.gem) */
+@@ -90,6 +91,7 @@ interface MirroredCtx {
+   defenderMove: Move;
+   actorKey: FighterKey;
+   defenderBerriesBlocked: boolean;
++  defenderOutOfReach: boolean;
+   attackerBerriesBlocked: boolean;
+   blockedByProtect: boolean;
+   /** 이 행동에서 쓴 타입 젬 — 쓴 행동에서는 도구를 못 훔친다(Showdown covet: source.volatiles.gem) */
+@@ -278,7 +280,7 @@ function eatBerriesAndPayHp(c: MirroredCtx) {
+       consumeItem(f);
+       return result;
+     };
+-    c.teaTime = { self: eat(c.attacker, c.attackerItem), opponent: eat(c.defender, c.defenderItem) };
++    c.teaTime = { self: eat(c.attacker, c.attackerItem), opponent: c.defenderOutOfReach ? undefined : eat(c.defender, c.defenderItem) };
+     if (!c.teaTime.self && !c.teaTime.opponent) {
+       c.teaTime = undefined;
+       c.teaTimeFailed = true;
+@@ -2011,6 +2013,7 @@ export function resolveMirroredMoveEffects(input: MirroredMoveEffectsInput) {
+   const c = {} as MirroredCtx;
+ 
+   c.destinyBondWasArmed = input.destinyBondWasArmed;
++  c.defenderOutOfReach = input.defenderOutOfReach;
+   c.liquidOozeDamage = 0;
+   c.liquidOozeAbilityName = undefined;
+   c.itemRecoilDamage = 0;
+diff --git a/src/lib/battle/preHitEffects.ts b/src/lib/battle/preHitEffects.ts
+index 751561e..2bc4454 100644
+--- a/src/lib/battle/preHitEffects.ts
++++ b/src/lib/battle/preHitEffects.ts
+@@ -116,6 +116,7 @@ interface PreHitCtx {
+   perHitChance: number | null;
+   defenderHideType: ChargeHideType | undefined;
+   evadedByCharge: boolean;
++  defenderOutOfReach: boolean;
+   dodgedByItemName?: string;
+   hit: boolean;
+   selfDamageOnUse: number;
+@@ -1345,10 +1346,13 @@ function rollHit(c: PreHitCtx) {
+   // 단, 상대를 겨냥하지 않는 기술(칼춤·방어·광합성 등 자기 대상)은 애초에 "빗나갈" 대상이 아니라서
+   // 무적과 무관하게 정상 발동한다(§1 E-1 버그 수정).
+   c.defenderHideType = c.defender.chargingMoveId ? getMove(c.defender.chargingMoveId)?.chargeHideType : undefined;
+-  c.evadedByCharge = !!c.defenderHideType &&
+-    !(c.effectiveMove.bypassesHiding ?? []).includes(c.defenderHideType) &&
++  // 노가드(어느 쪽이든)·록온은 숨은 상대에게도 닿는다
++  c.defenderOutOfReach = !!c.defenderHideType &&
++    !c.attackerAbility?.alwaysHits && !c.defenderAbility?.alwaysHits && !hasVolatile(c.attacker.volatile, "lockOn");
++  c.evadedByCharge = c.defenderOutOfReach &&
++    !(c.effectiveMove.bypassesHiding ?? []).includes(c.defenderHideType!) &&
+     !toxicNeverMisses(c.attacker, c.effectiveMove) &&
+-    isOpponentTargetingMove(c.effectiveMove);
++    targetsFoePokemon(c.effectiveMove, c.attacker);
+ 
+   // 대검돌격: 방어측이 이 상태면(직전에 대검돌격을 쓴 뒤 아직 다음 행동 전) 그를 겨냥한
+   // 기술의 명중 굴림을 건너뛴다(반드시 명중). 무적(evadedByCharge)은 그대로 존중한다.
+@@ -1508,7 +1512,7 @@ function applyProtectReactions(c: PreHitCtx) {
+ /** 결과를 모아 돌려준다 */
+ function collectResult(c: PreHitCtx) {
+   return {
+-    move: c.move, chargeStatRises: c.chargeStatRises, defenderKey: c.defenderKey, attacker: c.attacker, defender: c.defender, defenderHpAtActionStart: c.defenderHpAtActionStart, actorPokemonId: c.actorPokemonId, defenderPokemonId: c.defenderPokemonId, attackerAbility: c.attackerAbility, defenderAbility: c.defenderAbility, attackerBerriesBlocked: c.attackerBerriesBlocked, defenderBerriesBlocked: c.defenderBerriesBlocked, attackerItemIdBeforeAction: c.attackerItemIdBeforeAction, defenderItemIdBeforeAction: c.defenderItemIdBeforeAction, leppaRestoredPpItemName: c.leppaRestoredPpItemName, stanceChange: c.stanceChange, pressureExtraPpAbilityName: c.pressureExtraPpAbilityName, selfCuredStatus: c.selfCuredStatus, sleepTalkCalledMoveName: c.sleepTalkCalledMoveName, copycatCalledMoveName: c.copycatCalledMoveName, ohkoBlockedByAbilityName: c.ohkoBlockedByAbilityName, ohkoImmune: c.ohkoImmune, flungItemId: c.flungItemId, attackerItem: c.attackerItem, defenderItem: c.defenderItem, blockedByGoodAsGold: c.blockedByGoodAsGold, blockedBySubstitute: c.blockedBySubstitute, blockedByPowderImmunity: c.blockedByPowderImmunity, unseenFistPiercing: c.unseenFistPiercing, blockedByProtect: c.blockedByProtect, blockedByProtectMoveName: c.blockedByProtectMoveName, soundproofBlockedByAbilityName: c.soundproofBlockedByAbilityName, powderBlockedByAbilityName: c.powderBlockedByAbilityName, bulletproofBlockedByAbilityName: c.bulletproofBlockedByAbilityName, opponentEffectsBlocked: c.opponentEffectsBlocked, bouncedByMagicMirror: c.bouncedByMagicMirror, shellSideArmCategory: c.shellSideArmCategory, abilityOffenseMultiplier: c.abilityOffenseMultiplier, statOffenseMultiplier: c.statOffenseMultiplier, abilityDefenseMultiplier: c.abilityDefenseMultiplier, finalDefenseMultiplier: c.finalDefenseMultiplier, stabMultiplier: c.stabMultiplier, typeEffectiveness: c.typeEffectiveness, effectiveMove: c.effectiveMove, sheerForceAbilityName: c.sheerForceAbilityName, fickleBeamEmpowered: c.fickleBeamEmpowered, electromorphosisEmpoweredAbilityName: c.electromorphosisEmpoweredAbilityName, ownMoveTypeBoostMultiplier: c.ownMoveTypeBoostMultiplier, rivalryMultiplier: c.rivalryMultiplier, changedOwnTypeTo: c.changedOwnTypeTo, changedOwnTypeAbilityName: c.changedOwnTypeAbilityName, gemMultiplier: c.gemMultiplier, ateGemItemName: c.ateGemItemName, hitChance: c.hitChance, perHitChance: c.perHitChance, defenderHideType: c.defenderHideType, evadedByCharge: c.evadedByCharge, hit: c.hit, selfDamageOnUse: c.selfDamageOnUse, selfDamageHpLost: c.selfDamageHpLost, abilityAbsorbedMoveType: c.abilityAbsorbedMoveType, abilityAbsorbAbilityName: c.abilityAbsorbAbilityName, abilityAbsorbHealAmount: c.abilityAbsorbHealAmount, protectContactPenaltyMoveName: c.protectContactPenaltyMoveName, brokeProtectMoveName: c.brokeProtectMoveName, protectContactDamage: c.protectContactDamage, protectContactInflictedStatus: c.protectContactInflictedStatus,
++    move: c.move, chargeStatRises: c.chargeStatRises, defenderKey: c.defenderKey, attacker: c.attacker, defender: c.defender, defenderHpAtActionStart: c.defenderHpAtActionStart, actorPokemonId: c.actorPokemonId, defenderPokemonId: c.defenderPokemonId, attackerAbility: c.attackerAbility, defenderAbility: c.defenderAbility, attackerBerriesBlocked: c.attackerBerriesBlocked, defenderBerriesBlocked: c.defenderBerriesBlocked, attackerItemIdBeforeAction: c.attackerItemIdBeforeAction, defenderItemIdBeforeAction: c.defenderItemIdBeforeAction, leppaRestoredPpItemName: c.leppaRestoredPpItemName, stanceChange: c.stanceChange, pressureExtraPpAbilityName: c.pressureExtraPpAbilityName, selfCuredStatus: c.selfCuredStatus, sleepTalkCalledMoveName: c.sleepTalkCalledMoveName, copycatCalledMoveName: c.copycatCalledMoveName, ohkoBlockedByAbilityName: c.ohkoBlockedByAbilityName, ohkoImmune: c.ohkoImmune, flungItemId: c.flungItemId, attackerItem: c.attackerItem, defenderItem: c.defenderItem, blockedByGoodAsGold: c.blockedByGoodAsGold, blockedBySubstitute: c.blockedBySubstitute, blockedByPowderImmunity: c.blockedByPowderImmunity, unseenFistPiercing: c.unseenFistPiercing, blockedByProtect: c.blockedByProtect, blockedByProtectMoveName: c.blockedByProtectMoveName, soundproofBlockedByAbilityName: c.soundproofBlockedByAbilityName, powderBlockedByAbilityName: c.powderBlockedByAbilityName, bulletproofBlockedByAbilityName: c.bulletproofBlockedByAbilityName, opponentEffectsBlocked: c.opponentEffectsBlocked, bouncedByMagicMirror: c.bouncedByMagicMirror, shellSideArmCategory: c.shellSideArmCategory, abilityOffenseMultiplier: c.abilityOffenseMultiplier, statOffenseMultiplier: c.statOffenseMultiplier, abilityDefenseMultiplier: c.abilityDefenseMultiplier, finalDefenseMultiplier: c.finalDefenseMultiplier, stabMultiplier: c.stabMultiplier, typeEffectiveness: c.typeEffectiveness, effectiveMove: c.effectiveMove, sheerForceAbilityName: c.sheerForceAbilityName, fickleBeamEmpowered: c.fickleBeamEmpowered, electromorphosisEmpoweredAbilityName: c.electromorphosisEmpoweredAbilityName, ownMoveTypeBoostMultiplier: c.ownMoveTypeBoostMultiplier, rivalryMultiplier: c.rivalryMultiplier, changedOwnTypeTo: c.changedOwnTypeTo, changedOwnTypeAbilityName: c.changedOwnTypeAbilityName, gemMultiplier: c.gemMultiplier, ateGemItemName: c.ateGemItemName, hitChance: c.hitChance, perHitChance: c.perHitChance, defenderHideType: c.defenderHideType, evadedByCharge: c.evadedByCharge, defenderOutOfReach: c.defenderOutOfReach, hit: c.hit, selfDamageOnUse: c.selfDamageOnUse, selfDamageHpLost: c.selfDamageHpLost, abilityAbsorbedMoveType: c.abilityAbsorbedMoveType, abilityAbsorbAbilityName: c.abilityAbsorbAbilityName, abilityAbsorbHealAmount: c.abilityAbsorbHealAmount, protectContactPenaltyMoveName: c.protectContactPenaltyMoveName, brokeProtectMoveName: c.brokeProtectMoveName, protectContactDamage: c.protectContactDamage, protectContactInflictedStatus: c.protectContactInflictedStatus,
+   };
+ }
+ 
+diff --git a/src/lib/battle/resolveAction.ts b/src/lib/battle/resolveAction.ts
+index fac60c7..f311a0f 100644
+--- a/src/lib/battle/resolveAction.ts
++++ b/src/lib/battle/resolveAction.ts
+@@ -46,6 +46,7 @@ interface ActionCtx {
+   defenderAbility: Ability | undefined;
+   attackerBerriesBlocked: boolean;
+   defenderBerriesBlocked: boolean;
++  defenderOutOfReach: boolean;
+   attackerItemIdBeforeAction: string | null;
+   defenderItemIdBeforeAction: string | null;
+   /** 곡예(8.3 D3-fix-9): 행동 시작 때 이미 켜져 있었는가 — consumeItem이 행동 도중 먼저 켜므로 "이번 행동에서 새로 켜졌는가"(로그)는 이 값으로 가른다 */
+@@ -312,7 +313,7 @@ function resolveMirroredPhase(c: ActionCtx) {
+   // 부자유친·연속기가 대타를 깨고 본체 타가 이어졌으면(마지막 타가 본체) 상대 방향 효과·도구 효과는 그 타에 붙는다 — 대타 차단을 풀어 넘긴다(Showdown 타마다 spreadMoveHit, 8.3 D3-fix-115).
+   // 단일 대상이라 본체 타가 있었다면 대타 외 차단(방어·황금몸·가루·방음·방탄·면역)은 성립할 수 없다.
+   const mirrorResult = resolveMirroredMoveEffects({
+-    abilityLoweredAttackerDropCount: c.abilityLoweredAttackerDropCount, bouncedByMagicMirror: c.bouncedByMagicMirror, destinyBondWasArmed: c.destinyBondWasArmed, instructed: c.instructed, move: c.move, effectiveMove: c.effectiveMove, opponentEffectsBlocked: c.opponentEffectsBlocked && !c.bodyHitAfterSubstitute, random: c.random, state: c.state, hit: c.hit, movesSecond: c.movesSecond, defenderKey: c.defenderKey, damage: c.damage, hitSubstitute: c.hitSubstitute && !c.bodyHitAfterSubstitute, bodyHitAfterSubstitute: c.bodyHitAfterSubstitute, bodyHitCount: c.bodyHitCount, defenderMove: c.defenderMove, actorKey: c.actorKey, defenderBerriesBlocked: c.defenderBerriesBlocked, attackerBerriesBlocked: c.attackerBerriesBlocked, blockedByProtect: c.blockedByProtect, ateGemItemName: c.ateGemItemName, sheerForceAbilityName: c.sheerForceAbilityName, isDamaging: c.isDamaging, selfCuredStatus: c.selfCuredStatus, terrainSeedMessages: c.terrainSeedMessages, defenderAbility: c.defenderAbility, attacker: c.attacker, defender: c.defender, attackerAbility: c.attackerAbility, attackerItem: c.attackerItem, defenderItem: c.defenderItem, abilityInflictedStatusOnAttacker: c.abilityInflictedStatusOnAttacker, abilityInflictedStatusAbilityName: c.abilityInflictedStatusAbilityName, statusCureBerryItemName: c.statusCureBerryItemName, mentalMoveBlockedByAbilityName: c.mentalMoveBlockedByAbilityName,
++    abilityLoweredAttackerDropCount: c.abilityLoweredAttackerDropCount, bouncedByMagicMirror: c.bouncedByMagicMirror, destinyBondWasArmed: c.destinyBondWasArmed, instructed: c.instructed, move: c.move, effectiveMove: c.effectiveMove, opponentEffectsBlocked: c.opponentEffectsBlocked && !c.bodyHitAfterSubstitute, random: c.random, state: c.state, hit: c.hit, movesSecond: c.movesSecond, defenderKey: c.defenderKey, damage: c.damage, hitSubstitute: c.hitSubstitute && !c.bodyHitAfterSubstitute, bodyHitAfterSubstitute: c.bodyHitAfterSubstitute, bodyHitCount: c.bodyHitCount, defenderMove: c.defenderMove, actorKey: c.actorKey, defenderOutOfReach: c.defenderOutOfReach, defenderBerriesBlocked: c.defenderBerriesBlocked, attackerBerriesBlocked: c.attackerBerriesBlocked, blockedByProtect: c.blockedByProtect, ateGemItemName: c.ateGemItemName, sheerForceAbilityName: c.sheerForceAbilityName, isDamaging: c.isDamaging, selfCuredStatus: c.selfCuredStatus, terrainSeedMessages: c.terrainSeedMessages, defenderAbility: c.defenderAbility, attacker: c.attacker, defender: c.defender, attackerAbility: c.attackerAbility, attackerItem: c.attackerItem, defenderItem: c.defenderItem, abilityInflictedStatusOnAttacker: c.abilityInflictedStatusOnAttacker, abilityInflictedStatusAbilityName: c.abilityInflictedStatusAbilityName, statusCureBerryItemName: c.statusCureBerryItemName, mentalMoveBlockedByAbilityName: c.mentalMoveBlockedByAbilityName,
+   });
+   c.bouncedMoveName = mirrorResult.bouncedMoveName;
+   c.bounceUserBlock = mirrorResult.bounceUserBlock;
+@@ -480,7 +481,7 @@ function applyFieldMoves(c: ActionCtx) {
+   if (c.effectiveMove.setsPerishSong) {
+     const attackerEligible = c.attacker.perishCount === undefined && !c.attackerAbility?.blocksSound;
+     const defenderEligible =
+-      c.defender.perishCount === undefined && !c.defenderAbility?.blocksSound && c.defender.chargingMoveId === undefined;
++      c.defender.perishCount === undefined && !c.defenderAbility?.blocksSound && !c.defenderOutOfReach;
+     if (!attackerEligible && !defenderEligible) {
+       c.perishSongFailed = true;
+     } else {
+@@ -1101,6 +1102,7 @@ export function resolveAction(
+   c.defenderAbility = c.pre.defenderAbility;
+   c.attackerBerriesBlocked = c.pre.attackerBerriesBlocked;
+   c.defenderBerriesBlocked = c.pre.defenderBerriesBlocked;
++  c.defenderOutOfReach = c.pre.defenderOutOfReach;
+   c.attackerItemIdBeforeAction = c.pre.attackerItemIdBeforeAction;
+   c.defenderItemIdBeforeAction = c.pre.defenderItemIdBeforeAction;
+   c.leppaRestoredPpItemName = c.pre.leppaRestoredPpItemName;
