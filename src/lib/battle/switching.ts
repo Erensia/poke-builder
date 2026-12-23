@@ -631,7 +631,7 @@ export function performSwitch(
   // shortcut: 더블 확장 시 헤롱헤롱·속박의 원천(source) 저장이 필요하다.
   {
     const opp = state[opponentKey(key)];
-    const LEFT_WITH_SOURCE = ["octolock", "jawLock", "meanLook", "attract", "bound"] as const;
+    const LEFT_WITH_SOURCE = ["octolock", "jawLock", "meanLook", "attract", "bound", "lockOn"] as const;
     if (LEFT_WITH_SOURCE.some((v) => hasVolatile(opp.volatile, v))) {
       const next = { ...opp.volatile.active };
       for (const v of LEFT_WITH_SOURCE) delete next[v];

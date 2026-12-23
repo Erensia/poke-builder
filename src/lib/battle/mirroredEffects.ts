@@ -9,6 +9,7 @@ import { getAbility, getItem, getMove, getPokemon } from "@/lib/data";
 import { POKEMON_TYPES } from "@/types/pokemon-type";
 import { getEffectiveness } from "@/lib/typeEffectiveness";
 import { isOwnMegaStone } from "@/lib/itemEffects";
+import { isOutOfReach } from "./hitChance";
 import { abilityOf, refreshMimicryTypes, transformBlocked } from "./state";
 import { applyMoveStatChanges, applyStageDelta, dropGains, gainsOf, withGains } from "@/lib/statStages";
 import { dropAccGains, applyMoveAccuracyEvasionChanges, applyMoveCritStageChanges } from "@/lib/accuracyCrit";
@@ -278,7 +279,7 @@ function eatBerriesAndPayHp(c: MirroredCtx) {
       consumeItem(f);
       return result;
     };
-    c.teaTime = { self: eat(c.attacker, c.attackerItem), opponent: eat(c.defender, c.defenderItem) };
+    c.teaTime = { self: eat(c.attacker, c.attackerItem), opponent: isOutOfReach(c.attacker, c.attackerAbility, c.defender, c.defenderAbility) ? undefined : eat(c.defender, c.defenderItem) };
     if (!c.teaTime.self && !c.teaTime.opponent) {
       c.teaTime = undefined;
       c.teaTimeFailed = true;

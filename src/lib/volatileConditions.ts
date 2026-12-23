@@ -58,12 +58,11 @@ function defaultDuration(volatile: VolatileCondition, random: () => number): num
     volatile === "torment" ||
     volatile === "imprison" ||
     volatile === "meanLook" ||
-    volatile === "lockOn" ||
     volatile === "noRetreat"
   ) {
     return PERSISTENT_UNTIL_BATTLE_END;
   }
-  if (volatile === "healBlock" || volatile === "throatChop") return 2;
+  if (volatile === "healBlock" || volatile === "throatChop" || volatile === "lockOn") return 2;
   if (volatile === "taunt") return TAUNT_DURATION;
   if (volatile === "disable") return DISABLE_DURATION;
   if (volatile === "encore") return ENCORE_DURATION;

@@ -20,8 +20,8 @@ import { DAMAGE_ROLL_MIN_PERCENT, DAMAGE_ROLL_STEP_COUNT } from "@/lib/damageFor
 import { WEIGHT_MOVE_FALLBACK_POWER, absoluteWeightPowerValue, computeDamage, shellSideArmCategory, positiveStagesPowerValue, reversalPowerFromHp, targetHpRatioPowerValue, userHpScaledPowerValue, faintedAllyPowerValue, rivalryDamageMultiplier, weightRatioPowerValue } from "@/lib/battlePower";
 import { applyWeatherBall, solarPowerHalved } from "@/lib/weatherEffects";
 import { applyFieldPulse, getFieldPowerMultiplier, isMagicBounceReflectable, isOpponentTargetingMove, isPriorityMoveBlockedByField, isStatusBlockedByField, opponentEffectBlockers, targetsFoePokemon } from "@/lib/fieldEffects";
-import { computeBattleHitChance, toxicNeverMisses } from "./hitChance";
-import { CONFUSION_SELF_HIT_MOVE, STRUGGLE_MOVE, abilityOf, healFighter, isLastResortLocked, moveRestrictionOf, choiceLockedMoveOf, activeWeather, consumeItem, contraryDelta, contraryMoveFor, releaseStockpileStages, hasSheerForceSecondaryEffect, fighterWeightKg, isFainted, opponentKey, sideOf, statusImmunitiesOf, type BattleFighterState, type BattleState } from "./state";
+import { computeBattleHitChance, isOutOfReach, toxicNeverMisses } from "./hitChance";
+import { CONFUSION_SELF_HIT_MOVE, STRUGGLE_MOVE, abilityOf, healFighter, isSemiInvulnerable, isLastResortLocked, moveRestrictionOf, choiceLockedMoveOf, activeWeather, consumeItem, contraryDelta, contraryMoveFor, releaseStockpileStages, hasSheerForceSecondaryEffect, fighterWeightKg, isFainted, opponentKey, sideOf, statusImmunitiesOf, type BattleFighterState, type BattleState } from "./state";
 
 /** resolvePreHitEffects의 단계 사이에서 공유되는 값 — 한 단계 안에서만 쓰는 변수는 각 단계 함수의 지역 변수다 */
 interface PreHitCtx {
@@ -856,6 +856,7 @@ function checkDefenderImmunities(c: PreHitCtx) {
   // 가루 면역(TryImmunity)은 매직미러(TryHit)보다 뒤라 반사를 막지 않는다(8.3 D3-fix-112 S15). 되돌아간 쪽의 가루 면역은 반사 구간이 다시 판정한다.
   c.bouncedByMagicMirror = !blockedAtTryHit &&
     !!c.defenderAbility?.reflectsOpponentStatusMoves &&
+    !isSemiInvulnerable(c.defender) && // 숨어 있으면 되돌리지 않는다(설치기 포함, 8.6 A3)
     isMagicBounceReflectable(c.move);
   // 반사되면 반사한 쪽의 대타는 이 기술을 받지 않는다. 받는 쪽(원래 사용자)의 대타·면역은 반사 구간(mirroredEffects)이 다시 판정한다.
   if (c.bouncedByMagicMirror) {
@@ -1345,10 +1346,12 @@ function rollHit(c: PreHitCtx) {
   // 단, 상대를 겨냥하지 않는 기술(칼춤·방어·광합성 등 자기 대상)은 애초에 "빗나갈" 대상이 아니라서
   // 무적과 무관하게 정상 발동한다(§1 E-1 버그 수정).
   c.defenderHideType = c.defender.chargingMoveId ? getMove(c.defender.chargingMoveId)?.chargeHideType : undefined;
-  c.evadedByCharge = !!c.defenderHideType &&
-    !(c.effectiveMove.bypassesHiding ?? []).includes(c.defenderHideType) &&
+  // 자폭·대폭발·미스트버스트는 쓰는 순간 사용자가 쓰러져 사용자의 노가드가 꺼진다(Showdown useMoveInner의 faint → 무적 판정 순서)
+  const userAbility = c.effectiveMove.selfFaints && !c.effectiveMove.selfFaintsOnlyIfHit ? undefined : c.attackerAbility;
+  c.evadedByCharge = isOutOfReach(c.attacker, userAbility, c.defender, c.defenderAbility) &&
+    !(c.effectiveMove.bypassesHiding ?? []).includes(c.defenderHideType!) &&
     !toxicNeverMisses(c.attacker, c.effectiveMove) &&
-    isOpponentTargetingMove(c.effectiveMove);
+    targetsFoePokemon(c.effectiveMove, c.attacker);
 
   // 대검돌격: 방어측이 이 상태면(직전에 대검돌격을 쓴 뒤 아직 다음 행동 전) 그를 겨냥한
   // 기술의 명중 굴림을 건너뛴다(반드시 명중). 무적(evadedByCharge)은 그대로 존중한다.
@@ -1378,13 +1381,6 @@ function rollHit(c: PreHitCtx) {
     c.defender.activeProtect = undefined;
     c.defender.protectStreak = 0;
   }
-  // 록온(트랙 M6): 걸어둔 다음 행동 한 번으로 소모된다
-  if (hasVolatile(c.attacker.volatile, "lockOn") && !c.effectiveMove.inflictsVolatile?.some((v) => v.volatile === "lockOn")) {
-    const active = { ...c.attacker.volatile.active };
-    delete active.lockOn;
-    c.attacker.volatile = { active };
-  }
-
   // 철제광선: "사용하는 순간" 명중·빗나감과 무관하게 사용자가 최대 HP의 절반을 잃는다(E-3).
   c.selfDamageOnUse = 0;
   c.selfDamageHpLost = 0;

@@ -4,7 +4,17 @@ import { type Move } from "@/types/move";
 import { accuracyNumerator, computeHitChance, computePerHitChance, GRAVITY_ACCURACY_NUMERATOR } from "@/lib/accuracyCrit";
 import { getItemAccuracyFactors } from "@/lib/itemEffects";
 import { hasVolatile } from "@/lib/volatileConditions";
-import { activeWeather, type BattleFighterState, type BattleState } from "./state";
+import { activeWeather, isSemiInvulnerable, type BattleFighterState, type BattleState } from "./state";
+
+/**
+ * 상대가 숨어 있고(공중날기 등) 뚫을 수단이 없는가 — 노가드(어느 쪽이든)·록온은 뚫는다(Showdown Invulnerability 이벤트, 8.6 A3).
+ * 기술별 예외(bypassesHiding·독 타입 맹독)는 rollHit이 따로 본다.
+ */
+export function isOutOfReach(
+  attacker: BattleFighterState, attackerAbility: Ability | undefined, defender: BattleFighterState, defenderAbility: Ability | undefined,
+): boolean {
+  return isSemiInvulnerable(defender) && !attackerAbility?.alwaysHits && !defenderAbility?.alwaysHits && !hasVolatile(attacker.volatile, "lockOn");
+}
 
 interface BattleHitChanceInput {
   state: BattleState;

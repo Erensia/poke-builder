@@ -8,6 +8,7 @@ import { applyFlingEffect } from "./fling";
 import { applyStageDelta } from "@/lib/statStages";
 import { isOpponentTargetingMove, type OpponentEffectBlockers } from "@/lib/fieldEffects";
 import { getHpThresholdBerryHeal } from "@/lib/itemEffects";
+import { isOutOfReach } from "./hitChance";
 import { applyBattleBond, applyColorChange, GRAVITY_DURATION, MAGIC_ROOM_DURATION, MAGNET_RISE_DURATION, SCREEN_DURATION, TAILWIND_DURATION, TRICK_ROOM_DURATION, WONDER_ROOM_DURATION, WEATHER_DURATION, refreshMimicryTypes, activeWeather, applyForecastForm, consumeItem, contraryDelta, hasLivingReserve, isFainted, isForcedSwitchBlocked, sideOf, type BattleState } from "./state";
 import { hasVolatile } from "@/lib/volatileConditions";
 import { isTrappedFromSwitching } from "./switching";
@@ -480,7 +481,7 @@ function applyFieldMoves(c: ActionCtx) {
   if (c.effectiveMove.setsPerishSong) {
     const attackerEligible = c.attacker.perishCount === undefined && !c.attackerAbility?.blocksSound;
     const defenderEligible =
-      c.defender.perishCount === undefined && !c.defenderAbility?.blocksSound && c.defender.chargingMoveId === undefined;
+      c.defender.perishCount === undefined && !c.defenderAbility?.blocksSound && !isOutOfReach(c.attacker, c.attackerAbility, c.defender, c.defenderAbility);
     if (!attackerEligible && !defenderEligible) {
       c.perishSongFailed = true;
     } else {
