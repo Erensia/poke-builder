@@ -6,7 +6,7 @@ import { type ActionLogEntry, type ActionBlockReason } from "@/types/battle";
  *  - 빗나감(차지 무적 포함), 타입·특성 무효, 필드에 의한 무효(사이코필드 선공 차단)
  *  - 도발·사슬묶기 등으로 막힘, 상태이상(마비 몸저림·잠듦·얼음)·혼란 자해·풀죽음으로 행동 못 함
  *  - HP가 가득인데 회복기, 대타출동 실패, 더 올릴 수 없는데 랭크업기
- * 실패가 아닌 것: 방어류에 막힘, 반동으로 쉼, 대타·탈이 데미지를 흡수, 튀어오르기·축하처럼 원래 아무 일도 안 하는 기술.
+ * 실패가 아닌 것: 방어류에 막힘, 태세에 들어간 방어류(상대가 막을 것을 안 냄), 반동으로 쉼, 대타·탈이 데미지를 흡수, 튀어오르기·축하처럼 원래 아무 일도 안 하는 기술.
  * 헤롱헤롱으로 못 움직인 것은 정의 목록에 없어 실패로 치지 않는다.
  */
 const FAILED_BLOCK_REASONS: ReadonlySet<ActionBlockReason> = new Set<ActionBlockReason>([
@@ -28,6 +28,7 @@ export function actionFailed(action: ActionLogEntry): boolean {
   // 방어류에 막힌 건 실패가 아니다(빗나감 판정보다 먼저)
   if (action.counterFailed) return true; // 받은 피해가 없는 반격, 사용자 HP가 상대 이상인 죽기살기는 실패한다(Showdown onTry·onTryImmunity)
   if (action.blockedByProtectMoveName) return false;
+  if (action.protectIdle) return false; // 방어 태세에 들어갔으면 상대가 무엇을 냈든 성공이다(Showdown onPrepareHit)
   const move = action.move;
   // 기술별 "그러나 실패했다" 표시(…Failed) — 효과 실패 전부
   for (const [key, value] of Object.entries(action)) {

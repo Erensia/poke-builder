@@ -1348,7 +1348,7 @@ export function finishTurn(ctx: RunTurnContext): RunTurnOutcome {
   // (교체로 나옴·쓰러짐 등) 실패 아님. 턴 중 유턴류로 바뀐 경우 행동한 포켓몬이 아니므로 종 id로 맞춘다.
   for (const key of ["a", "b"] as const) {
     const fighter = c.state[key];
-    const own = c.actions.find((a) => a.actor === key && a.actorPokemonId === fighter.slot.pokemonId);
+    const own = c.actions.findLast((a) => a.actor === key && a.actorPokemonId === fighter.slot.pokemonId);
     fighter.lastTurnMoveFailed = own && actionFailed(own) ? true : undefined;
   }
   // 8.3 D3-fix-33: 행동 구간에서 한쪽이 전멸했으면 턴 종료 단계 전체를 건너뛴다(자폭 콤보는 콤보 실행 쪽이 마지막에 쓰러진 것). 건너뛴 단계의 결과 필드는 빈 값으로 둔다.

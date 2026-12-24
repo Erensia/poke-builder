@@ -6,7 +6,7 @@ import { BATTLE_STAT_KEYS } from "@/types/battleStats";
 import { getAbility, getItem, getMove } from "@/lib/data";
 import { applyFlingEffect } from "./fling";
 import { applyStageDelta } from "@/lib/statStages";
-import { isOpponentTargetingMove, type OpponentEffectBlockers } from "@/lib/fieldEffects";
+import { isOpponentTargetingMove, targetsFoePokemon, type OpponentEffectBlockers } from "@/lib/fieldEffects";
 import { getHpThresholdBerryHeal } from "@/lib/itemEffects";
 import { isOutOfReach } from "./hitChance";
 import { applyBattleBond, applyColorChange, GRAVITY_DURATION, MAGIC_ROOM_DURATION, MAGNET_RISE_DURATION, SCREEN_DURATION, TAILWIND_DURATION, TRICK_ROOM_DURATION, WONDER_ROOM_DURATION, WEATHER_DURATION, refreshMimicryTypes, activeWeather, applyForecastForm, consumeItem, contraryDelta, hasLivingReserve, isFainted, isForcedSwitchBlocked, sideOf, type BattleState } from "./state";
@@ -228,6 +228,7 @@ interface ActionCtx {
   swappedStagesMoveName: string | undefined;
   protectSucceeded: boolean;
   protectFailed: boolean;
+  protectIdle?: boolean;
   protectStanceEntered: boolean;
   fieldSetFailed: boolean;
   stealthRockSetForSide: FighterKey | undefined;
@@ -386,6 +387,7 @@ function resolveMirroredPhase(c: ActionCtx) {
   c.swappedStagesMoveName = mirrorResult.swappedStagesMoveName;
   c.protectSucceeded = mirrorResult.protectSucceeded;
   c.protectFailed = mirrorResult.protectFailed;
+  c.protectIdle = mirrorResult.protectIdle;
   c.protectStanceEntered = mirrorResult.protectStanceEntered;
   c.fieldSetFailed = mirrorResult.fieldSetFailed;
   c.stealthRockSetForSide = mirrorResult.stealthRockSetForSide;
@@ -959,6 +961,7 @@ function collectResult(c: ActionCtx) {
     triggeredDestinyBond: c.destinyBondTriggered || undefined,
     protectSucceeded: c.protectSucceeded,
     protectFailed: c.protectFailed,
+    protectIdle: c.protectIdle,
     selfStatRises: c.selfStatRises.length || c.pre.chargeStatRises.length ? [...c.pre.chargeStatRises, ...c.selfStatRises] : undefined,
     selfStatsAtMax: c.selfStatsAtMax.length ? c.selfStatsAtMax : undefined,
     selfStatDrops: c.selfStatDrops.length ? c.selfStatDrops : undefined,
@@ -1003,7 +1006,8 @@ function collectResult(c: ActionCtx) {
     mentalMoveBlockedByAbilityName: c.mentalMoveBlockedByAbilityName,
     // 황금몸은 명중 굴림과 무관하게 판정되므로, 실제로 빗나간 경우(§4-5)와 구분하려면
     // 여기서 hit까지 확인해야 한다 — 그래야 "빗나갔다"와 "막혔다"가 서로 다른 로그로 나뉜다.
-    goodAsGoldBlockedByAbilityName: (c.blockedByGoodAsGold && c.hit ? c.defenderAbility?.name : undefined) ?? c.bounceUserBlock?.goldBodyAbilityName,
+    // 칼춤·방어·설치기처럼 상대를 겨냥하지 않는 변화기는 황금몸과 무관하다(문구도, 다음 턴 2배 조건도 — 8.6 A8 R2).
+    goodAsGoldBlockedByAbilityName: (c.blockedByGoodAsGold && c.hit && targetsFoePokemon(c.effectiveMove, c.attacker) ? c.defenderAbility?.name : undefined) ?? c.bounceUserBlock?.goldBodyAbilityName,
     invertedTargetStages: c.invertedTargetStages || undefined,
     addedTypeToTarget: c.addedTypeToTarget,
     targetMoveTypeOverride: c.targetMoveTypeOverride,
