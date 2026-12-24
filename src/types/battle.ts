@@ -508,6 +508,8 @@ export interface ActionLogEntry {
   brokeProtectMoveName?: string;
   /** 니들가드가 접촉기를 막아 공격측이 입은 데미지(currentHp에 이미 반영됨) */
   protectContactDamage?: number;
+  /** 킹실드가 접촉기를 막아 공격측 랭크를 내린 결과 문구(방지·반사·오기·승기 포함, 8.6 A6) — 엔진이 완성된 문장을 준다 */
+  protectContactLines?: string[];
   /** 부자유친 추가타로 낸 데미지(총 damage에 이미 합산돼 있음 — 몇 대인지 구분용) */
   followUpHitDamage?: number;
   /** 프레셔로 인해 이번 기술의 PP가 추가로 더 깎였으면 그 특성 이름 */

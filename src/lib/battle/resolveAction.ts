@@ -91,6 +91,7 @@ interface ActionCtx {
   protectContactPenaltyMoveName: string | undefined;
   brokeProtectMoveName: string | undefined;
   protectContactDamage: number;
+  protectContactLines: string[] | undefined;
   protectContactInflictedStatus: StatusCondition | null | undefined;
   abilityDamageAbilityName: string | undefined;
   abilityDamageToAttacker: number;
@@ -966,6 +967,7 @@ function collectResult(c: ActionCtx) {
     protectContactPenaltyMoveName: c.protectContactPenaltyMoveName,
     brokeProtectMoveName: c.brokeProtectMoveName,
     protectContactDamage: c.protectContactDamage || undefined,
+    protectContactLines: c.protectContactLines,
     followUpHitDamage: c.followUpHitDamage || undefined,
     pressureExtraPpAbilityName: c.pressureExtraPpAbilityName,
     statusCureBerryItemName: c.statusCureBerryItemName,
@@ -1136,6 +1138,7 @@ export function resolveAction(
   c.protectContactPenaltyMoveName = c.pre.protectContactPenaltyMoveName;
   c.brokeProtectMoveName = c.pre.brokeProtectMoveName;
   c.protectContactDamage = c.pre.protectContactDamage;
+  c.protectContactLines = c.pre.protectContactLines;
   c.protectContactInflictedStatus = c.pre.protectContactInflictedStatus;
   let { unseenFistPiercing, abilityOffenseMultiplier, statOffenseMultiplier, abilityDefenseMultiplier, finalDefenseMultiplier, stabMultiplier, ownMoveTypeBoostMultiplier, rivalryMultiplier, gemMultiplier, hitChance, perHitChance, defenderHideType, evadedByCharge } = c.pre;
 

@@ -1084,14 +1084,11 @@ export function ActionEffectLines({
         </div>
       )}
       {/* 킹실드 — 접촉기를 막아내 공격측의 공격이 떨어졌을 때 */}
-      {!action.blockedReason &&
-        action.protectContactPenaltyMoveName &&
-        !action.protectContactDamage && (
-          <div className="battle-turn-line is-muted">
-            {actorName}
-            {eunNeun(actorName)} 접촉한 반동으로 공격이 떨어졌다!
-          </div>
-        )}
+      {action.protectContactLines?.map((line, i) => (
+        <div key={`protect-contact-${i}`} className="battle-turn-line is-muted">
+          {line}
+        </div>
+      ))}
       {/* 니들가드 — 접촉기를 막아내 공격측이 가시에 데미지를 입었을 때 */}
       {!action.blockedReason && !!action.protectContactDamage && (
         <div className="battle-turn-line is-muted">

@@ -53,7 +53,7 @@ export function trappedByOpposingAbility(fighter: BattleFighterState, opposing: 
   return !!abilityOf(opposing)?.trapsOpponent;
 }
 
-const fighterName = (f: BattleFighterState): string => getPokemon(f.slot.pokemonId)?.name ?? "포켓몬";
+const fighterName = (f: BattleFighterState): string => getPokemon(f.illusionAs ?? f.slot.pokemonId)?.name ?? "포켓몬";
 
 /**
  * 상대발 랭크 하락 한 건의 공통 규칙(8.3 D3-fix-36, 위협·끈적끈적네트가 쓴다 — Showdown `boost()`).
@@ -63,7 +63,7 @@ const fighterName = (f: BattleFighterState): string => getPokemon(f.slot.pokemon
  * `announce`는 막힘·반사·이미 -6일 때 결과 줄 앞에 내는 발동 줄이고, `droppedText`는 정상 하락 때 낼 한 줄(없으면 기본 문구)이다.
  * 돌려주는 값: "dropped"(내려감) · "capped"(이미 -6 등으로 변화 없음) · "rose"(심술꾸러기로 오름) · "blocked" · "reflected".
  */
-function applyOpponentStatDrop(
+export function applyOpponentStatDrop(
   target: BattleFighterState,
   source: BattleFighterState | undefined,
   stat: BattleStatKey,
