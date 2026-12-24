@@ -439,7 +439,7 @@ function checkActionBlockers(c: PreHitCtx) {
 
   // 1-1) 불사르기·열사의대지·플레어드라이브 등 "사용 직전 사용자의 얼음 상태를 치유한다" 기술은
   // 매턴 해제 확률 판정 없이 무조건 먼저 해동된 뒤 기술이 정상적으로 나간다.
-  if (c.attacker.status.condition === "freeze" && c.move.thawsUserOnUse) {
+  if (c.attacker.status.condition === "freeze" && c.move.thawsUserOnUse && (!c.move.losesTypeAfterUse || c.attacker.types.includes(c.move.losesTypeAfterUse))) {
     c.attacker.status = { ...NO_STATUS_CONDITION };
     c.selfCuredStatus = "freeze";
   } else if (c.move.usageCondition === "sleep-only" && c.attacker.status.condition === "sleep") {

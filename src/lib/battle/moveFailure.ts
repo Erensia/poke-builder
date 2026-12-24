@@ -22,6 +22,8 @@ const FAILED_BLOCK_REASONS: ReadonlySet<ActionBlockReason> = new Set<ActionBlock
 ]);
 
 export function actionFailed(action: ActionLogEntry): boolean {
+  // 불사르기·전광쌍격의 타입 부족은 Showdown에서 실패로 세지 않는다(onTryMove → null)
+  if (action.blockedReason === "usageCondition" && action.move.losesTypeAfterUse) return false;
   if (action.blockedReason) return FAILED_BLOCK_REASONS.has(action.blockedReason);
   // 방어류에 막힌 건 실패가 아니다(빗나감 판정보다 먼저)
   if (action.counterFailed) return true; // 받은 피해가 없는 반격, 사용자 HP가 상대 이상인 죽기살기는 실패한다(Showdown onTry·onTryImmunity)

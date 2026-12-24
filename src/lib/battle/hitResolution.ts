@@ -996,7 +996,8 @@ function resolveMainHit(c: HitCtx) {
     // 흡수·무효는 상성 0으로 들어온다. 대타·탈로 피해가 0이어도 잃는다. 단타 전용 — 다단히트·고정 피해 분기에는 넣지 않는다(8.3 D3-fix-63).
     const loseType = c.effectiveMove.losesTypeAfterUse;
     if (loseType && c.typeEffectiveness !== 0 && c.attacker.types.includes(loseType)) {
-      c.attacker.types = c.attacker.types.filter((t) => t !== loseType);
+      c.attacker.types = c.attacker.types.filter((t) => t !== loseType && t !== c.attacker.addedType); // Showdown setType은 추가 타입도 지운다
+      c.attacker.addedType = undefined;
       c.lostTypeAfterUse = loseType;
     }
     triggerHitReactions(c, c.damage);
