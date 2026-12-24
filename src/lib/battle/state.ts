@@ -5,7 +5,7 @@ import { type FieldKind } from "@/types/field";
 import { type PokemonType } from "@/types/pokemon-type";
 import { type PokemonGender, type StanceChangeForms } from "@/types/pokemon";
 import { type DropReactionRise, type FighterKey, type HazardKind, type HazardState } from "@/types/battle";
-import { BATTLE_STAT_KEYS, NEUTRAL_ACCURACY_STAGES, NEUTRAL_CRIT_STAGE, NEUTRAL_STAGES, type AccuracyEvasionStages, type BattleStatKey, type CritStage, type StatStages } from "@/types/battleStats";
+import { BATTLE_STAT_KEYS, NEUTRAL_ACCURACY_STAGES, NEUTRAL_CRIT_STAGE, NEUTRAL_STAGES, type AccuracyEvasionKey, type AccuracyEvasionStages, type BattleStatKey, type CritStage, type StatStages } from "@/types/battleStats";
 import { NO_STATUS_CONDITION, NO_VOLATILE_CONDITIONS, type StatusCondition, type StatusConditionState, type VolatileConditionState } from "@/types/status";
 import { type Ability } from "@/types/ability";
 import { getAbility, getItem, getMove, getPokemon } from "@/lib/data";
@@ -23,6 +23,8 @@ import { FIELD_DURATION, FIELD_ENTRY_ANNOUNCEMENT } from "@/lib/fieldEffects";
 import { resolveEffectiveDefenderAbility } from "@/lib/abilityModifiers";
 import { type BaseStats } from "@/types/stats";
 import { type EvaluatorSlot } from "@/lib/matchupEvaluator";
+import { withAccStage } from "@/lib/accuracyCrit";
+import { dropReactionText } from "@/lib/battleLogText";
 import { applyIntimidateWithReaction, computeIllusionTarget, finishEntryBundle, triggerTerrainSeeds } from "./switching";
 
 /** 트릭룸 지속 턴 수. 필드(FIELD_DURATION)와 같은 5턴 */
@@ -653,6 +655,13 @@ export function statDropBlockStatsOf(
   return ability?.blocksOpponentStatDropsForStats;
 }
 
+/** 상대가 낸 이 능력치의 하락을 막는가(8.6 A5) — 명중·회피는 5종을 전부 막는 특성(클리어바디·하얀연기·풀타입 플라워베일)과 날카로운눈·발광(명중만) */
+export function blocksStatDrop(fighter: BattleFighterState, ability: Ability | undefined, stat: BattleStatKey | AccuracyEvasionKey): boolean {
+  const blocked = statDropBlockStatsOf(fighter, ability);
+  if (stat !== "accuracy" && stat !== "evasion") return !!blocked?.includes(stat);
+  return blocked?.length === BATTLE_STAT_KEYS.length || (stat === "accuracy" && !!ability?.blocksOpponentAccuracyDrops);
+}
+
 /**
  * 심술꾸러기: fighter가 대상이 되는 기술 랭크 변화(statChanges)의 delta/setTo 부호를 반전한 기술
  * 복사본을 돌려준다. Contrary가 아니거나 statChanges가 없으면 원본을 그대로 반환한다.
@@ -972,11 +981,22 @@ export function applySyrupOnEntry(fighter: BattleFighterState, opponent: BattleF
     log.push(`${opponentName}에게는 효과가 없었다!`);
     return;
   }
-  const before = opponent.accuracyStages.evasion;
-  const raw = before + contraryDelta(opponent, delta);
-  opponent.accuracyStages = { ...opponent.accuracyStages, evasion: Math.max(-6, Math.min(6, raw)) };
-  if (opponent.accuracyStages.evasion < before) log.push(`${opponentName}의 회피율이 떨어졌다!`);
-  else if (opponent.accuracyStages.evasion > before) log.push(`${opponentName}의 회피율이 올라갔다!`);
+  const ability = abilityOf(opponent);
+  if (blocksStatDrop(opponent, ability, "evasion")) {
+    log.push(`${opponentName}의 ${ability!.name}! 회피율이 떨어지지 않는다!`);
+    return;
+  }
+  // 미러아머면 꿀을 뿌린 쪽이 받는다(8.6 A5). 이미 −6이면 반사도 없다
+  const reflects = !!ability?.reflectsOpponentStatDrops && opponent.accuracyStages.evasion > -6;
+  if (reflects) log.push(`${opponentName}의 ${ability!.name}! 능력을 떨어뜨리는 효과를 되받아쳤다!`);
+  const [target, targetName] = reflects ? [fighter, pokemonName] : [opponent, opponentName];
+  const before = target.accuracyStages.evasion;
+  target.accuracyStages = withAccStage(target.accuracyStages, "evasion", Math.max(-6, Math.min(6, before + contraryDelta(target, delta))));
+  if (target.accuracyStages.evasion > before) log.push(`${targetName}의 회피율이 올라갔다!`);
+  if (target.accuracyStages.evasion >= before) return;
+  log.push(`${targetName}의 회피율이 떨어졌다!`);
+  const reaction = abilityOf(target);
+  for (const rise of applyOwnStatDropReaction(target, reaction, 1)) log.push(dropReactionText(targetName, reaction!.boostsStatOnOwnStatDrop!.stat, rise));
 }
 
 /**

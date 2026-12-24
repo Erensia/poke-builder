@@ -866,7 +866,7 @@ export function ActionEffectLines({
             const byDelta = new Map<number, string[]>();
             for (const d of action.reflectedStatDrops) {
               const labels = byDelta.get(d.delta) ?? [];
-              labels.push(STAT_LABELS[d.stat]);
+              labels.push(statOrAccuracyLabel(d.stat));
               byDelta.set(d.delta, labels);
             }
             return [...byDelta.entries()].map(([delta, labels]) => {
