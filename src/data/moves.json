@@ -5375,7 +5375,8 @@
       "비접촉"
     ],
     "makesContact": false,
-    "thawsUserOnUse": true
+    "thawsUserOnUse": true,
+    "losesTypeAfterUse": "불꽃"
   },
   {
     "id": "사슬묶기",

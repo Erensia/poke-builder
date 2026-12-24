@@ -1707,9 +1707,12 @@ function abilitySwapAndSubstitute(c: MirroredCtx) {
     changeUserType(pool[Math.floor(c.random() * pool.length)]);
   }
   if (!c.opponentEffectsBlocked && c.effectiveMove.copiesTargetTypes && !isFainted(c.defender)) {
-    c.attacker.types = [...c.defender.types];
-    c.attacker.addedType = undefined;
-    c.copiedTypes = c.attacker.types;
+    if (c.defender.types.length === 0) c.typeChangeFailed = true; // 무타입은 복사할 타입이 없어 실패
+    else {
+      c.attacker.types = [...c.defender.types];
+      c.attacker.addedType = undefined;
+      c.copiedTypes = c.attacker.types;
+    }
   }
 
   // 대타출동: 이미 대타가 있거나, 최대 HP 1/4보다 현재 HP가 많지 않으면(=쓰면 자신이 기절하거나
