@@ -483,7 +483,7 @@ export interface ActionLogEntry {
   /** 미러아머(reflectsOpponentStatDrops)가 이번 기술의 상대 랭크다운을 시전자에게 되받아쳤으면 그 특성 이름 */
   reflectedStatDropAbilityName?: string;
   /** reflectedStatDropAbilityName이 되돌린 랭크다운(시전자에게 적용된 것) — stat·폭(양수) */
-  reflectedStatDrops?: { stat: BattleStatKey; delta: number }[];
+  reflectedStatDrops?: { stat: BattleStatKey | AccuracyEvasionKey; delta: number }[];
   /** 무릎차기 등 crashFraction 기술이 빗나가거나/막히거나/무효화돼 사용자가 입은 반동 데미지 */
   crashDamage?: number;
   /** 철제광선 등 selfDamageFractionOnUse 기술이 "사용하는 순간" 사용자가 입은 데미지 */

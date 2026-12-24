@@ -169,7 +169,7 @@ interface ActionCtx {
   selfStatsAtMax: BattleStatKey[];
   selfStatDrops: { stat: BattleStatKey | AccuracyEvasionKey; delta: number; }[];
   reflectedStatDropAbilityName: string | undefined;
-  reflectedStatDrops: { stat: BattleStatKey; delta: number; }[];
+  reflectedStatDrops: { stat: BattleStatKey | AccuracyEvasionKey; delta: number; }[];
   targetStatChanged: boolean;
   targetMirrorArmor: boolean;
   dropReactionRises: DropReactionRise[];

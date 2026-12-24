@@ -25,7 +25,7 @@ import { reflectSynchronize } from "./synchronize";
 import { eatBerryNow } from "./fling";
 import { type ItemEffectLog, type SpinCleared, type SpinClearedHazard } from "@/types/battle";
 import { cureConditionsBlockedByAbility, isFixedAbility, isUncopyableAbility, isUnswappableAbility } from "./abilityChange";
-import { encorableMoveId, lastSlotMoveId, healFighter, moveRestrictionOf, abilityStatusImmunitiesOf, SWITCH_PASS_MOVE_ID, layHazard, setEffectiveAbility, activeWeather, applyTransform, consumeItem, contraryDelta, contraryMoveFor, releaseStockpileStages, emptyHazardState, hasCourtChangeEffects, hasLivingReserve, isFainted, isItemRemovable, sideOf, statDropBlockStatsOf, statusImmunitiesOf, type BattleFighterState, type BattleState, clearNegativeStages, countLoweredStats, ownStatDropRises } from "./state";
+import { encorableMoveId, lastSlotMoveId, healFighter, moveRestrictionOf, abilityStatusImmunitiesOf, SWITCH_PASS_MOVE_ID, layHazard, setEffectiveAbility, activeWeather, applyTransform, consumeItem, contraryDelta, contraryMoveFor, releaseStockpileStages, emptyHazardState, hasCourtChangeEffects, hasLivingReserve, isFainted, isItemRemovable, sideOf, blocksStatDrop, statusImmunitiesOf, type BattleFighterState, type BattleState, clearNegativeStages, countLoweredStats, ownStatDropRises } from "./state";
 import { applyAbilityGainEntry, triggerTerrainSeeds } from "./switching";
 import { restFailure, statusBlockReason } from "./statusBlock";
 
@@ -133,13 +133,15 @@ interface MirroredCtx {
   attackerStagesAfterOwnChange: StatStages;
   attackerAccuracyStagesBeforeChange: AccuracyEvasionStages;
   defenderAccuracyStagesBeforeChange: AccuracyEvasionStages;
+  /** 기술 자기 변화 직후의 공격측 명중·회피 — attackerStagesAfterOwnChange의 명중·회피판(미러아머 반사분을 가른다) */
+  attackerAccuracyStagesAfterOwnChange: AccuracyEvasionStages;
   abilityLoweredAttackerDropCount: number;
   rolledStatChanges: Move["statChanges"];
   selfStatRises: { stat: BattleStatKey | AccuracyEvasionKey; delta: number }[];
   selfStatsAtMax: BattleStatKey[];
   selfStatDrops: { stat: BattleStatKey | AccuracyEvasionKey; delta: number }[];
   reflectedStatDropAbilityName: string | undefined;
-  reflectedStatDrops: { stat: BattleStatKey; delta: number }[];
+  reflectedStatDrops: { stat: BattleStatKey | AccuracyEvasionKey; delta: number }[];
   targetStatChanged: boolean;
   targetMirrorArmor: boolean;
   dropReactionRises: DropReactionRise[];
@@ -404,25 +406,22 @@ function applyStatChanges(c: MirroredCtx) {
  */
 function applyAccuracyEvasionChanges(c: MirroredCtx) {
   const landed = damagingMoveLanded(c);
+  // 확률을 굴려 통과한 항목만(인분이면 상대 대상 제거) — 5종과 같은 목록
+  const rolledMove: Move = { ...c.effectiveMove, statChanges: c.rolledStatChanges };
   c.attackerAccuracyStagesBeforeChange = c.attacker.accuracyStages;
   c.defenderAccuracyStagesBeforeChange = c.defender.accuracyStages;
   // 8.3 B8: 명중률·회피율·급소율 랭크 변화도 데미지 기술이 실제로 맞았을 때만(`landed`) — 진흙뿌리기 vs 비행 같은 상성 무효에서 상대 명중률이 떨어지던 결함.
   c.attacker.accuracyStages = !landed
     ? c.attacker.accuracyStages
-    : applyMoveAccuracyEvasionChanges(c.attacker.accuracyStages, contraryMoveFor(c.effectiveMove, c.attacker), "self", {
+    : applyMoveAccuracyEvasionChanges(c.attacker.accuracyStages, contraryMoveFor(rolledMove, c.attacker), "self", {
         userTypes: c.attacker.types,
       });
-  const defenderAccuracyBeforeChange = c.defender.accuracyStages.accuracy;
   c.defender.accuracyStages = c.opponentEffectsBlocked || !landed || isFainted(c.defender)
     ? c.defender.accuracyStages
-    : applyMoveAccuracyEvasionChanges(c.defender.accuracyStages, contraryMoveFor(c.effectiveMove, c.defender, c.defenderAbility), "opponent", {
+    : applyMoveAccuracyEvasionChanges(c.defender.accuracyStages, contraryMoveFor(rolledMove, c.defender, c.defenderAbility), "opponent", {
         userTypes: c.attacker.types,
       });
-  // 날카로운눈: 상대(공격측)의 기술로 자신의 명중률이 떨어지는 걸 막는다. 회피율 변화는 이
-  // 축과 무관해서(원문이 "명중률을 떨어뜨릴 수 없다"까지만) 건드리지 않는다.
-  if (c.defenderAbility?.blocksOpponentAccuracyDrops && c.defender.accuracyStages.accuracy < defenderAccuracyBeforeChange) {
-    c.defender.accuracyStages = { ...c.defender.accuracyStages, accuracy: defenderAccuracyBeforeChange };
-  }
+  c.attackerAccuracyStagesAfterOwnChange = c.attacker.accuracyStages;
 }
 
 /** 클리어바디·괴력집게·미러아머 — 상대 랭크 하락 차단·반사, 승기·하양허브 */
@@ -432,7 +431,6 @@ function blockAndReflectStatDrops(c: MirroredCtx) {
   // 내려간 스탯만(-6 클램프로 변화가 없었던 건 자연히 제외) 골라서, 막을 스탯이면 원래 값으로
   // 되돌리고, 반사 특성이면 원래 값으로 되돌린 뒤 그만큼을 공격측에게 대신 적용한다. "상대의
   // 기술로" 내려간 것만 대상이라 방금 위에서 적용한 opponent 방향 변화만 비교하면 충분하다.
-  const blockedStats = statDropBlockStatsOf(c.defender, c.defenderAbility);
   const reflects = c.defenderAbility?.reflectsOpponentStatDrops;
   // 미러아머 반사 문구용(E-4): 실제로 시전자(attacker)에게 되돌아간 랭크다운을 모은다. 특성/변화기
   // 랭크다운뿐 아니라 데미지 기술의 부가 랭크다운(브레이크클로 등)도 rolledStatChanges에 반영돼
@@ -440,22 +438,36 @@ function blockAndReflectStatDrops(c: MirroredCtx) {
 
   c.reflectedStatDrops = [];
   c.dropReactionRises = [];
-  if (blockedStats || reflects) {
-    for (const stat of Object.keys(c.defender.stages) as BattleStatKey[]) {
-      const dropAmount = c.defenderStagesBeforeMoveChange[stat] - c.defender.stages[stat];
-      if (dropAmount <= 0) continue;
-      if (reflects) {
-        c.defender.stages = { ...c.defender.stages, [stat]: c.defenderStagesBeforeMoveChange[stat] };
-        const attackerBefore = c.attacker.stages[stat];
-        c.attacker.stages = applyStageDelta(c.attacker.stages, stat, contraryDelta(c.attacker, -dropAmount));
-        const applied = attackerBefore - c.attacker.stages[stat];
-        if (applied > 0) {
-          c.reflectedStatDropAbilityName = c.defenderAbility!.name;
-          c.reflectedStatDrops.push({ stat, delta: applied });
-        }
-      } else if (blockedStats?.includes(stat)) {
-        c.defender.stages = { ...c.defender.stages, [stat]: c.defenderStagesBeforeMoveChange[stat] };
+  for (const stat of Object.keys(c.defender.stages) as BattleStatKey[]) {
+    const dropAmount = c.defenderStagesBeforeMoveChange[stat] - c.defender.stages[stat];
+    if (dropAmount <= 0) continue;
+    if (reflects) {
+      c.defender.stages = { ...c.defender.stages, [stat]: c.defenderStagesBeforeMoveChange[stat] };
+      if (blocksStatDrop(c.attacker, abilityOf(c.attacker), stat)) continue; // 반사된 하락도 받는 쪽의 방지 특성을 거친다
+      const attackerBefore = c.attacker.stages[stat];
+      c.attacker.stages = applyStageDelta(c.attacker.stages, stat, contraryDelta(c.attacker, -dropAmount));
+      const applied = attackerBefore - c.attacker.stages[stat];
+      if (applied > 0) {
+        c.reflectedStatDropAbilityName = c.defenderAbility!.name;
+        c.reflectedStatDrops.push({ stat, delta: applied });
       }
+    } else if (blocksStatDrop(c.defender, c.defenderAbility, stat)) {
+      c.defender.stages = { ...c.defender.stages, [stat]: c.defenderStagesBeforeMoveChange[stat] };
+    }
+  }
+  // 명중률·회피율(8.6 A5) — 되돌릴 때는 withAccStage를 쓰지 않는다(상승으로 쌓이면 편승·흉내허브가 따라 오른다)
+  for (const stat of ["accuracy", "evasion"] as const) {
+    const before = c.defenderAccuracyStagesBeforeChange[stat];
+    const drop = before - c.defender.accuracyStages[stat];
+    if (drop <= 0 || !(reflects || blocksStatDrop(c.defender, c.defenderAbility, stat))) continue;
+    c.defender.accuracyStages = { ...c.defender.accuracyStages, [stat]: before };
+    if (!reflects || blocksStatDrop(c.attacker, abilityOf(c.attacker), stat)) continue;
+    const was = c.attacker.accuracyStages[stat];
+    const now = Math.max(-6, Math.min(6, was + contraryDelta(c.attacker, -drop)));
+    c.attacker.accuracyStages = withAccStage(c.attacker.accuracyStages, stat, now);
+    if (now < was) {
+      c.reflectedStatDropAbilityName = c.defenderAbility!.name;
+      c.reflectedStatDrops.push({ stat, delta: was - now });
     }
   }
 
@@ -472,7 +484,7 @@ function blockAndReflectStatDrops(c: MirroredCtx) {
   //  호출 위치는 하양허브·편승 복사보다 앞이다(Showdown: 오기가 먼저, 허브·편승이 뒤 — 검수 R1).
   c.dropReactionRises.push(
     ...ownStatDropRises(c.state, c.defender, c.defenderAbility, countLoweredStats(c.defenderStagesBeforeMoveChange, c.defender.stages, c.defenderAccuracyStagesBeforeChange, c.defender.accuracyStages)),
-    ...ownStatDropRises(c.state, c.attacker, c.attackerAbility, countLoweredStats(c.attackerStagesAfterOwnChange, c.attacker.stages) + (c.bounceActive ? 0 : c.abilityLoweredAttackerDropCount)),
+    ...ownStatDropRises(c.state, c.attacker, c.attackerAbility, countLoweredStats(c.attackerStagesAfterOwnChange, c.attacker.stages, c.attackerAccuracyStagesAfterOwnChange, c.attacker.accuracyStages) + (c.bounceActive ? 0 : c.abilityLoweredAttackerDropCount)),
   );
 
   // 하양허브: 방금 반영된 랭크 중 마이너스가 하나라도 있으면(자신이 스스로 내렸든, 상대 기술로
@@ -518,7 +530,7 @@ function statDropAndAccuracyLines(c: MirroredCtx) {
   // 상대 대상으로 "올리는" 기술은 없어 opponentStatDrops만 대칭시키면 충분하다.
   for (const key of ["accuracy", "evasion"] as const) {
     const selfBefore = c.attackerAccuracyStagesBeforeChange[key];
-    const selfAfter = c.attacker.accuracyStages[key];
+    const selfAfter = c.attackerAccuracyStagesAfterOwnChange[key]; // 미러아머 반사분은 reflectedStatDrops가 낸다
     if (selfAfter > selfBefore) c.selfStatRises.push({ stat: key, delta: selfAfter - selfBefore });
     else if (selfAfter < selfBefore) c.selfStatDrops.push({ stat: key, delta: selfBefore - selfAfter });
 

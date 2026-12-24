@@ -18,7 +18,7 @@ import { inflictStatus, isImmuneToStatus } from "@/lib/statusConditions";
 import { hasVolatile } from "@/lib/volatileConditions";
 import { calcSpikesDamage, calcStealthRockDamage } from "./entryCost";
 import { FIELD_DURATION, FIELD_ENTRY_ANNOUNCEMENT, isStatusBlockedByField } from "@/lib/fieldEffects";
-import { applyEntrySelfBoost, clearNegativeStages, applySyrupOnEntry, WEATHER_DURATION, setEffectiveAbility, abilityOf, activeWeather, applyForecastForm, applyMimicryForm, refreshMimicryTypes, applyTransform, revertTransform, transformBlocked, balloonEntryAnnouncement, cloneSide, consumeItem, contraryDelta, hazardEntryOrder, isFainted, opponentKey, sideOf, statDropBlockStatsOf, statusImmunitiesOf, weatherRockBonusOfItem, type BattleFighterState, type BattleSide, type BattleState, applyOwnStatDropReaction, countLoweredStats } from "./state";
+import { applyEntrySelfBoost, clearNegativeStages, applySyrupOnEntry, WEATHER_DURATION, setEffectiveAbility, abilityOf, activeWeather, applyForecastForm, applyMimicryForm, refreshMimicryTypes, applyTransform, revertTransform, transformBlocked, balloonEntryAnnouncement, cloneSide, consumeItem, contraryDelta, hazardEntryOrder, isFainted, opponentKey, sideOf, blocksStatDrop, statusImmunitiesOf, weatherRockBonusOfItem, type BattleFighterState, type BattleSide, type BattleState, applyOwnStatDropReaction, countLoweredStats } from "./state";
 
 export function isTrappedFromSwitching(fighter: BattleFighterState, state?: BattleState): boolean {
   if (isFainted(fighter)) return false;
@@ -76,9 +76,14 @@ function applyOpponentStatDrop(
   const ability = abilityOf(target);
   const label = STAT_LABELS[stat];
   // 미러아머: 하락을 되돌린다(하락 방지 목록과 별개 필드 — statDropBlockStatsOf는 미러아머를 막는 특성으로 돌려주지 않는다)
-  if (ability?.reflectsOpponentStatDrops && source && !isFainted(source)) {
+  if (ability?.reflectsOpponentStatDrops && source && !isFainted(source) && target.stages[stat] > -6) {
     if (announce) log.push(announce);
     log.push(`${targetName}의 ${ability.name}! 능력을 떨어뜨리는 효과를 되받아쳤다!`);
+    const sourceAbility = abilityOf(source);
+    if (blocksStatDrop(source, sourceAbility, stat)) {
+      log.push(`${fighterName(source)}의 ${sourceAbility!.name}! ${label}${iGa(label)} 떨어지지 않는다!`);
+      return "reflected";
+    }
     const sourceBefore = source.stages;
     source.stages = applyStageDelta(source.stages, stat, contraryDelta(source, -drop));
     if (source.stages[stat] < sourceBefore[stat]) {
@@ -87,7 +92,7 @@ function applyOpponentStatDrop(
     }
     return "reflected";
   }
-  if (statDropBlockStatsOf(target, ability)?.includes(stat)) {
+  if (blocksStatDrop(target, ability, stat)) {
     if (announce) log.push(announce);
     log.push(`${targetName}의 ${ability!.name}! ${label}${iGa(label)} 떨어지지 않는다!`);
     return "blocked";
