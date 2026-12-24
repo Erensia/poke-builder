@@ -442,8 +442,10 @@ export interface ActionLogEntry {
   protectStanceEntered?: boolean;
   /** 방어류(방어/판별/버티기/킹실드) 기술이 이번에 성공적으로 발동했으면 true (상대의 자신을 겨냥한 공격을 실제로 막음) */
   protectSucceeded?: boolean;
-  /** 방어류 기술을 썼지만 실패했으면 true (연속 사용 확률 판정 실패, 또는 상대가 막을 것을 안 냄). streak는 0으로 리셋됨 */
+  /** 방어류 기술을 썼지만 실패했으면 true (연속 사용 확률 판정 실패, 또는 상대가 막을 것을 안 냄). 굴림에 실패했을 때는 streak가 0으로 리셋됨 */
   protectFailed?: boolean;
+  /** 태세에는 들어갔지만 상대가 막을 게 없는 기술을 냈다. 문구는 protectFailed 그대로, 다음 턴 2배(actionFailed)에서는 성공이다 */
+  protectIdle?: boolean;
   /**
    * 이 기술로 사용자 자신의 랭크가 실제로 오른 것(칼춤 등). 렌더에서 "OO의 X가 (크게) 올라갔다!"
    * 명중률/회피율(똬리틀기·작아지기 등)도 같은 포맷으로 담는다(2.3 B3 — 기존엔 5스탯만 수집해
