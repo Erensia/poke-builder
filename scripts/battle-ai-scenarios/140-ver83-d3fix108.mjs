@@ -1,8 +1,6 @@
 // 8.3 D3-fix-108 — 막말내뱉기의 교체 조건: 대상 랭크가 "바뀌었으면"(방향 무관) 또는 대상이 미러아머면(틀깨기와 무관) 교체.
 // 설계 `8.3-D3-fix108-막말교체조건설계.md` §2, 장면은 검수 §1(Showdown 965a535 실측). a = 막말내뱉기 사용자.
-export default async function ({ server, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
-  const eq = (name, got, want) => check(name, JSON.stringify(got) === JSON.stringify(want), `got ${JSON.stringify(got)} want ${JSON.stringify(want)}`);
+export default async function ({ mon, battle, pts, rt, checkEq: eq }) {
 
   const m6 = { atk: -6, spa: -6 }, p6 = { atk: 6, spa: 6 };
   const USER = ["오롱털", "통찰"], PANGORO = ["부란다", "틀깨기"], MIR = ["아머까오", "미러아머"], LAX = (ab = "두꺼운지방") => ["잠만보", ab];

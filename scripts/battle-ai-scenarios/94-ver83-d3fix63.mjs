@@ -1,13 +1,9 @@
 // 8.3 D3-fix-63 (E8-57 + 검수 R1~R6) 전광쌍격은 맞힌 뒤에 전기 타입을 잃고, 전기 타입이 없으면 쓸 수 없다.
 // Showdown 965a535: onTryMove(전기 타입이 아니면 -fail, PP는 이미 깎인 뒤)·self.onHit(피해 직후·피격 반응(정전기) 앞에서 타입 제거). 상성 0·빗나감·방어면 유지, 대타·탈이면 잃는다.
 // 설계 `8.3-D3-fix63-전광쌍격자속설계.md` §4, 검수 `…-검수.md`(Showdown A1~A7·B1~B7).
-export default async function ({ server, data, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, data, mon, battle, pts, rt, mv, guard, eq }) {
   const uc = await server.ssrLoadModule("/src/lib/battle/ai/usageConditions.ts");
-  const mv = (x) => ({ kind: "move", move: data.getMove(x) });
   const SW = (i) => ({ kind: "switch", toIndex: i });
-  const guard = (name, fn) => { try { const r = fn(); check(name, r === true, r === true ? "" : String(r)); } catch (e) { check(name, false, `예외: ${e.message}`); } };
-  const eq = (got, want) => JSON.stringify(got) === JSON.stringify(want) ? true : `got ${JSON.stringify(got)} want ${JSON.stringify(want)}`;
   const DS = "전광쌍격";
   const P0 = pts(); // 포인트 0 — Showdown Lv50 EV 0과 같은 실능
   const pawmot = (ability = "축전", item = null) => mon("빠르모트", [DS, "10만볼트", "번개펀치"], ability, item, P0);

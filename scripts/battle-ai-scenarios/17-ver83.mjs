@@ -1,7 +1,6 @@
 // 8.3 A1 턴 종료 순서(R6, Showdown 순서): ① 날씨 종료 → ② 날씨 피해·특성 → ③ 미래예지 → 희망사항 → ④ 면역 해제·필드·탈피·먹다남은음식·
 // 뿌리박기류·씨뿌리기·상태이상 틱·저주·속박… → ⑤ 멸망의노래·가속…·수확·되새김질·열매 재확인. 설계 `8.3-A1-턴종료순서설계.md` §7.
-export default async function ({ server, data, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, data, mon, battle, pts, check, rt }) {
   const vol = await server.ssrLoadModule("/src/lib/volatileConditions.ts");
   const sta = await server.ssrLoadModule("/src/lib/statusConditions.ts");
   const move = (id) => ({ kind: "move", move: data.getMove(id) });

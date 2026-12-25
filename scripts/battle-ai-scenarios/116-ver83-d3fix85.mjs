@@ -1,11 +1,7 @@
 // 8.3 D3-fix-85 (E10-06 + 검수 R1~R6) 기사회생·바둥바둥의 위력은 HP 48분할(픽셀) 구간표로 정한다 — Showdown floor(hp*48/maxhp)(최소 1) → <2:200 <5:150 <10:100 <17:80 <33:40 아니면 20.
 // 퍼센트 구간표(현행)는 HP 19·37·38·126~128(최대 HP 183)처럼 경계 근처에서 한 단계 어긋난다. `+ 1e-9` 보정은 두지 않는다(사용자 결정). 설계 `8.3-D3-fix85-기사회생구간설계.md` §3-A·§4.
-export default async function ({ server, data, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, mon, battle, pts, rt, mv, guard, eq }) {
   const bp = await server.ssrLoadModule("/src/lib/battlePower.ts");
-  const mv = (x) => ({ kind: "move", move: data.getMove(x) });
-  const guard = (name, fn) => { try { const r = fn(); check(name, r === true, r === true ? "" : String(r)); } catch (e) { check(name, false, `예외: ${e.message}`); } };
-  const eq = (got, want) => JSON.stringify(got) === JSON.stringify(want) ? true : `got ${JSON.stringify(got)} want ${JSON.stringify(want)}`;
   const P0 = pts();
   const next = (o) => o.nextState ?? o.partialResult;
   const power = bp.reversalPowerFromHp;

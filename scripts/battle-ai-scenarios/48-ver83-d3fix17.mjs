@@ -1,13 +1,12 @@
 // 8.3 D3-fix-17 행동 전 판정 순서(Showdown BeforeMove 우선도): 수면·얼음 10 → 풀죽음 8 → 도발·사슬묶기류 → 혼란 3 → 헤롱헤롱 2 → **마비 1(맨 마지막)**.
 // 그 뒤 runMove 이후 TryMove(여왕의위엄·테일아머 `onFoeTryMove`) → TryHit(사이코필드 `onTryHitPriority 4`) — 둘 다 BeforeMove보다 뒤, 여왕의위엄이 사이코필드보다 먼저.
 // 설계 `8.3-D3-fix17-행동전판정순서설계.md`(검수 `…-검수.md`). E4a-10. 난수는 순서대로 소비한다: 판정이 뒤로 가면 앞 판정이 먼저 난수를 쓴다.
-export default async function ({ server, data, mon, battle, check }) {
+export default async function ({ server, data, mon, battle, guard }) {
   const ph = await server.ssrLoadModule("/src/lib/battle/preHitEffects.ts");
   const json = JSON.stringify;
   const M = (n) => data.getMove(n);
   const IDLE = "칼춤";
   const PRIORITY = "마하펀치"; // 우선도 +1 물리 — 상대를 겨냥
-  const guard = (name, fn) => { try { const r = fn(); check(name, r === true, r === true ? "" : String(r)); } catch (e) { check(name, false, `예외: ${e.message}`); } };
   const seq = (...vals) => { let i = 0; const f = () => vals[Math.min(i++, vals.length - 1)]; f.calls = () => i; return f; };
   const PARA = { condition: "paralysis", turnsElapsed: 0 };
   const mk = ({ aMon = mon("한카리아스", [IDLE, PRIORITY]), bMon = mon("잠만보", [IDLE]), status, volatile = {}, field } = {}) => {

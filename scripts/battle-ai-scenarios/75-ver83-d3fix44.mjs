@@ -1,10 +1,8 @@
 // 8.3 D3-fix-44 (E8-10) 매직미러가 울부짖기·날려버리기·뒤집어엎기를 반사한다 — Showdown `reflectable` 60종과 같은 집합.
 //  반사되면 같은 기술을 원래 사용자에게 다시 쓴다: 끌려 나가는 쪽·랭크가 뒤집히는 쪽이 사용자다. 설계 `8.3-D3-fix44-매직미러반사설계.md` §3.
-export default async function ({ server, data, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, data, mon, battle, pts, check, rt, mv }) {
   const fe = await server.ssrLoadModule("/src/lib/fieldEffects.ts");
   const vol = await server.ssrLoadModule("/src/lib/volatileConditions.ts");
-  const mv = (x) => ({ kind: "move", move: data.getMove(x) });
   const play = (st, a, b = "칼춤", rng = () => 0.5) => { try { return rt.runTurn(st, mv(a), mv(b), rng); } catch { return null; } };
   const bulky = pts({ hp: 32, spd: 32, def: 32 });
   const forcedSides = (o) => ((o?.result ?? o?.partialResult)?.switches ?? []).filter((s) => s.forced).map((s) => s.side).join("");

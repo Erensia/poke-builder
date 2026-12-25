@@ -1,8 +1,7 @@
 // 8.3 A2 돌림노래(R1, Showdown 일치): 같은 턴에 앞서 쓰인 돌림노래가 있으면 뒤에 쓴 쪽 위력 2배(60→120, 누적 없음). 연속 턴 사용 보너스 없음.
 // 선행 쪽이 못 움직이면(얼음 등) 2배 아님, 빗나가거나 면역이어도 2배, 교체돼도 2배, 호출 기술(잠꼬대)로 나온 뒤쪽은 1배.
 // 설계 `8.3-A2-돌림노래설계.md` §7. (R1-f "방어에 막힘"은 싱글에서 선행 사용자의 대상이 후행 사용자라 방어를 고를 수 없어 시험하지 않는다.)
-export default async function ({ server, data, ev, mon, battle, pts, opt, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, data, ev, mon, battle, pts, opt, check, rt }) {
   const sta = await server.ssrLoadModule("/src/lib/statusConditions.ts");
   const move = (id) => ({ kind: "move", move: data.getMove(id) });
   const rng = () => 0.5;

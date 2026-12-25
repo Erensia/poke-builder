@@ -1,8 +1,7 @@
 // 8.3 A6+B1 (R8, Showdown 일치): 킬가르도 배틀스위치 폼 변경이 "행동 불가 판정 뒤, 성공 판정 앞"에서 일어나 기술이 실패해도 바뀌고,
 // 바뀌면 행동 로그에 stanceChange 이벤트를 남긴다. 메가진화는 TurnResult.megaEvolutions 구조화 필드로도 알린다.
 // 설계 `8.3-A6B1-폼변경메가로그설계.md` §5, 검수 `8.3-A6B1-폼변경메가로그설계-검수.md`.
-export default async function ({ server, data, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, data, mon, battle, pts, check, rt }) {
   const stMod = await server.ssrLoadModule("/src/lib/battle/state.ts");
   const mv = (x) => (typeof x === "string" ? { kind: "move", move: data.getMove(x) } : x);
   const R = (v) => () => v; // 0.01: 확률 굴림 전부 통과(마비 행동불능 등) / 0.99: 전부 실패

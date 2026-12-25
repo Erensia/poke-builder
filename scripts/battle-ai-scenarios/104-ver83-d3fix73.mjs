@@ -1,11 +1,7 @@
 // 8.3 D3-fix-73 (E8-71) 선파워 — 쾌청에서 턴 종료마다 최대 HP의 1/8을 잃는다(Showdown solarpower.onWeather, 사용자 확정 2026-12-01).
 // 건조피부와 같은 weatherEndOfTurnDamageDenominator 경로. 특공 ×1.5(modifiers)는 불변. 설계 `8.3-D3-fix73-선파워설계.md` §4(시험 ①~⑫).
-export default async function ({ server, data, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, data, mon, battle, pts, rt, mv, guard, eq }) {
   const tr = await server.ssrLoadModule("/src/lib/battle/ai/turnRates.ts");
-  const mv = (x) => ({ kind: "move", move: data.getMove(x) });
-  const guard = (name, fn) => { try { const r = fn(); check(name, r === true, r === true ? "" : String(r)); } catch (e) { check(name, false, `예외: ${e.message}`); } };
-  const eq = (got, want) => JSON.stringify(got) === JSON.stringify(want) ? true : `got ${JSON.stringify(got)} want ${JSON.stringify(want)}`;
   const P0 = pts();
   const R = (v) => () => v;
   const IDLE = mv("잠꼬대");

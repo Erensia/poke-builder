@@ -1,10 +1,6 @@
 // 8.3 D3-fix-94 (E10-17 + 검수 R1~R13·R1~R12·재검수 R1~R5) 반격 4종은 대타에 막히고 일반 데미지 기술처럼 처리된다.
 // 설계 `8.3-D3-fix94-반격대타설계.md` §4. 기대값은 Showdown 실측을 관계식으로 옮긴 것(받은 피해 L 기준 ×2·×1.5).
-export default async function ({ server, data, mon, battle, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
-  const mv = (x) => ({ kind: "move", move: data.getMove(x) });
-  const guard = (name, fn) => { try { const r = fn(); check(name, r === true, r === true ? "" : String(r)); } catch (e) { check(name, false, `예외: ${e.message}`); } };
-  const eq = (got, want) => JSON.stringify(got) === JSON.stringify(want) ? true : `got ${JSON.stringify(got)} want ${JSON.stringify(want)}`;
+export default async function ({ mon, battle, rt, mv, guard, eq }) {
   const Z = "잠꼬대";
   const M = (sp, ab, moves, item = null) => mon(sp, [...new Set([...moves, Z])], ab, item);
   const RES = () => M("잠만보", "먹보", []);

@@ -1,10 +1,6 @@
 // 8.3 D3-fix-75 (E8-74·E8-75 + E8-76 큰뿌리, 검수 R1~R6) 힘흡수 — 해감액이면 회복 대신 사용자 피해, 상대 공격 −6이면 실패(랭크 변화도 없음), 큰뿌리는 회복만 ×1.3.
 // Showdown strengthsap.onHit(−6이면 false)·liquidooze.onSourceTryHeal(strengthsap 포함)·bigroot.onTryHeal(strengthsap 포함). 설계 `8.3-D3-fix75-힘흡수설계.md` §4(시험 ①~⑭).
-export default async function ({ server, data, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
-  const mv = (x) => ({ kind: "move", move: data.getMove(x) });
-  const guard = (name, fn) => { try { const r = fn(); check(name, r === true, r === true ? "" : String(r)); } catch (e) { check(name, false, `예외: ${e.message}`); } };
-  const eq = (got, want) => JSON.stringify(got) === JSON.stringify(want) ? true : `got ${JSON.stringify(got)} want ${JSON.stringify(want)}`;
+export default async function ({ mon, battle, pts, rt, mv, guard, eq }) {
   const P0 = pts();
   const R = (v) => () => v;
   const IDLE = mv("잠꼬대");

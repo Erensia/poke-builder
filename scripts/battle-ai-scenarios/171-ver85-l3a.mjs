@@ -1,6 +1,5 @@
 // 8.5 L3 A — 기술 값을 Showdown champions에 맞춘다(싱글 실패 기술·분류). 근거: 설계서/8.5-L3-기술값·학습표설계.md(검수 R1~R2).
-export default async function ({ server, data, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, data, mon, battle, pts, check, rt }) {
   const uc = await server.ssrLoadModule("/src/lib/battle/ai/usageConditions.ts");
   const guard = (n, want, fn) => { let got; try { got = fn(); } catch (e) { got = "예외 " + e.message; } const g = JSON.stringify(got), w = JSON.stringify(want); check("8.5 L3a " + n, g === w, g === w ? "" : `got ${g} want ${w}`); };
   const act = (v) => ({ kind: "move", move: data.getMove(v) });

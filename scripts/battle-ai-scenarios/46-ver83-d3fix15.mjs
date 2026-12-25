@@ -1,10 +1,8 @@
 // 8.3 D3-fix-15 열사의대지가 얼음 상대를 해동(Showdown `thawsTarget`) + 해동 두 갈래(`curesStatus {상대, 얼음}`·불꽃 타입 데미지 기술)는 실제로 맞았을 때만:
 // 대타·빗나감·무효 타입이면 얼음이 유지된다(대타에 맞은 대상은 `afterMoveSecondaryEvent`/`DamagingHit` 대상에서 빠진다). 사용자 자기 해동은 명중·방어 판정보다 먼저라 빗나가도 녹는다.
 // 설계 `8.3-D3-fix15-열사의대지해동설계.md`(검수 `…-검수.md`). 우격다짐은 화상만 지우고 해동은 남는다(champions `hitStepMoveHitLoop`가 `suppressingSecondaries()`를 안 본다).
-export default async function ({ server, data, mon, battle, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ data, mon, battle, rt, guard }) {
   const json = JSON.stringify;
-  const guard = (name, fn) => { try { const r = fn(); check(name, r === true, r === true ? "" : String(r)); } catch (e) { check(name, false, `예외: ${e.message}`); } };
   const IDLE = "칼춤";
   const act = (id) => ({ kind: "move", move: data.getMove(id) });
   const FRZ = { condition: "freeze", turnsElapsed: 1 };

@@ -1,6 +1,5 @@
 // 8.5 B1 — M-D 레귤레이션 기술 값. 설계 `8.5-B1-기술값설계.md` §3.
-export default async function ({ server, data, mon, battle, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ data, mon, battle, check, rt }) {
   const act = (id) => ({ kind: "move", move: data.getMove(id) });
   const turn = (move, roll) =>
     rt.runTurn(battle([mon("한카리아스", [move])], [mon("하마돈", ["칼춤"])]), act(move), act("칼춤"), () => roll);

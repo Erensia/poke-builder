@@ -1,7 +1,6 @@
 // 7.3 B2 방어/판별/킹실드류: 내가 이번 턴 마지막에 행동하면(상대가 교체했거나, 방어끼리 겹쳐 우선도 +4 속도 순서에서 늦을 때) 사용 이펙트 없이 실패하고
 // 연속 횟수가 0으로 돌아가 다음 턴 방어는 확정 성공한다. (8.3 A5: 버티기·패스트가드도 같은 조건으로 실패 — `22-ver83-a5.mjs`. 길동무만 그대로.)
-export default async function ({ server, data, ev, opt, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, data, ev, opt, mon, battle, pts, check, rt }) {
   const move = (id) => ({ kind: "move", move: data.getMove(id) });
   const rng = () => 0.99; // 연속 사용 확률 1(streak 0)은 통과, 그 미만은 실패
   const mine = (a) => a.actor === "a";

@@ -1,13 +1,9 @@
 // 8.3 D3-fix-60 (E8-52 + 검수 R1~R4) PP는 행동방해 판정(BeforeMove: 잠듦·얼음·풀죽음·혼란 자해·헤롱헤롱·마비·반동·행동금지)을 통과한 뒤에만 깎는다.
 // 사용 조건 실패·대상 없음·여왕의위엄·사이코필드는 TryMove 이후라 PP가 깎인 채 실패한다. 프레셔 추가 차감·과사열매도 같은 시점.
 // 설계 `8.3-D3-fix60-PP소모시점설계.md` §4, 검수 `…-검수.md`(Showdown 실행 U1~U21·G0~G10).
-export default async function ({ server, data, mon, battle, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, mon, battle, rt, mv, guard, eq }) {
   const vc = await server.ssrLoadModule("/src/lib/volatileConditions.ts");
-  const mv = (x) => ({ kind: "move", move: data.getMove(x) });
   const SW = (i) => ({ kind: "switch", toIndex: i });
-  const guard = (name, fn) => { try { const r = fn(); check(name, r === true, r === true ? "" : String(r)); } catch (e) { check(name, false, `예외: ${e.message}`); } };
-  const eq = (got, want) => JSON.stringify(got) === JSON.stringify(want) ? true : `got ${JSON.stringify(got)} want ${JSON.stringify(want)}`;
   const PP = "누르기";
   // a(잠만보, 잠꼬대) vs b(잠만보, 누르기). b가 움직이는 턴의 b PP(누르기)를 본다.
   const turn = ({ bAb = "두꺼운지방", bItem = null, aAb = "두꺼운지방", aMon, bMoves = [PP, "방어"], bm = PP, am = "잠꼬대", prep, rnd = () => 0.5 } = {}) => {

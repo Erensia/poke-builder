@@ -1,11 +1,8 @@
 // 8.3 D3-fix-49 (E8-30·31·36·34·35·33·37·39·38) 등장 처리 경로 정합. 설계 `8.3-D3-fix49-등장처리경로설계.md` §3, 검수 `…-검수.md`.
 //  ① 위협(대타·배짱)·하양허브 즉시 복구(시험 1~13) — 이 파일에 ① 단계만 먼저 쓴다. ②(14~17)는 ② 착수 때 추가했고 ③(18)도 ③ 착수 때 추가했고 ④(19~22)도 ④ 착수 때 추가했고 ⑤(23~25)도 ⑤ 착수 때 추가했다.
-export default async function ({ server, data, mon, battle, pts, check, state }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, data, mon, battle, pts, state, rt, mv, guard }) {
   const sw = await server.ssrLoadModule("/src/lib/battle/switching.ts");
-  const mv = (x) => ({ kind: "move", move: data.getMove(x) });
   const sw1 = { kind: "switch", toIndex: 1 };
-  const guard = (name, fn) => { try { const r = fn(); check(name, r === true, r === true ? "" : String(r)); } catch (e) { check(name, false, `예외: ${e.message}`); } };
   const tank = pts({ hp: 32, def: 32 });
   const hitter = pts({ atk: 32, spe: 32 }); // 선공 박치기 역할(허브 보유 방어측)
   const fast = (st) => { st.b.realStats = { ...st.b.realStats, spe: 999 }; return st; };

@@ -1,6 +1,5 @@
 // 8.5 B10 힘껏펀치: 쓰기 전에 몸에 피해 기술을 맞으면 집중이 흐트러져 기술이 나가지 않는다. 기대값은 Showdown bbd68c4f 실행 결과(8.5 자료/b10-design-sd.cjs).
-export default async function ({ server, data, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, data, mon, battle, pts, check, rt }) {
   const r_mf = await server.ssrLoadModule("/src/lib/battle/moveFailure.ts");
   const AML = await server.ssrLoadModule("/src/components/turnLog/ActionMainLine.tsx");
   const React = (await import("react")).default;

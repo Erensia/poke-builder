@@ -1,11 +1,7 @@
 // 8.3 D3-fix-95 (E10-18 + 검수 R1~R12, D1~D4) 매직미러로 반사된 변화기는 원래 사용자의 상성 면역·흡수 특성을 다시 본다(+S36 실패 판정).
 // 설계 `8.3-D3-fix95-반사면역설계.md` §4. 기대값은 Showdown 실측.
-export default async function ({ server, data, mon, battle, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, mon, battle, rt, mv, guard, eq }) {
   const mf = await server.ssrLoadModule("/src/lib/battle/moveFailure.ts");
-  const mv = (x) => ({ kind: "move", move: data.getMove(x) });
-  const guard = (name, fn) => { try { const r = fn(); check(name, r === true, r === true ? "" : String(r)); } catch (e) { check(name, false, `예외: ${e.message}`); } };
-  const eq = (got, want) => JSON.stringify(got) === JSON.stringify(want) ? true : `got ${JSON.stringify(got)} want ${JSON.stringify(want)}`;
   const Z = "잠꼬대", EMP = "전기자석파";
   const M = (sp, ab, moves, item = null) => mon(sp, [...new Set([...moves, Z])], ab, item);
   const RES = () => M("잠만보", "먹보", []);

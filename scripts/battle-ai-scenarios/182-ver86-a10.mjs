@@ -2,8 +2,7 @@
 // 설계 `8.6-A10-실패판정설계.md` §6(1~26). 괄호의 데미지는 검수 실측(포인트 0, 난수 0.5, 다음 열불내기).
 import { createRequire } from "node:module";
 
-export default async function ({ server, data, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, data, mon, battle, pts, check, rt }) {
   const { BattleTurnLog } = await server.ssrLoadModule("/src/components/BattleTurnLog.tsx");
   const require = createRequire(import.meta.url);
   const React = require("react");

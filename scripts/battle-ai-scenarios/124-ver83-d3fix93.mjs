@@ -1,10 +1,6 @@
 // 8.3 D3-fix-93 (E10-16 + 검수 R1~R7) 드래곤테일·배대뒤치기는 대타를 맞히면(남든 깨지든) 상대를 끌어내지 못한다.
 // 설계 `8.3-D3-fix93-강제교체대타설계.md` §4. 기대값은 Showdown 실측. 울부짖기·날려버리기(bypasssub)·틈새포착은 대타를 지나 본체에 닿아 교체한다.
-export default async function ({ server, data, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
-  const mv = (x) => ({ kind: "move", move: data.getMove(x) });
-  const guard = (name, fn) => { try { const r = fn(); check(name, r === true, r === true ? "" : String(r)); } catch (e) { check(name, false, `예외: ${e.message}`); } };
-  const eq = (got, want) => JSON.stringify(got) === JSON.stringify(want) ? true : `got ${JSON.stringify(got)} want ${JSON.stringify(want)}`;
+export default async function ({ mon, battle, pts, rt, mv, guard, eq }) {
   const P0 = pts();
   const Z = "잠꼬대", SUB = "대타출동";
   const M = (sp, ab, moves, item = null) => mon(sp, [...new Set([...moves, Z])], ab, item, P0);

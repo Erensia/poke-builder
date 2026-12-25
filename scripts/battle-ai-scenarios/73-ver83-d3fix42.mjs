@@ -1,10 +1,8 @@
 // 8.3 D3-fix-42 강제 교체(날려버리기·울부짖기)가 고스트에게도 통한다 — Showdown `forceSwitch`는 타입 상성과 무관한 효과다.
 //  원인: runTurn `forceTargetSwitch`의 `typeEffectiveness !== 0`이 상태 기술에도 고스트 면역(0배)을 적용했다.
 //  데미지 기술(드래곤테일·배대뒤치기)은 면역이면 안 끌려나오는 것이 맞다(회귀).
-export default async function ({ server, data, mon, battle, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ mon, battle, check, rt, mv }) {
   const R = (v) => () => v;
-  const mv = (x) => ({ kind: "move", move: data.getMove(x) });
   // 상대 b는 중립 기술(칼춤)만 쓴다 — 같은 턴 기술이 결과에 섞이지 않게. 예비 1마리(잠만보)를 둔다.
   const forcedCount = (aMon, aMove, bMon) => {
     const st = battle([mon(aMon, [aMove])], [mon(bMon, ["칼춤"]), mon("잠만보", ["하품"])]);

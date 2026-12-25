@@ -1,12 +1,8 @@
 // 8.3 D3-fix-72 (E8-72) 탁쳐서떨구기의 위력 ×1.5는 점착 보유자에게도 적용한다. 점착은 도구가 떨어지는 것만 막는다.
 // Showdown 965a535: knockoff.onBasePower는 singleEvent('TakeItem', item …)이라 도구 자체의 onTakeItem만 본다(특성 점착은 안 걸림).
 // 설계 `8.3-D3-fix72-탁쳐서점착설계.md` §4(시험 ①~⑨). 기대값은 Showdown 실측(Lv50·노력치 0·최대 난수, 검수 §5).
-export default async function ({ server, data, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, data, mon, battle, pts, rt, mv, guard, eq }) {
   const md = await server.ssrLoadModule("/src/lib/battle/ai/moveDamage.ts");
-  const mv = (x) => ({ kind: "move", move: data.getMove(x) });
-  const guard = (name, fn) => { try { const r = fn(); check(name, r === true, r === true ? "" : String(r)); } catch (e) { check(name, false, `예외: ${e.message}`); } };
-  const eq = (got, want) => JSON.stringify(got) === JSON.stringify(want) ? true : `got ${JSON.stringify(got)} want ${JSON.stringify(want)}`;
   const P0 = pts();
   const R = (v) => () => v;
   const IDLE = mv("잠꼬대");

@@ -2,8 +2,7 @@
 // 엔진 로직은 이미 있었고 데이터 필드가 빠져 있었다. 무효 상대(고스트·강철)에게 제거되던 결함을 `typeEffectiveness !== 0` 가드로 막고, 지운 것을 `ActionLogEntry.spinCleared`와 화면 줄로 남긴다.
 // 설계 `8.3-B7-스핀제거효과설계.md`, 검수 `8.3-B7-스핀제거효과설계-검수.md`(Showdown champions 실측 MS-a~h·RS-a~d)
 import { readFileSync } from "node:fs";
-export default async function ({ server, data, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, mon, battle, pts, check, rt, mv }) {
   const vol = await server.ssrLoadModule("/src/lib/volatileConditions.ts");
   const josa = await server.ssrLoadModule("/src/lib/josa.ts");
   const AEL = await server.ssrLoadModule("/src/components/turnLog/ActionEffectLines.tsx");
@@ -13,7 +12,6 @@ export default async function ({ server, data, mon, battle, pts, check }) {
   const bulky = pts({ hp: 32, def: 32, spd: 32 });
   const hz = (o = {}) => ({ stealthRock: false, spikesLayers: 0, toxicSpikesLayers: 0, stickyWeb: false, ...o });
   const none = hz();
-  const mv = (n) => ({ kind: "move", move: data.getMove(n) });
   // 정규화: 키 순서와 상관없이 비교(spinCleared가 없으면 undefined)
   const canon = (s) => (s ? json({ leechSeed: s.leechSeed, hazards: s.hazards, bound: s.bound }) : "undefined");
   const spinner = () => mon("킬라플로르", ["킬러스핀"], "부식");

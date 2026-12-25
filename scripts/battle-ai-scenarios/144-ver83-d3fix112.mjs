@@ -1,10 +1,8 @@
 // 8.3 D3-fix-112 — 명중 굴림보다 앞선 판정(숨음 → 방어류·방음·방탄·황금몸·옹골참 → 타입·일격기·가루 면역), 싱글 실패 변화기(failsInSingles),
 // 뿌리박기·떨어뜨리기 중 전자부유 실패, 풀 매직미러의 가루 반사. 설계 `8.3-D3-fix112-명중보다앞선판정과실패조건설계.md` §5, 장면은 검수 R1~R24·L1(Showdown 965a535 실측).
-export default async function ({ server, data, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, data, mon, battle, pts, rt, checkEq: eq }) {
   const uc = await server.ssrLoadModule("/src/lib/battle/ai/usageConditions.ts");
   const sme = await server.ssrLoadModule("/src/lib/battle/ai/statusMoveEffects.ts");
-  const eq = (name, got, want) => check(name, JSON.stringify(got) === JSON.stringify(want), `got ${JSON.stringify(got)} want ${JSON.stringify(want)}`);
 
   // a = 기술 쓰는 쪽(기본 잠만보), b = 상대. 난수 0.999(명중 굴림이면 빗나감), 정확도 보정 없음. 난수 호출 수도 센다
   const run = (aMoves, [bn, ba, bMoves], p = {}) => {

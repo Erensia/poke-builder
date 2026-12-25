@@ -1,9 +1,7 @@
 // 8.3 D3-fix-102 — 우격다짐 대상 판정, 해동 보존, 인분 × 물거품아리아, 조개껍질방울, 스핀, 맞았을 때만 설치.
 // 설계 `8.3-D3-fix102-우격다짐대상설계.md` §2. 규칙은 Showdown 965a535 실측·소스 대조.
-export default async function ({ server, data, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, data, mon, battle, pts, rt, checkEq: eq }) {
   const md = await server.ssrLoadModule("/src/lib/battle/ai/moveDamage.ts");
-  const eq = (name, got, want) => check(name, JSON.stringify(got) === JSON.stringify(want), `got ${JSON.stringify(got)} want ${JSON.stringify(want)}`);
   const SF = "우격다짐", NO = "두꺼운지방";
 
   // a = 잠만보, b = 후딘(빠름 — 먼저 움직인다). rnd 0.05 = 추가효과 성공, 0.999 = 최대 피해

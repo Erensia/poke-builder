@@ -1,7 +1,6 @@
 // 8.6 A7 불사르기: 쓰면 불꽃 타입이 없어진다.
 // 설계 `8.6-A7-불사르기설계.md` §5(13장면은 Showdown `bbd68c4f`와 같은 값, 14~22는 검수 §4).
-export default async function ({ server, data, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, data, mon, battle, pts, check, rt }) {
   const sm = await server.ssrLoadModule("/src/lib/battle/ai/statusMoveEffects.ts");
   const uc = await server.ssrLoadModule("/src/lib/battle/ai/usageConditions.ts");
   const P0 = pts();

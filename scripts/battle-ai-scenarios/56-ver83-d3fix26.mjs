@@ -1,11 +1,9 @@
 // 8.3 D3-fix-26 지속 연장 출처: 날씨·필드 지속 = 5턴 + (설치한 포켓몬의 **유효** 도구가 맞는 바위·그라운드코트면 +3).
 // Showdown `durationCallback(source)` → `source.hasItem(...)`(서투름·매직룸이면 불발). 엔진은 기술 경로만 맞았고 특성 경로(시작·등장)는 양쪽 도구 중 큰 값을 썼으며,
 // 모래뿜기·넘치는씨는 보너스가 없었다. 설계 `8.3-D3-E5-검수.md` §2-3·§3 fix-26. 수동 날씨(사용자가 시작 때 고름)는 설치자가 없어 양쪽 도구 규칙을 유지한다.
-export default async function ({ server, data, mon, battle, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ data, mon, battle, rt, guard }) {
   const json = JSON.stringify;
   const IDLE = "칼춤";
-  const guard = (name, fn) => { try { const r = fn(); check(name, r === true, r === true ? "" : String(r)); } catch (e) { check(name, false, `예외: ${e.message}`); } };
   const act = (id) => ({ kind: "move", move: data.getMove(id) });
   const idle = () => act(IDLE);
   const M = (id, ability = null, item = null, moves = [IDLE, "아이언헤드", "비바라기"]) => mon(id, moves, ability, item);

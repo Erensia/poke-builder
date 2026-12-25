@@ -1,11 +1,7 @@
 // 8.3 D3-fix-90 (E10-11 + 검수 R1~R7, D1=A) 추억의선물은 상대에게 닿았을 때만 사용자가 기절한다(Showdown selfdestruct "ifHit"). 습기도 막지 않는다.
 // 설계 `8.3-D3-fix90-추억의선물설계.md` §4. 자폭류(always)는 불변.
-export default async function ({ server, data, mon, battle, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, data, mon, battle, rt, mv, guard, eq }) {
   const uc = await server.ssrLoadModule("/src/lib/battle/ai/usageConditions.ts");
-  const mv = (x) => ({ kind: "move", move: data.getMove(x) });
-  const guard = (name, fn) => { try { const r = fn(); check(name, r === true, r === true ? "" : String(r)); } catch (e) { check(name, false, `예외: ${e.message}`); } };
-  const eq = (got, want) => JSON.stringify(got) === JSON.stringify(want) ? true : `got ${JSON.stringify(got)} want ${JSON.stringify(want)}`;
   const IDLE = "잠꼬대";
   const MEMENTO = "추억의선물";
   const BOOMS = ["자폭", "대폭발", "미스트버스트"];

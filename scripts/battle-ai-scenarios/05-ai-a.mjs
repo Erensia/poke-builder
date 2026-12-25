@@ -1,8 +1,7 @@
 // AI-A1·A2(ver.1.8)
-export default async function ({ server, data, ev, dec, pts, mon, battle, opt, check }) {
+export default async function ({ server, data, ev, dec, pts, mon, battle, opt, check, rt }) {
   // ── AI-A1(ver.1.8): 배북·흑안개·혼란·헤롱헤롱·씨뿌리기·하품·희망사항·신비의부적 ──
   {
-    const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
     const tr = await server.ssrLoadModule("/src/lib/battle/ai/turnRates.ts");
     const P = dec.DEFAULT_DECISION_PARAMS;
     const moveAction = (id) => ({ kind: "move", move: data.getMove(id) });
@@ -96,7 +95,6 @@ export default async function ({ server, data, ev, dec, pts, mon, battle, opt, c
   }
   // ── AI-A2(ver.1.8): 대타출동·잠꼬대·울부짖기/날려버리기·추억의선물 ──
   {
-    const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
     const tr = await server.ssrLoadModule("/src/lib/battle/ai/turnRates.ts");
     const P = dec.DEFAULT_DECISION_PARAMS;
     const score = (o, params = P) => dec.scoreOption(o, 0.5, params);

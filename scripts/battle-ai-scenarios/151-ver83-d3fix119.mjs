@@ -1,7 +1,6 @@
 // 8.3 D3-fix-119 — 변신(괴짜·변신 기술)의 실패 조건, 일루전 위장 시점·대상, 물러날 때 변신 원복.
 // 설계 `8.3-D3-fix119-변신실패조건과일루전시점설계.md` §3, 장면은 설계 X1~X7·검수 R1~R8(Showdown 965a535).
-export default async function ({ server, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, mon, battle, pts, check, rt }) {
   const sme = await server.ssrLoadModule("/src/lib/battle/ai/statusMoveEffects.ts");
   const data = await server.ssrLoadModule("/src/lib/data.ts");
   const eq = (name, got, want) => {

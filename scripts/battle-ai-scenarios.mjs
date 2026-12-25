@@ -32,7 +32,14 @@ try {
   const opt = (opts, moveId) => opts.find((o) => o.move?.id === moveId);
   const rows = [];
   const check = (name, ok, detail = "") => rows.push({ name, ok, detail: String(detail).slice(0, 90) });
-  const ctx = { server, data, state, ev, ai, dec, l1, pts, mon, battle, opt, check };
+  // 시나리오 파일이 공통으로 쓰는 헬퍼(9.0) — 파일에서 같은 것을 다시 선언하지 않고 매개변수로 받는다.
+  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+  const mv = (x) => ({ kind: "move", move: data.getMove(x) });
+  const guard = (name, fn) => { try { const r = fn(); check(name, r === true, r === true ? "" : String(r)); } catch (e) { check(name, false, `예외: ${e.message}`); } };
+  const diff = (got, want) => `got ${JSON.stringify(got)} want ${JSON.stringify(want)}`;
+  const eq = (got, want) => JSON.stringify(got) === JSON.stringify(want) ? true : diff(got, want);
+  const checkEq = (name, got, want) => check(name, JSON.stringify(got) === JSON.stringify(want), diff(got, want));
+  const ctx = { server, data, state, ev, ai, dec, l1, pts, mon, battle, opt, check, rt, mv, guard, eq, checkEq };
   // 영역별 파일을 이름순으로 실행한다 — 행 순서(= 출력 순서)가 원래와 같다.
   const dir = new URL("./battle-ai-scenarios/", import.meta.url);
   for (const f of readdirSync(dir).sort()) await (await import(new URL(f, dir))).default(ctx);

@@ -1,8 +1,7 @@
 // 8.3 D3-fix-8 명중 판정: 정수 절삭 + 4096 소스 분자(Showdown `hitStepAccuracy`), 연속기 2타째 이후 전용 규칙(champions `hitStepMoveHitLoop` multiaccuracy)
 // 설계 `8.3-D3-fix8-명중정수설계.md`(검수 반영 §9). 참조 구현은 이 파일 안에 Showdown 식을 그대로 옮겼다.
-export default async function ({ server, data, mon, battle, check }) {
+export default async function ({ server, data, mon, battle, check, rt }) {
   const hc = await server.ssrLoadModule("/src/lib/battle/hitChance.ts");
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
   const json = JSON.stringify;
   const tr = Math.trunc;
 

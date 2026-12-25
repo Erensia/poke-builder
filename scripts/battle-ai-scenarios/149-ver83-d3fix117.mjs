@@ -1,7 +1,6 @@
 // 8.3 D3-fix-117 — 싱글의 데코레이션(B1)·지휘(B2)와 검은철구를 지닌 전자부유(B3).
 // 설계 `8.3-D3-fix117-싱글데코레이션지휘와철구전자부유설계.md` §5, 장면은 설계 I1~I11·D1~D4·M1, 검수 X1~X17, D5 Y1~Y3(Showdown 965a535 실측).
-export default async function ({ server, mon, battle, pts, check, ai }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, mon, battle, pts, check, ai, rt }) {
   const sme = await server.ssrLoadModule("/src/lib/battle/ai/statusMoveEffects.ts");
   const data = await server.ssrLoadModule("/src/lib/data.ts");
   const eq = (name, got, want) => {

@@ -1,8 +1,7 @@
 // 8.3 D3-fix-9 곡예(Unburden) 정정: (a) 도구를 되받으면 ×2가 멈춘다 (b) 도구를 잃는 모든 소모 경로에서 켜진다 (c) 특성이 바뀌면 해제된다.
 // Showdown `data/abilities.ts` unburden: onAfterUseItem·onTakeItem이 상태를 달고, 상태의 onModifySpe는 `!pokemon.item`일 때만 ×2, onEnd(특성 변경)가 상태를 지운다.
 // 설계 `8.3-D3-fix9-곡예설계.md`(검수 `…-검수.md`, 사용자 확정 2026-11-18: 새 로그·필드 없음, 헬퍼 방식)
-export default async function ({ server, data, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, data, mon, battle, pts, rt, guard }) {
   const toi = await server.ssrLoadModule("/src/lib/battle/turnOrderInputs.ts");
   const sw = await server.ssrLoadModule("/src/lib/battle/switching.ts");
   const stt = await server.ssrLoadModule("/src/lib/battle/state.ts");
@@ -17,7 +16,6 @@ export default async function ({ server, data, mon, battle, pts, check }) {
   const act = (o, who) => (o.result ?? o.partialResult).actions.find((x) => x.actor === who);
   const spe = (st, f) => toi.computeTurnOrderSpeed(st, f);
   const near = (x, y) => Math.abs(x - y) < 1e-9;
-  const guard = (name, fn) => { try { const r = fn(); check(name, r === true, r === true ? "" : String(r)); } catch (e) { check(name, false, `예외: ${e.message}`); } };
   const rand = () => 0.5;
   const turn = (st, aMove, bMove) => { const o = rt.runTurn(st, mv(aMove), mv(bMove), rand); return { o, n: o.nextState }; };
   // 곡예 보유 a(루차불)·상대 b. 곡예가 이미 켜진 뒤(도구 없음)로 만들려면 flag를 직접 세운다.

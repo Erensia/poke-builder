@@ -1,10 +1,8 @@
 // 8.3 D3-fix-1 기술 값 오류 정정(Showdown champions `965a535` 대조): 막말내뱉기(변화기·소리·−1/−1·조건부 교체)·썬더다이브(100/95·자해·작아지기)·빙산바람 명중·액셀록 우선도·
 // 트라이어택(특수·20% 한 번)·급소율(불새·메가톤킥·암석액스)·트릭 명중·반동 33%·반올림(최소 1).
 // 설계 `8.3-D3-fix1-기술값오류설계.md`, 검수 `8.3-D3-fix1-기술값오류정정-검수.md`
-export default async function ({ server, data, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ data, mon, battle, pts, check, rt, mv }) {
   const json = JSON.stringify;
-  const mv = (n) => ({ kind: "move", move: data.getMove(n) });
   const IDLE = "도우미"; // 아무 일도 안 하는 변화기(피해·랭크 변화 없음)
   const bulky = pts({ hp: 32, def: 32, spd: 32 });
   const strong = pts({ atk: 32, spa: 32, spe: 32 });

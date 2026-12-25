@@ -1,11 +1,7 @@
 // 8.3 D3-fix-83 (E10-04 + 검수 R1~R6 + 결정 1·2) 철제광선 자해는 반올림(홀수 최대 HP에서 +1), 탈에 막히면 자해 없음, 조개껍질방울은 쓰러진 사용자를 회복하지 않는다.
 // Showdown steelbeam.mindBlownRecoil → Math.round(maxhp/2), totalDamage 0이면 반동 없음, heal()은 !hp면 실패. 설계 `8.3-D3-fix83-철제광선반올림설계.md` §3-A·§4.
 // 기대값은 Showdown 실측(포인트 0·최대 난수, 상대 잠만보).
-export default async function ({ server, data, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
-  const mv = (x) => ({ kind: "move", move: data.getMove(x) });
-  const guard = (name, fn) => { try { const r = fn(); check(name, r === true, r === true ? "" : String(r)); } catch (e) { check(name, false, `예외: ${e.message}`); } };
-  const eq = (got, want) => JSON.stringify(got) === JSON.stringify(want) ? true : `got ${JSON.stringify(got)} want ${JSON.stringify(want)}`;
+export default async function ({ mon, battle, pts, rt, mv, guard, eq }) {
   const P0 = pts();
   const R = (v) => () => v;
   const next = (o) => o.nextState ?? o.partialResult;

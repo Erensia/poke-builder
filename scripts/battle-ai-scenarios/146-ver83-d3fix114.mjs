@@ -1,9 +1,7 @@
 // 8.3 D3-fix-114 — 연속기·부자유친 도중에도 HP 열매를 먹는다(Showdown 타마다 Update). 공격측 열매 포함, 위기회피 정책·회복봉인 보존은 유지.
 // 다단 기술은 열매 기록을 그 타 레코드(hits[i].berries)에 붙여 화면이 타 사이에 찍는다(D3), 부자유친은 행동 단위 필드.
 // 설계 `8.3-D3-fix114-연속기도중열매발동설계.md` §2, 장면은 검수 R1~R9(Showdown 965a535 실측, 최대 난수).
-export default async function ({ server, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
-  const eq = (name, got, want) => check(name, JSON.stringify(got) === JSON.stringify(want), `got ${JSON.stringify(got)} want ${JSON.stringify(want)}`);
+export default async function ({ mon, battle, pts, rt, checkEq: eq }) {
   const spare = () => mon("잠만보", ["칼춤"], "두꺼운지방", null, pts());
 
   // a = 공격(기술 하나), b = 상대(기술 하나). hp는 최대 HP 비율

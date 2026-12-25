@@ -1,10 +1,7 @@
 // 8.3 D3-fix-54 (E8-45 + 검수 R1~R4) 변덕쟁이: 올릴 후보는 랭크 < +6, 내릴 후보는 랭크 > −6이고 올린 능력치가 아닌 것으로 먼저 거른 뒤 뽑는다.
 // 후보가 비면 난수를 부르지 않는다(Showdown sample 미호출). 설계 `8.3-D3-fix54-변덕쟁이후보설계.md` §3. 키 순서 atk·def·spa·spd·spe.
-export default async function ({ server, data, mon, battle, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
-  const mv = (x) => ({ kind: "move", move: data.getMove(x) });
+export default async function ({ mon, battle, rt, mv, guard, eq }) {
   const NOP = "잠꼬대";
-  const guard = (name, fn) => { try { const r = fn(); check(name, r === true, r === true ? "" : String(r)); } catch (e) { check(name, false, `예외: ${e.message}`); } };
   const KEYS = ["atk", "def", "spa", "spd", "spe"];
   const stagesOf = (o = {}) => Object.fromEntries(KEYS.map((k) => [k, o[k] ?? 0]));
   // b 변덕쟁이(또는 대조용 두꺼운지방)가 랭크 s로 한 턴 대기 — 난수는 rnd 인자(호출 횟수는 대조와의 차이로 센다)
@@ -16,7 +13,6 @@ export default async function ({ server, data, mon, battle, check }) {
   };
   const counted = (value = 0) => { let n = 0; return { fn: () => { n++; return value; }, get n() { return n; } }; };
   const moodyCalls = (s, value = 0) => { const a = counted(value), b = counted(value); run("변덕쟁이", s, a.fn); run("두꺼운지방", s, b.fn); return a.n - b.n; };
-  const eq = (got, want) => JSON.stringify(got) === JSON.stringify(want) ? true : `got ${JSON.stringify(got)} want ${JSON.stringify(want)}`;
   const ALL6 = { atk: 6, def: 6, spa: 6, spd: 6, spe: 6 };
 
   guard("D3-fix54 1: 전부 0·난수 0 — atk +2·def −1, 난수 2회", () => {

@@ -1,9 +1,7 @@
 // 8.5 B4 굳건한신념: 쓰는 모든 기술이 상대의 대타출동을 지나간다(스크린·신비의부적은 그대로).
 // 기대값은 Showdown bbd68c4f(gen9championsbssregmd) 실측: 능력 포인트 0, 최대 난수, 급소·확률 부가효과 없음.
-export default async function ({ server, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, mon, battle, pts, rt, checkEq: eq }) {
   const tr = await server.ssrLoadModule("/src/lib/battle/ai/turnRates.ts");
-  const eq = (name, got, want) => check(name, JSON.stringify(got) === JSON.stringify(want), `got ${JSON.stringify(got)} want ${JSON.stringify(want)}`);
   const P0 = pts({ hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 });
   const A = (ability, move) => ["브리두라스", ability, [move, "잠꼬대"]];
   const FOE = (...moves) => ["잠만보", "먹보", ["대타출동", "칼춤", ...moves]];

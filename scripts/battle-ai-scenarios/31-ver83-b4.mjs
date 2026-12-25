@@ -1,8 +1,7 @@
 // 8.3 B4·B5 셸암즈 분류: 평가기(매치업 화면·AI)가 엔진과 같은 규칙(물리·특수 정수 데미지 비교, 동점은 엔진 반반·평가기 물리 고정)으로 분류한다.
 // B5 — 본가(Showdown) 식과 엔진 분류가 같음을 회귀 감시한다(S-d). 설계 `8.3-B4B5-셸암즈평가기설계.md` §4(S-a~S-j).
 // 평가기의 분류는 결과 필드가 없어 `damageParts.defenseKey`("def" = 물리, "spd" = 특수)로 읽는다.
-export default async function ({ server, data, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, data, mon, battle, pts, check, rt }) {
   const bp = await server.ssrLoadModule("/src/lib/battlePower.ts");
   const me = await server.ssrLoadModule("/src/lib/matchupEvaluator.ts");
   const NEUTRAL = { atk: 0, def: 0, spa: 0, spd: 0, spe: 0, acc: 0, eva: 0 };

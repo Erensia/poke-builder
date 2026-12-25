@@ -1,8 +1,7 @@
 // 8.3 A7 유턴류 자체 교체 vs 방어측 교체(Showdown 일치): 레드카드만 유턴을 취소하고, 위기회피·탈출버튼은 유턴과 함께 동시 교체한다.
 // 동시 교체는 나가는 포켓몬의 스피드순으로 실행하고(트릭룸 반전·마비 반영·동속 무작위), 등장 효과는 양쪽 교체가 끝난 뒤 들어온 포켓몬의 스피드순으로 발동한다.
 // 판정 순서는 탈출버튼 → 레드카드 → 위기회피(같은 홀더가 탈출버튼 + 위기회피면 탈출버튼만). 설계 `8.3-A7-유턴과방어측교체설계.md`, 검수 `8.3-A7-유턴과방어측교체설계-검수.md` S1~S12.
-export default async function ({ server, data, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, data, mon, battle, pts, check, rt }) {
   const vol = await server.ssrLoadModule("/src/lib/volatileConditions.ts");
   const mv = (x) => (typeof x === "string" ? { kind: "move", move: data.getMove(x) } : x);
   const R = (v) => () => v;

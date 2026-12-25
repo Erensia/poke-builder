@@ -1,13 +1,9 @@
 // 8.3 D3-fix-77 (E9-06 + 검수 R1~R8) 전기구슬 — 피카츄가 지니면 공격·특수공격 능력치(공격 스탯 단계)가 2배.
 // Showdown lightball.onModifyAtk/onModifySpA(baseSpecies Pikachu, chainModify(2)). 속임수·바디프레스도 사용자 쪽에 걸리고, 던지는 그 타격에도 ×2.
 // 설계 `8.3-D3-fix77-전기구슬설계.md` §4(시험 ①~⑪). 기대값은 Showdown 실측(포인트 0·최대 난수, 상대 잠만보).
-export default async function ({ server, data, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, data, mon, battle, pts, rt, mv, guard, eq }) {
   const ev = await server.ssrLoadModule("/src/lib/matchupEvaluator.ts");
   const ai = await server.ssrLoadModule("/src/lib/attackInference.ts");
-  const mv = (x) => ({ kind: "move", move: data.getMove(x) });
-  const guard = (name, fn) => { try { const r = fn(); check(name, r === true, r === true ? "" : String(r)); } catch (e) { check(name, false, `예외: ${e.message}`); } };
-  const eq = (got, want) => JSON.stringify(got) === JSON.stringify(want) ? true : `got ${JSON.stringify(got)} want ${JSON.stringify(want)}`;
   const P0 = pts();
   const R = (v) => () => v;
   const IDLE = mv("잠꼬대");

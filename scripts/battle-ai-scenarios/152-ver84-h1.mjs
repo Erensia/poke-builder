@@ -1,10 +1,8 @@
 // 8.4 H1 — 고를 수 없는 기술: 회복봉인·지옥찌르기·구애 잠금이 화면 선택 규칙에도 걸린다.
 // 설계 `8.4-H1-선택불가기술버튼설계.md` §4.
-export default async function ({ server, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, mon, battle, pts, rt, checkEq: eq }) {
   const rules = await server.ssrLoadModule("/src/components/battleLog/battleRules.ts");
   const data = await server.ssrLoadModule("/src/lib/data.ts");
-  const eq = (name, got, want) => check(name, JSON.stringify(got) === JSON.stringify(want), `got ${JSON.stringify(got)} want ${JSON.stringify(want)}`);
 
   const LAX = (moves, item = null) => mon("잠만보", moves, "두꺼운지방", item, pts());
   const game = (aMoves, bMoves, item = null) => {

@@ -2,11 +2,9 @@
 //   대상(상대) 편: 리플렉터·빛의장막·오로라베일·신비의부적(+흰안개)·설치물 제거 / 사용자 편: **설치물만** 제거(벽·신비의부적은 유지) / 필드 제거 / 날씨는 그대로 /
 //   대상 회피율 −1(대타가 있으면 회피 하락만 막히고 제거는 진행). 매직미러로 반사되면 사용자 편이 "대상 편"이 된다.
 // 설계 `8.3-D3-E5-검수.md` §6 Q1·§3 fix-29 (E5-16), 사용자 결정 2026-11-20(재결정).
-export default async function ({ server, data, mon, battle, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ data, mon, battle, rt, guard }) {
   const json = JSON.stringify;
   const IDLE = "칼춤";
-  const guard = (name, fn) => { try { const r = fn(); check(name, r === true, r === true ? "" : String(r)); } catch (e) { check(name, false, `예외: ${e.message}`); } };
   const act = (id) => ({ kind: "move", move: data.getMove(id) });
   const rocks = (side) => ({ ...side.hazards, stealthRock: true });
   // a(안개제거 사용자, 매직가드) vs b(상대). setup으로 양쪽 편 효과를 깐 뒤 한 턴.

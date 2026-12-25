@@ -1,8 +1,6 @@
 // 8.3 D3-fix-115 — 부자유친이 대타를 깬 뒤 본체에 닿은 둘째 타에는 부가 효과·도구 효과·강제 교체가 붙는다(Showdown 타마다 spreadMoveHit).
 // 설계 `8.3-D3-fix115-부자유친대타부가효과설계.md` §2, 장면은 검수 Q1~Q9(Showdown 965a535 실측). a = 캥카(부자유친), b = 잠만보(느림, 먹다남은음식).
-export default async function ({ server, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
-  const eq = (name, got, want) => check(name, JSON.stringify(got) === JSON.stringify(want), `got ${JSON.stringify(got)} want ${JSON.stringify(want)}`);
+export default async function ({ mon, battle, pts, rt, checkEq: eq }) {
   const hasVol = (f, k) => !!f.volatile?.active?.[k];
 
   // sub: 대타 HP(없으면 대타 없음). r: 난수(0.01이면 확률 부가 효과 발동)

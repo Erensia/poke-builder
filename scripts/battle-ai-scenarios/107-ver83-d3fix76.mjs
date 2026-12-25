@@ -1,11 +1,7 @@
 // 8.3 D3-fix-76 (E9-02·E9-01 + 검수 R1~R5) 카리열매 — 노말 기술이면 상성과 무관하게 반감·소모(면역은 제외), 대타가 맞을 때는 반감 열매 전부 무발동, 기적의씨 던지기 위력 30.
 // Showdown chilanberry.onSourceModifyDamage(typeMod 조건 없음, 대타 가드 있음)·occaberry 등(typeMod > 0). 설계 `8.3-D3-fix76-카리열매설계.md` §4(시험 ①~⑬).
-export default async function ({ server, data, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, mon, battle, pts, rt, mv, guard, eq }) {
   const dd = await server.ssrLoadModule("/src/lib/data.ts");
-  const mv = (x) => ({ kind: "move", move: data.getMove(x) });
-  const guard = (name, fn) => { try { const r = fn(); check(name, r === true, r === true ? "" : String(r)); } catch (e) { check(name, false, `예외: ${e.message}`); } };
-  const eq = (got, want) => JSON.stringify(got) === JSON.stringify(want) ? true : `got ${JSON.stringify(got)} want ${JSON.stringify(want)}`;
   const P0 = pts();
   const R = (v) => () => v;
   const IDLE = mv("잠꼬대");

@@ -1,11 +1,9 @@
 // 8.3 F12 — 천진·랭크 무시 기술을 평가기·AI에도 반영하고, 속임수의 상대 공격 랭크는 "공격 쪽 랭크" 규칙을 따른다(방어자 천진이면 무시, 공격자 천진은 무관).
 // 설계 `8.3-F12-랭크무시평가기설계.md` §3(검수 #10·#11 포함). 규칙은 Showdown 965a535 실측·소스 대조.
-export default async function ({ server, data, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, data, mon, battle, pts, rt, checkEq: eq }) {
   const ev = await server.ssrLoadModule("/src/lib/matchupEvaluator.ts");
   const df = await server.ssrLoadModule("/src/lib/damageFormula.ts");
   const md = await server.ssrLoadModule("/src/lib/battle/ai/moveDamage.ts");
-  const eq = (name, got, want) => check(name, JSON.stringify(got) === JSON.stringify(want), `got ${JSON.stringify(got)} want ${JSON.stringify(want)}`);
   const ZERO = { atk: 0, def: 0, spa: 0, spd: 0, spe: 0 };
 
   const CHOMP = ["한카리아스", "까칠한피부"];

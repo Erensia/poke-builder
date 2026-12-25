@@ -1,12 +1,10 @@
 // 8.3 D3-fix-22 솔라빔·솔라블레이드: 위력 ×0.5는 비·모래바람·눈에서만. 날씨 없음·쾌청은 정상 위력, 메가솔라 보유자는 어느 날씨든 정상.
 // Showdown `solarbeam`·`solarblade` `onBasePower`: weakWeathers = [비·모래바람·눈…]이면 chainModify(0.5). 검수 실측(E5): 솔라빔 120/60/60/60/120, 솔라블레이드 125/62/62/62/125, 메가솔라 모든 날씨 정상.
 // 설계 `8.3-D3-E5-검수.md` §3 fix-22.
-export default async function ({ server, data, mon, battle, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, data, mon, battle, rt, guard }) {
   const we = await server.ssrLoadModule("/src/lib/weatherEffects.ts");
   const json = JSON.stringify;
   const IDLE = "칼춤";
-  const guard = (name, fn) => { try { const r = fn(); check(name, r === true, r === true ? "" : String(r)); } catch (e) { check(name, false, `예외: ${e.message}`); } };
   const act = (id) => ({ kind: "move", move: data.getMove(id) });
   // 모으기 2턴째(발사 턴)를 직접 만든다 — 날씨에 따라 준비 턴이 생략되는 차이를 빼고 위력만 비교한다.
   const fire = (moveId, weather, { ability = null } = {}) => {

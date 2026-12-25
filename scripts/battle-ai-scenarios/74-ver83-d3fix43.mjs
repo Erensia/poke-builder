@@ -1,8 +1,7 @@
 // 8.3 D3-fix-43 (E8-09) 우격다짐이 위기회피·탈출버튼·레드카드를 막지 않는다 — Showdown champions `scripts.ts` 424행:
 //  "Sheer Force doesn't suppress AfterMoveSecondary events: Berserk, Pickpocket, Emergency Exit, Eject Button, etc."
 //  우격다짐의 추가효과 제거·생명의구슬 반동 면제는 그대로다(`useMoveInner`는 champions가 건드리지 않았다). 설계 `8.3-D3-fix43-우격다짐설계.md` §3.
-export default async function ({ server, data, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ data, mon, battle, pts, check, rt }) {
   const mv = (x) => (typeof x === "string" ? { kind: "move", move: data.getMove(x) } : x);
   const play = (st, a = "칼춤", b = "칼춤", rng = () => 0.5) => { try { return rt.runTurn(st, mv(a), mv(b), rng); } catch { return null; } };
   const bulky = pts({ hp: 32, spd: 32, def: 32 });

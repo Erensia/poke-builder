@@ -2,8 +2,7 @@
 // 엔진 규칙·로그 필드는 안 바뀐다(화면 문구만). 엔진이 반사 구간에서 방어측을 사용자·시전자를 대상으로 처리하므로 이름과 체력 표기 편을 맞바꾼 사본으로 그린다.
 // 설계 `8.3-B6-매직미러반사로그설계.md`, 검수 `8.3-B6-매직미러반사로그설계-검수.md`
 import { readFileSync } from "node:fs";
-export default async function ({ server, data, mon, battle, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, mon, battle, check, rt, mv }) {
   const fe = await server.ssrLoadModule("/src/lib/fieldEffects.ts");
   const josa = await server.ssrLoadModule("/src/lib/josa.ts");
   const AML = await server.ssrLoadModule("/src/components/turnLog/ActionMainLine.tsx");
@@ -11,7 +10,6 @@ export default async function ({ server, data, mon, battle, check }) {
   const AEL = await server.ssrLoadModule("/src/components/turnLog/ActionEffectLines.tsx");
   const React = (await import("react")).default;
   const { renderToStaticMarkup } = await import("react-dom/server");
-  const mv = (x) => ({ kind: "move", move: data.getMove(x) });
   const R = (v) => () => v;
   const json = JSON.stringify;
 

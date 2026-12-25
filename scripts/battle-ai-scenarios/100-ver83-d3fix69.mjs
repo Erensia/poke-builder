@@ -1,15 +1,11 @@
 // 8.3 D3-fix-69 (E8-65 + 검수 R1·R2) 픽업은 빈손일 때 턴 종료에 상대가 이번 턴 소비한 도구를 줍는다.
 // Showdown 965a535: pickup.onResidual(order 28/2) — lastItem && usedItemThisTurn, 풍선 터짐은 lastItem을 남기지 않는다(설계 §1).
 // 설계 `8.3-D3-fix69-픽업설계.md` §4(시험 ①~⑮), 검수 `…-검수.md`. R3(주운 도구 즉시 발동)은 범위 밖.
-export default async function ({ server, data, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, mon, battle, pts, rt, mv, guard, eq }) {
   const sw = await server.ssrLoadModule("/src/lib/battle/switching.ts");
   const EL = await server.ssrLoadModule("/src/components/turnLog/EndOfTurnLines.tsx");
   const React = (await import("react")).default;
   const { renderToStaticMarkup } = await import("react-dom/server");
-  const mv = (x) => ({ kind: "move", move: data.getMove(x) });
-  const guard = (name, fn) => { try { const r = fn(); check(name, r === true, r === true ? "" : String(r)); } catch (e) { check(name, false, `예외: ${e.message}`); } };
-  const eq = (got, want) => JSON.stringify(got) === JSON.stringify(want) ? true : `got ${JSON.stringify(got)} want ${JSON.stringify(want)}`;
   const P0 = pts();
   const R = (v) => () => v;
   const IDLE = mv("잠꼬대");

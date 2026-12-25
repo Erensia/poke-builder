@@ -1,10 +1,8 @@
 // 8.3 D3-fix-18 불굴의마음은 풀죽음으로 **행동이 막힐 때만** 속도 +1(Showdown `steadfast.onFlinch` ← `flinch.onBeforeMove`, 우선도 8):
 // 이미 움직인 뒤 걸린 풀죽음·수면/얼음/재충전으로 먼저 막힌 턴에는 오르지 않고, 풀죽음(8)이 혼란(3)·마비(1)보다 먼저라 그 턴에도 오른다.
 // 설계 `8.3-D3-fix18-불굴의마음설계.md`(검수 `…-검수.md`). E4b-05. 시험 8(심술꾸러기 −1)은 두 특성을 동시에 가진 포켓몬이 없어 시험하지 않는다(기존 `contraryDelta` 호출 유지).
-export default async function ({ server, data, mon, battle, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ data, mon, battle, rt, guard }) {
   const json = JSON.stringify;
-  const guard = (name, fn) => { try { const r = fn(); check(name, r === true, r === true ? "" : String(r)); } catch (e) { check(name, false, `예외: ${e.message}`); } };
   const IDLE = "칼춤";
   const FAKE = "속이기"; // 우선도 +3·풀죽음 100%(첫 턴 한정)
   const act = (id) => ({ kind: "move", move: data.getMove(id) });
