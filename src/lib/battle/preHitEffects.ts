@@ -24,7 +24,7 @@ import { WEIGHT_MOVE_FALLBACK_POWER, absoluteWeightPowerValue, computeDamage, sh
 import { applyWeatherBall, solarPowerHalved } from "@/lib/weatherEffects";
 import { applyFieldPulse, getFieldPowerMultiplier, isMagicBounceReflectable, isOpponentTargetingMove, isPriorityMoveBlockedByField, isStatusBlockedByField, opponentEffectBlockers, targetsFoePokemon } from "@/lib/fieldEffects";
 import { computeBattleHitChance, isOutOfReach, toxicNeverMisses } from "./hitChance";
-import { CONFUSION_SELF_HIT_MOVE, STRUGGLE_MOVE, abilityOf, healFighter, isSemiInvulnerable, isLastResortLocked, moveRestrictionOf, choiceLockedMoveOf, activeWeather, consumeItem, contraryDelta, contraryMoveFor, releaseStockpileStages, hasSheerForceSecondaryEffect, fighterWeightKg, isFainted, opponentKey, sideOf, statusImmunitiesOf, type BattleFighterState, type BattleState } from "./state";
+import { CONFUSION_SELF_HIT_MOVE, STRUGGLE_MOVE, abilityOf, healFighter, isSemiInvulnerable, isLastResortLocked, isLastToAct, moveRestrictionOf, choiceLockedMoveOf, activeWeather, consumeItem, contraryDelta, contraryMoveFor, releaseStockpileStages, hasSheerForceSecondaryEffect, fighterWeightKg, isFainted, opponentKey, sideOf, statusImmunitiesOf, type BattleFighterState, type BattleState } from "./state";
 
 /** resolvePreHitEffects의 단계 사이에서 공유되는 값 — 한 단계 안에서만 쓰는 변수는 각 단계 함수의 지역 변수다 */
 interface PreHitCtx {
@@ -585,7 +585,8 @@ function checkActionBlockers(c: PreHitCtx) {
   }
 
   if (!preparing && isPriorityMoveBlockedByField(c.state.field, effectivePriorityForBlock, c.move, isGrounded(c.state, c.defender, c.defenderAbility))) {
-    return { value: c.blocked("psychicFieldPriority") };
+    applyProtean(c, c.move); // 사이코필드(TryHit)는 PrepareHit 뒤다
+    return { value: c.blocked("psychicFieldPriority", 0, { changedOwnTypeTo: c.changedOwnTypeTo, changedOwnTypeAbilityName: c.changedOwnTypeAbilityName }) };
   }
 }
 
@@ -638,7 +639,10 @@ function startCharge(c: PreHitCtx) {
       if (r) return r;
     } else {
       c.attacker.chargingMoveId = c.move.id;
+      applyProtean(c, c.move); // 준비 턴에 발동한다(Showdown twoturnmove의 PrepareHit)
       return { value: {
+        changedOwnTypeTo: c.changedOwnTypeTo,
+        changedOwnTypeAbilityName: c.changedOwnTypeAbilityName,
         actor: c.actorKey,
         actorPokemonId: c.actorPokemonId,
         defenderPokemonId: c.defenderPokemonId,
@@ -1251,6 +1255,26 @@ function recordChosenMove(c: PreHitCtx) {
   }
 }
 
+/** 변환자재·리베로(Showdown onPrepareHit): 지금 타입이 그 타입 하나뿐이면 바뀌는 것이 없어 1회를 쓰지 않는다. 바뀌면 추가 타입(숲의저주·핼러윈)도 지운다(setType) */
+function applyProtean(c: PreHitCtx, move: Move) {
+  const type = move.type;
+  if (!c.attackerAbility?.changesUserTypeToMoveType || !type || c.attacker.proteanActivatedSinceSwitchIn) return;
+  if (c.attacker.types.length === 1 && c.attacker.types[0] === type) return;
+  c.attacker.types = [type];
+  c.attacker.addedType = undefined;
+  c.attacker.proteanActivatedSinceSwitchIn = true;
+  c.changedOwnTypeTo = type;
+  c.changedOwnTypeAbilityName = c.attackerAbility.name;
+}
+
+/** Showdown에서 PrepareHit 이벤트보다 앞(기술의 onTry·onPrepareHit)에서 실패하는데 엔진은 뒤에서 판정하는 기술 — 변환자재·리베로가 발동하지 않는다 */
+function failsBeforePrepareHit(c: PreHitCtx): boolean {
+  const m = c.effectiveMove;
+  if (m.restSleep && (c.attacker.status.condition === "sleep" || c.attacker.currentHp >= c.attacker.maxHp)) return true;
+  if (m.counters && !c.attacker.damageTakenThisTurn?.[m.counters]) return true;
+  return !!m.protectEffect && m.protectEffect !== "destinyBond" && isLastToAct(c);
+}
+
 function recordUsageEffects(c: PreHitCtx) {
   recordMoveUse(c, c.effectiveMove);
 
@@ -1271,25 +1295,8 @@ function recordUsageEffects(c: PreHitCtx) {
     releaseStockpileStages(c.attacker);
   }
 
-  // 변환자재/리베로: 여기까지 왔다는 건 상태이상·행동방해를 뚫고 실제로 이 기술을 쓴다는 뜻이라,
-  // 명중 여부와 무관하게 자신의 타입이 이 기술의 타입으로 바뀐다(사용자 확인 — 실제로 타입이
-  // 바뀌어서 이후 턴 방어에도 반영된다). **발동은 이번 등장 스탠스에서 1회뿐(본가 9세대)** —
-  // 첫 기술 이후엔 다른 타입 기술을 써도 안 바뀌고, 교체로 물러났다 다시 나오면 다시 1회 가능.
-  // attacker.types를 그 자리에서 통째로 갈아치우는 것뿐이라 이후 이 값을 읽는 모든 곳(이번 턴의
-  // 자속 판정은 물론, 다음 턴 이 포켓몬이 방어측이 될 때 defender.types로 쓰이는 것까지)에 자동
-  // 반영된다. 발버둥처럼 타입이 없는(null) 기술은 바뀌지 않는다(본가와 동일).
-
-
-  if (
-    c.attackerAbility?.changesUserTypeToMoveType &&
-    c.effectiveMove.type &&
-    !c.attacker.proteanActivatedSinceSwitchIn
-  ) {
-    c.attacker.types = [c.effectiveMove.type];
-    c.attacker.proteanActivatedSinceSwitchIn = true;
-    c.changedOwnTypeTo = c.effectiveMove.type;
-    c.changedOwnTypeAbilityName = c.attackerAbility.name;
-  }
+  // 변환자재/리베로: 명중 여부와 무관하게 타입이 바뀔 때만 1회를 쓴다(applyProtean). 준비 턴·사이코필드는 각 경로에서 부른다
+  if (!failsBeforePrepareHit(c)) applyProtean(c, c.effectiveMove);
 
   // 대검돌격(Move.glaiveRush): 실제로 이 기술을 쓰면(명중·빗나감 무관) "다음 자기 행동 전까지"
   // 피격 필중·피해 2배 상태가 된다. 위 resolveAction 최상단에서 이 공격자가 다시 행동을

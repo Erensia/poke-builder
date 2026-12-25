@@ -75,6 +75,10 @@ export const CONFUSION_SELF_HIT_MOVE: Move = {
 
 /** 교체한 쪽의 이번 턴 행동을 대신하는 센티넬 기술 id(runTurn). 교체한 쪽은 기술을 쓰지 않는다. */
 export const SWITCH_PASS_MOVE_ID = "__switch_pass__";
+/** 이번 턴 이 행동 뒤에 남은 행동이 없는가(Showdown !queue.willAct()) — 방어류 실패와 변환자재·리베로 발동이 같이 쓴다. 지휘로 끼운 행동은 movesSecond가 늘 참이라 따로 본다(8.3 D3-fix-117 D5) */
+export function isLastToAct(c: { instructed?: { actionsRemain: boolean }; movesSecond: boolean; defenderMove: Move }): boolean {
+  return c.instructed ? !c.instructed.actionsRemain : c.movesSecond || c.defenderMove.id === SWITCH_PASS_MOVE_ID;
+}
 
 /**
  * 발버둥. 4개 기술 PP가 전부 0이 되면 자동으로 나가는 비상 기술이라 moves.json에는 없다(사용자 확인).
@@ -379,7 +383,7 @@ export interface BattleFighterState {
   sleepBlockedByUproar?: boolean;
   /**
    * 변환자재/리베로가 이번 등장 스탠스에서 이미 발동했으면 true. 발동은 등장당 1회
-   * (본가 9세대) — 기술을 실제로 사용한 순간에만 소진되므로 행동이 막히면 유지된다.
+   * (본가 9세대) — 타입이 실제로 바뀔 때만 소진된다(행동이 막히거나 이미 그 타입이면 유지, 8.6 A9)
    * 이미 바뀐 타입 자체는 계속 유지(재발동만 막는다). 등장 시 초기화.
    */
   proteanActivatedSinceSwitchIn?: boolean;
@@ -524,7 +528,7 @@ export function setEffectiveAbility(fighter: BattleFighterState, abilityId: stri
   const before = fighter.effectiveAbilityId;
   fighter.effectiveAbilityId = abilityId;
   if (before !== abilityId && before && getAbility(before)?.doublesSpeedOnItemLoss) fighter.unburdenActive = undefined;
-  if (before !== abilityId) fighter.slowStartTurnsLeft = undefined;
+  if (before !== abilityId) fighter.slowStartTurnsLeft = fighter.proteanActivatedSinceSwitchIn = undefined;
 }
 
 /**
