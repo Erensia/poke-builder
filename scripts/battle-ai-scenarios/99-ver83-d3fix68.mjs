@@ -1,15 +1,11 @@
 // 8.3 D3-fix-68 (E8-66 + 검수 R1·R2) 방진은 가루 기술·포자를 막는다 — 분노가루(자기 대상)는 제외, 방어·대타와 겹치면 앞 단계 줄만.
 // Showdown 965a535: overcoat.onTryHit(우선도 1, breakable) + onImmunity('powder'). 풀 타입 가루 면역은 뒤 단계(TryImmunity)라 방진이 양보한다.
 // 설계 `8.3-D3-fix68-방진가루설계.md` §4(시험 ①~⑪), 검수 `…-검수.md`.
-export default async function ({ server, data, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, data, mon, battle, pts, rt, mv, guard, eq }) {
   const sm = await server.ssrLoadModule("/src/lib/battle/ai/statusMoveEffects.ts");
   const AML = await server.ssrLoadModule("/src/components/turnLog/ActionMainLine.tsx");
   const React = (await import("react")).default;
   const { renderToStaticMarkup } = await import("react-dom/server");
-  const mv = (x) => ({ kind: "move", move: data.getMove(x) });
-  const guard = (name, fn) => { try { const r = fn(); check(name, r === true, r === true ? "" : String(r)); } catch (e) { check(name, false, `예외: ${e.message}`); } };
-  const eq = (got, want) => JSON.stringify(got) === JSON.stringify(want) ? true : `got ${JSON.stringify(got)} want ${JSON.stringify(want)}`;
   const P0 = pts();
   const R = (v) => () => v;
   const IDLE = mv("잠꼬대");

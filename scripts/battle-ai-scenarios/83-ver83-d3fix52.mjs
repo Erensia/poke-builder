@@ -1,18 +1,14 @@
 // 8.3 D3-fix-52 (E8-42·43) 오기·승기: 상대가 낸 하락에만, 능력치마다 1회씩, 명중·회피·접촉 반응·턴 끝 하락 포함, 기절한 보유자 무발동.
 // 설계 `8.3-D3-fix52-오기승기설계.md` §3, 검수 `…-검수.md`(R1~R6, Showdown 16장면 `fix52-recheck-run.cjs`). 대기 기술은 잠꼬대(깨어 있으면 실패 — 방어는 상대 공격을 막는다).
-export default async function ({ server, data, mon, battle, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
-  const mv = (x) => ({ kind: "move", move: data.getMove(x) });
+export default async function ({ mon, battle, rt, mv, guard, eq }) {
   const NOP = "잠꼬대";
   const rnd = () => 0;
-  const guard = (name, fn) => { try { const r = fn(); check(name, r === true, r === true ? "" : String(r)); } catch (e) { check(name, false, `예외: ${e.message}`); } };
   const M = (id, moves, ability = "두꺼운지방", item = null) => mon(id, moves, ability, item);
   const P = (m, ability) => M("잠만보", [m, NOP], ability);
   const BENCH = () => M("잠만보", [NOP]);
   const turn = (st, a, b) => { const o = rt.runTurn(st, mv(a), mv(b), rnd); return o.nextState ?? o.partialResult; };
   const turns = (st, a, b, n) => { for (let i = 0; i < n; i++) st = turn(st, a, b); return st; };
   const pick = (f, keys) => Object.fromEntries(keys.map((k) => [k, f.stages[k]]));
-  const eq = (got, want) => JSON.stringify(got) === JSON.stringify(want) ? true : `got ${JSON.stringify(got)} want ${JSON.stringify(want)}`;
   const BOTH = [["오기", "atk"], ["승기", "spa"]];
   // 방어측 보유자(b): a가 기술을 쓴다. 대기는 보유자 쪽 잠꼬대.
   const asDef = (ab, move, { n = 1, prep, extra = {} } = {}) => {

@@ -1,12 +1,10 @@
 // 8.3 D3-fix-39 (E7-08) 압정뿌리기 등장 피해 — Showdown `spikes.onSwitchIn`: `damage(damageAmounts[layers] * maxHP / 24)` (damageAmounts = [0, 3, 4, 6]) 내림·최소 1.
 //  즉 1층 1/8 · 2층 1/6 · 3층 1/4. 엔진은 1/16·1/8·1/4(phase 6.5·7·8 계획서 확정값)였고 사용자가 "비율을 잘못 찾아서 정한 것"이라며 Showdown을 따르기로 했다(2026-11-25).
 // 설계 `8.3-D3-E7-검수.md` §2-6.
-export default async function ({ server, data, mon, battle, check }) {
+export default async function ({ server, mon, battle, check, rt, mv }) {
   const cost = await server.ssrLoadModule("/src/lib/battle/entryCost.ts");
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
   const R = (v) => () => v;
   const json = JSON.stringify;
-  const mv = (x) => ({ kind: "move", move: data.getMove(x) });
   const hz = (layers) => ({ stealthRock: false, spikesLayers: layers, toxicSpikesLayers: 0, stickyWeb: false });
   const NUM = { 1: 3, 2: 4, 3: 6 };
 

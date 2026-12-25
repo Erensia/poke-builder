@@ -1,8 +1,7 @@
 // 8.3 A4-b 턴 종료 교체(Showdown 일치): 정상 공격 경로 정렬(위기회피·레드카드·탈출버튼의 가드·"맞았는가" 판정·우격다짐 제외·생명의구슬 반동 생략)
 // + 미래예지 적중이 대상의 위기회피(교체 요구)·레드카드(사용자 강제 교체)를 턴 종료 효과 뒤에 발동시킨다.
 // 설계 `8.3-A4b-턴종료교체설계.md` §7. 검수 `8.3-A4-b-턴종료교체설계-검수.md`.
-export default async function ({ server, data, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, data, mon, battle, pts, check, rt }) {
   const sw = await server.ssrLoadModule("/src/lib/battle/switching.ts");
   const vol = await server.ssrLoadModule("/src/lib/volatileConditions.ts");
   const ai = await server.ssrLoadModule("/src/lib/battle/ai/index.ts");

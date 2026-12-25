@@ -1,8 +1,7 @@
 // 8.3 D3-fix-12 자이로볼·일렉트릭볼의 스피드 입력 정정(E3-15): 위력 계산의 스피드가 Showdown `getStat('spe')`(랭크 floor·4096 체인·마비 floor,
 // 날씨 특성·서핑테일·곡예·순풍·속보·스카프·철구)와 같아야 한다. 기대 위력은 "참조 스피드(Showdown 식)를 위력 함수에 넣은 값"이라 위력식(Q1/fix-13)과 무관하다.
 // 설계 `8.3-D3-fix12-자이로일렉트릭볼설계.md`(검수 `…스피드입력정정설계-검수.md`).
-export default async function ({ server, data, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, data, mon, battle, pts, rt, guard }) {
   const toi = await server.ssrLoadModule("/src/lib/battle/turnOrderInputs.ts");
   const ph = await server.ssrLoadModule("/src/lib/battle/preHitEffects.ts");
   const bp = await server.ssrLoadModule("/src/lib/battlePower.ts");
@@ -14,7 +13,6 @@ export default async function ({ server, data, mon, battle, pts, check }) {
   const M = (n) => data.getMove(n);
   const mv = (n) => ({ kind: "move", move: M(n) });
   const IDLE = "도우미";
-  const guard = (name, fn) => { try { const r = fn(); check(name, r === true, r === true ? "" : String(r)); } catch (e) { check(name, false, `예외: ${e.message}`); } };
   const fast = pts({ spe: 32 }), bulky = pts({ hp: 32, def: 32, spd: 32 });
 
   // ── 참조 스피드(Showdown getStat('spe')) ──

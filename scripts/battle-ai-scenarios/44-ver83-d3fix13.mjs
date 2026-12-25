@@ -3,8 +3,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
-export default async function ({ server, data, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, data, mon, battle, pts, rt, guard }) {
   const ph = await server.ssrLoadModule("/src/lib/battle/preHitEffects.ts");
   const bp = await server.ssrLoadModule("/src/lib/battlePower.ts");
   const me = await server.ssrLoadModule("/src/lib/matchupEvaluator.ts");
@@ -12,7 +11,6 @@ export default async function ({ server, data, mon, battle, pts, check }) {
   const json = JSON.stringify;
   const M = (n) => data.getMove(n);
   const IDLE = "도우미";
-  const guard = (name, fn) => { try { const r = fn(); check(name, r === true, r === true ? "" : String(r)); } catch (e) { check(name, false, `예외: ${e.message}`); } };
   const fast = pts({ spe: 32 }), bulky = pts({ hp: 32, def: 32, spd: 32 });
   const gyro = (u, t) => bp.gyroBallPowerFromSpeeds(u, t);
   const ref = (u, t) => Math.min(Math.floor((25 * t) / u) + 1, 150); // Showdown 소스 순서 — 곱 먼저

@@ -1,14 +1,12 @@
 // 8.3 D3-fix-19 헤롱헤롱·속박은 건 쪽이 필드를 떠나면 풀린다(Showdown `attract.onUpdate`: source가 !isActive면 제거, `partiallytrapped`: source 이탈·기절이면 피해 없이 종료).
 // 싱글에서 걸린 쪽의 원천은 항상 상대 활성 포켓몬이라 "상대(건 쪽)가 교체·기절했다"로 판정한다. 건 쪽이 턴 도중 기절하면(반동기·생명의구슬·반사) 걸린 쪽의 그 턴 행동 전에 헤롱헤롱이 풀린다(검수 §2-1).
 // 설계 `8.3-D3-fix19-건쪽이탈해제설계.md`(검수 `…-검수.md`). E4b-10·11.
-export default async function ({ server, data, mon, battle, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, data, mon, battle, rt, guard }) {
   const sw = await server.ssrLoadModule("/src/lib/battle/switching.ts");
   const ph = await server.ssrLoadModule("/src/lib/battle/preHitEffects.ts");
   const json = JSON.stringify;
   const M = (n) => data.getMove(n);
   const IDLE = "칼춤";
-  const guard = (name, fn) => { try { const r = fn(); check(name, r === true, r === true ? "" : String(r)); } catch (e) { check(name, false, `예외: ${e.message}`); } };
   const act = (id) => ({ kind: "move", move: data.getMove(id) });
   const SWITCH1 = { kind: "switch", toIndex: 1 };
   const seq = (...vals) => { let i = 0; const f = () => vals[Math.min(i++, vals.length - 1)]; f.calls = () => i; return f; };

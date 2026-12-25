@@ -3,11 +3,9 @@
 // 뚫은 뒤 방어류의 접촉 반응(킹실드 공격 −1·니들가드 HP 1/8·토치카 독)은 **발동한다**(사용자 결정 2026-11-13 — Showdown은 반응이 없지만 공식 정보를 따른다).
 // 설계 `8.3-B9-관통드릴정정설계.md`, 검수 `8.3-B9-관통드릴정정설계-검수.md`(Showdown champions `965a535` 소스 판정)
 import { readFileSync } from "node:fs";
-export default async function ({ server, data, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ mon, battle, pts, check, rt, mv }) {
   const json = JSON.stringify;
   const bulky = pts({ hp: 32, def: 32, spd: 32 });
-  const mv = (n) => ({ kind: "move", move: data.getMove(n) });
   const ATK = "한카리아스";
   const HIT = "막치기"; // 상대의 무동작 대용(방어류를 안 쓰는 기준선)
   const att = (move, ability = "관통드릴", points = pts({ atk: 32, spe: 32 })) => mon(ATK, [move], ability, null, points);

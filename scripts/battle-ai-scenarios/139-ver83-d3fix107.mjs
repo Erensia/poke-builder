@@ -1,6 +1,5 @@
 // 8.3 D3-fix-107 — 먹다남은음식의 턴 종료 회복량은 최대 HP의 1/16(설계 `8.3-D3-fix107-먹다남은음식회복량설계.md`).
-export default async function ({ server, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ mon, battle, pts, check, rt }) {
   const A = mon("잠만보", ["칼춤"], "두꺼운지방", "먹다남은음식", pts());
   const B = mon("잠만보", ["칼춤"], "두꺼운지방", null, pts());
   const st = battle([A], [B]);

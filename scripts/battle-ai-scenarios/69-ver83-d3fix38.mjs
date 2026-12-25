@@ -1,8 +1,7 @@
 // 8.3 D3-fix-38 (E7-05·E7-06) 교체 소정정 — Showdown(champions) `clearVolatile`은 교체하면 분노의주먹 카운터(`timesAttacked`)를 0으로 되돌리고,
 //  도주(`runaway.onTrapPokemon`)는 속박·검은눈빛·페어리록 등 교체 불가를 무시한다. 엔진은 카운터를 남겼고 도주는 설명만 있고 효과가 없었다.
 // 설계 `8.3-D3-E7-검수.md` §2-4.
-export default async function ({ server, data, mon, battle, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, data, mon, battle, check, rt }) {
   const sw = await server.ssrLoadModule("/src/lib/battle/switching.ts");
   const vol = await server.ssrLoadModule("/src/lib/volatileConditions.ts");
   const json = JSON.stringify;

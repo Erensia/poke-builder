@@ -1,11 +1,9 @@
 // 8.3 D3-fix-28 코트체인지 실패: 양쪽 편에 바꿀 효과(설치물·벽·순풍·신비의부적)가 하나도 없으면 실패한다.
 // Showdown `courtchange.onHitField`: `if (!success) return false`. 엔진은 `courtChangeDone`을 항상 true로 두고 "서로의 필드 효과를 뒤바꿨다!"를 띄웠다.
 // 설계 `8.3-D3-E5-검수.md` §3 fix-28 (E5-18). AI(statusMoveEffects `courtChange` 낭비 판정)는 이미 같은 기준이라 불변.
-export default async function ({ server, data, mon, battle, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ data, mon, battle, rt, guard }) {
   const json = JSON.stringify;
   const IDLE = "칼춤";
-  const guard = (name, fn) => { try { const r = fn(); check(name, r === true, r === true ? "" : String(r)); } catch (e) { check(name, false, `예외: ${e.message}`); } };
   const act = (id) => ({ kind: "move", move: data.getMove(id) });
   // 코트체인지를 쓰는 a가 준비된 상태(setup)에서 한 턴. a 행동 결과 + 다음 상태를 돌려준다.
   const run = (setup) => {

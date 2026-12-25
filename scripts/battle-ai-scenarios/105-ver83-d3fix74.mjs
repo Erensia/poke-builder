@@ -1,11 +1,7 @@
 // 8.3 D3-fix-74 (E8-73 + 검수 R1·R2) 단순 — 능력치 랭크 변화량 ×2. 심술꾸러기와 같은 두 함수(contraryDelta·contraryMoveFor)에 계수 하나로 얹고,
 // 두 함수를 거치지 않던 경로 4종(차지 1턴째·비축 해제·경혈찌르기·미러아머 반사)과 틀깨기 무시를 함께 고친다(Showdown abilities.ts simple/contrary onChangeBoost).
 // 설계 `8.3-D3-fix74-단순설계.md` §4(시험 ①~⑯). 기대값은 Showdown 실측.
-export default async function ({ server, data, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
-  const mv = (x) => ({ kind: "move", move: data.getMove(x) });
-  const guard = (name, fn) => { try { const r = fn(); check(name, r === true, r === true ? "" : String(r)); } catch (e) { check(name, false, `예외: ${e.message}`); } };
-  const eq = (got, want) => JSON.stringify(got) === JSON.stringify(want) ? true : `got ${JSON.stringify(got)} want ${JSON.stringify(want)}`;
+export default async function ({ mon, battle, pts, rt, mv, guard, eq }) {
   const P0 = pts();
   const R = (v) => () => v;
   const IDLE = mv("잠꼬대");

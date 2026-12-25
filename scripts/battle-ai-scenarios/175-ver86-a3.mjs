@@ -1,6 +1,5 @@
 // 8.6 A3 숨은 상대: 공중날기 등의 준비 턴에 닿는 기술(Showdown Invulnerability 이벤트). 설계 `8.6-A3-숨은상대판정설계.md` §4.
-export default async function ({ server, data, state, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ data, state, mon, battle, pts, check, rt }) {
   const P0 = pts();
   const M = (n) => data.getMove(n);
   const KO = { sky: "공중날기", dig: "구멍파기", dive: "다이빙", ghost: "고스트다이브", solar: "솔라빔" };

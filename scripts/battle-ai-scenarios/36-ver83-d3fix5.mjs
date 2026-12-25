@@ -2,8 +2,7 @@
 // 앙코르가 걸리는 순간 상대가 이번 턴에 이미 고른 기술이 아직 실행 전이면(`queue.willMove`) 앙코르 기술로 바꾼다(멘탈허브 제외). 교체·충전 2턴째·반동 중인 상대는 바꾸지 않는다.
 // 엔진은 지금까지 그 행동을 "앙코르 때문에 이 기술을 쓸 수 없다!"로 실패 처리했다. 걸린 뒤의 턴은 UI·AI가 이미 앙코르 기술만 고르게 막는다.
 // 설계 `8.3-D3-fix5-앙코르선택교체설계.md`, 검수 `8.3-D3-fix5-앙코르선택교체설계-검수.md`
-export default async function ({ server, data, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ data, mon, battle, pts, check, rt }) {
   const json = JSON.stringify;
   const M = (n) => data.getMove(n);
   const mv = (n) => ({ kind: "move", move: M(n) });

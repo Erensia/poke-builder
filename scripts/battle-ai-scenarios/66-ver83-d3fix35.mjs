@@ -1,8 +1,7 @@
 // 8.3 D3-fix-35 (E7-01) 독압정은 접지일 때만 흡수·중독한다 — Showdown `toxicspikes.onSwitchIn`: `if (!pokemon.isGrounded()) return;`이 맨 앞.
 //  엔진은 독 타입이면 접지와 상관없이 흡수해 설치물을 지웠다(풍선·독/비행 등). 비접지면 아무 일도 없고 설치물이 남아야 한다.
 // 설계 `8.3-D3-E7-검수.md` §2-1.
-export default async function ({ server, data, mon, battle, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ data, mon, battle, check, rt }) {
   const R = (v) => () => v;
   const json = JSON.stringify;
   const mv = (x) => (typeof x === "string" ? { kind: "move", move: data.getMove(x) } : x);

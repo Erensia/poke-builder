@@ -1,13 +1,9 @@
 // 8.3 D3-fix-58 (E8-49·50 + 검수 R1~R4) 공격측이 접촉/피격 반응(정전기·불꽃몸·독가시·포자)을 접지+미스트필드·공격측 편 신비의부적으로 막고,
 // 공격측 회복 열매가 반응·부리캐논·토치카 상태이상을 "걸린 그 타 안에서" 치료한다(다단히트는 타마다, 반응 유래 싱크로 복사도 그 타 안).
 // 설계 `8.3-D3-fix58-공격측반응차단-열매치료설계.md` §4, 검수 `…-검수.md`(Showdown 장면 `fix58-c.cjs`·`fix58-extra.cjs`·`fix58-extra2.cjs`).
-export default async function ({ server, data, mon, battle, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
-  const mv = (x) => ({ kind: "move", move: data.getMove(x) });
+export default async function ({ data, mon, battle, rt, mv, guard, eq }) {
   const NOP = "잠꼬대";
   const rnd = () => 0;
-  const guard = (name, fn) => { try { const r = fn(); check(name, r === true, r === true ? "" : String(r)); } catch (e) { check(name, false, `예외: ${e.message}`); } };
-  const eq = (got, want) => JSON.stringify(got) === JSON.stringify(want) ? true : `got ${JSON.stringify(got)} want ${JSON.stringify(want)}`;
   const BENCH = () => mon("잠만보", [NOP]);
   const aOf = (o) => o.result.actions.find((x) => x.actor === "a");
   // a가 am, b가 bm을 쓴다. a·b 한 마리씩 + 예비.

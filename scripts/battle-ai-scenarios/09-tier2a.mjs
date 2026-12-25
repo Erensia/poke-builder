@@ -1,8 +1,7 @@
 // 변화기 판단 Tier 2-A(ver.1.8)
-export default async function ({ server, data, ev, ai, dec, pts, mon, battle, opt, check }) {
+export default async function ({ server, data, ev, ai, dec, pts, mon, battle, opt, check, rt }) {
   // ── 변화기 판단 Tier 2-A(ver.1.8) ──
   {
-    const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
     const act = (id) => ({ kind: "move", move: data.getMove(id) });
     const run = (st, a, b) => rt.runTurn(st, act(a), act(b), () => 0.3);
     const P = dec.DEFAULT_DECISION_PARAMS;

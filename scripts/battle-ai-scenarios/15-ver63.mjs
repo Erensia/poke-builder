@@ -1,6 +1,5 @@
 // 6.3 B1 고스트 저주: HP 1/2 소비 + 상대에게 저주(매 턴 1/4), 비고스트는 공격↑·방어↑·스피드↓
-export default async function ({ server, data, ai, mon, battle, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ data, ai, mon, battle, check, rt }) {
   const act = (id) => ({ kind: "move", move: data.getMove(id) });
   const run = (st, a, b) => rt.runTurn(st, act(a), act(b), () => 0.5);
 

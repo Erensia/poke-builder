@@ -1,13 +1,11 @@
 // 8.3 D3-fix-30 광합성류(광합성·달빛·아침햇살) 회복 반올림: 회복량 = Showdown `modify(maxHp, factor)` — 쾌청 0.667(=2732/4096)·비/모래/눈 0.25·그 외 0.5, 0.5는 내림.
 // 엔진 `floor(maxHp × 2/3 …)`은 쾌청 최대HP≡1(mod 3)·비/모래/눈 최대HP≡3(mod 4)에서 1 적게 회복했다. 설계 `8.3-D3-E5-검수.md` §3 fix-30 (E5-09).
 // 기술이 아닌 고정 비율 회복(회복약류 healsFraction)은 이 PR 범위 밖(E10에서 확인).
-export default async function ({ server, data, mon, battle, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, data, mon, battle, rt, guard }) {
   const df = await server.ssrLoadModule("/src/lib/damageFormula.ts");
   const we = await server.ssrLoadModule("/src/lib/weatherEffects.ts");
   const json = JSON.stringify;
   const IDLE = "칼춤";
-  const guard = (name, fn) => { try { const r = fn(); check(name, r === true, r === true ? "" : String(r)); } catch (e) { check(name, false, `예외: ${e.message}`); } };
   const act = (id) => ({ kind: "move", move: data.getMove(id) });
   // 광합성류를 쓰는 a(매직가드: 모래 피해 없음)의 최대HP를 maxHp, 현재 HP를 1로 두고 한 턴. 회복량 = 행동 결과의 healedAmount.
   const healed = (moveId, weather, maxHp) => {

@@ -2,13 +2,11 @@
 //  엔진은 "단계 → 포켓몬 a→b 고정"(④·⑤는 한 포켓몬 효과를 끝낸 뒤 다음 포켓몬)이라 로그 순서와, 효과 사이에서 HP가 오가는 승패가 Showdown과 달랐다.
 //  전멸 판정은 핸들러마다(PR #533) — 단 날씨(order 1)·멸망의노래(24)는 같은 order 그룹이 끝난 뒤 한 번(`deferWipe`), 둘 다 쓰러지면 마지막에 쓰러진 쪽(느린 쪽) 승.
 // 설계 `8.3-D3-fix34-턴종료정렬설계.md`(검수 반영·확정) §6.
-export default async function ({ server, data, mon, battle, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, data, mon, battle, rt, guard }) {
   const vol = await server.ssrLoadModule("/src/lib/volatileConditions.ts");
   const json = JSON.stringify;
   const IDLE = "칼춤";
   const FAST = "피죤투", SLOW = "잠만보"; // 모래바람 면역 없음, 스피드 101 ↔ 30
-  const guard = (name, fn) => { try { const r = fn(); check(name, r === true, r === true ? "" : String(r)); } catch (e) { check(name, false, `예외: ${e.message}`); } };
   const act = (id) => ({ kind: "move", move: data.getMove(id) });
   const lcg = (seed) => { let s = seed >>> 0; return () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; }; };
   const turn = (st, aMove = IDLE, bMove = IDLE, rng = () => 0.5) => { const out = rt.runTurn(st, act(aMove), act(bMove), rng); return { out, res: out.result ?? out.partialResult }; };

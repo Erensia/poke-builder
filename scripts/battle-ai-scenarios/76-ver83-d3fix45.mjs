@@ -1,11 +1,9 @@
 // 8.3 D3-fix-45 (E8-13·E8-14 + 검수 R1·Q1) 매직미러 반사와 대타·면역의 순서, 대타를 무시하는 기술(bypasssub).
 //  Showdown: 방어류 → 매직미러 → 황금몸·방음·방탄 → 가루 면역 → 대타. 반사는 반사한 쪽이 원래 사용자에게 기술을 새로 쓰는 것이라 사용자의 대타·면역이 다시 판정된다.
 //  대타를 무시하는 기준은 소리가 아니라 `bypasssub`(소리 + 비소리 28종 — Move.bypassesSubstitute). 설계 `8.3-D3-fix45-매직미러대타설계.md` §4.
-export default async function ({ server, data, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, data, mon, battle, pts, check, rt, mv }) {
   const pre = await server.ssrLoadModule("/src/lib/fieldEffects.ts");
   const sm = await server.ssrLoadModule("/src/lib/battle/ai/statusMoveEffects.ts");
-  const mv = (x) => ({ kind: "move", move: data.getMove(x) });
   const play = (st, a, b = "칼춤") => { try { return rt.runTurn(st, mv(a), mv(b), () => 0.5); } catch { return null; } };
   const bulky = pts({ hp: 32, spd: 32, def: 32 });
   const forcedSides = (o) => ((o?.result ?? o?.partialResult)?.switches ?? []).filter((s) => s.forced).map((s) => s.side).join("");

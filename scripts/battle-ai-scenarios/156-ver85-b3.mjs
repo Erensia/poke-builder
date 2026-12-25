@@ -1,8 +1,6 @@
 // 8.5 B3 타오르는불꽃: 발동한 강화는 특성이 바뀌거나 사라져도 남고, 교체로만 지워진다.
 // 기대 피해는 Showdown bbd68c4f(gen9championsbssregmd) 실측: 능력 포인트 0, 최대 난수, 급소 없음.
-export default async function ({ server, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
-  const eq = (name, got, want) => check(name, JSON.stringify(got) === JSON.stringify(want), `got ${JSON.stringify(got)} want ${JSON.stringify(want)}`);
+export default async function ({ mon, battle, pts, rt, checkEq: eq }) {
   const P0 = pts({ hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 });
   const BENCH = ["나무킹", "먹보", ["칼춤"]];
   const SLOWBRO = ["야도란", "마이페이스", ["칼춤"]];

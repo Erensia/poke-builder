@@ -1,9 +1,8 @@
 // 8.3 D3-fix-7 독 타입이 쓰는 맹독은 필중이고 무적(구멍파기 1턴째 등)도 통과한다
 // (Showdown `sim/battle-actions.ts` hitStepAccuracy `move.id === 'toxic' && gen >= 8 && pokemon.hasType('Poison')` → accuracy = true,
 //  hitStepInvulnerabilityEvent 같은 조건 → 통과). 설계 `8.3-D3-fix7-맹독필중설계.md`(검수 반영 §9, A안)
-export default async function ({ server, data, mon, battle, pts, check }) {
+export default async function ({ server, data, mon, battle, pts, check, rt }) {
   const hc = await server.ssrLoadModule("/src/lib/battle/hitChance.ts");
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
   const json = JSON.stringify;
   const IDLE = "도우미";
   const chance = (st, moveId, { defenderAbility, defenderItem } = {}) =>

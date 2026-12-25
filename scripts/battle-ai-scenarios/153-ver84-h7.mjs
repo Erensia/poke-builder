@@ -1,9 +1,8 @@
 // 8.4 H7 — 매치업: 셸암즈가 어느 쪽 판정인지, 천진·랭크 무시 기술이 어느 랭크를 지우는지 문구로 알린다.
 // 설계 `8.4-H7-매치업판정안내설계.md` §4.
-export default async function ({ server, mon, pts, data, check }) {
+export default async function ({ server, mon, pts, data, checkEq: eq }) {
   const { matchupNotes } = await server.ssrLoadModule("/src/lib/matchupNotes.ts");
   const { evaluateSlotMatchup } = await server.ssrLoadModule("/src/lib/matchupEvaluator.ts");
-  const eq = (name, got, want) => check(name, JSON.stringify(got) === JSON.stringify(want), `got ${JSON.stringify(got)} want ${JSON.stringify(want)}`);
 
   const Z = { atk: 0, def: 0, spa: 0, spd: 0, spe: 0 };
   // 화면처럼 랭크는 슬롯과 평가기 옵션 양쪽에 같은 값을 넘긴다

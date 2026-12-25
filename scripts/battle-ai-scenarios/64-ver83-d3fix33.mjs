@@ -3,11 +3,9 @@
 //  · 턴 종료 효과도 하나가 끝날 때마다 전멸을 보고, 전멸하면 이후 효과를 건너뛴다. 같은 단계에서 둘 다 쓰러지면 나중에 쓰러진 쪽이 이긴다(무승부 없음).
 //  · 포켓몬 간 처리 순서는 이번 PR에서 a→b 그대로(스피드순 정렬은 E6-01, 다음 PR) — 그래서 시험은 a가 더 빠른 구성으로 쓴다.
 // 설계 `8.3-D3-E6-검수.md` §2-2·§5, 결정은 `8.3-세션인계.md` 2026-11-23 절.
-export default async function ({ server, data, mon, battle, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ data, mon, battle, rt, guard }) {
   const json = JSON.stringify;
   const IDLE = "칼춤";
-  const guard = (name, fn) => { try { const r = fn(); check(name, r === true, r === true ? "" : String(r)); } catch (e) { check(name, false, `예외: ${e.message}`); } };
   const act = (id) => ({ kind: "move", move: data.getMove(id) });
   const turn = (st, aMove, bMove) => { const out = rt.runTurn(st, act(aMove), act(bMove), () => 0.5); return { out, res: out.result ?? out.partialResult }; };
   const poison = (f) => { f.status = { condition: "poison", turnsElapsed: 1 }; };

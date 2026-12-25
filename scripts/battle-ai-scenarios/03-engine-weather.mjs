@@ -1,8 +1,7 @@
 // 엔진: 날씨 기술·썰렁개그·도감 특성 배선(ver.1.8 트랙 J)
-export default async function ({ server, data, pts, mon, battle, check }) {
+export default async function ({ server, data, pts, mon, battle, check, rt }) {
   // ── 엔진: 날씨 기술·썰렁개그(2026-09-24 사용자 확인 규칙) ──
   {
-    const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
     const sw = await server.ssrLoadModule("/src/lib/battle/switching.ts");
     const rng = () => 0.5;
     const moveAction = (id) => ({ kind: "move", move: data.getMove(id) });
@@ -87,7 +86,6 @@ export default async function ({ server, data, pts, mon, battle, check }) {
   // ── 도감 특성 배선(ver.1.8 트랙 J): 갈지자걸음·총대장 ──
   {
     const hc = await server.ssrLoadModule("/src/lib/battle/hitChance.ts");
-    const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
     const sw = await server.ssrLoadModule("/src/lib/battle/switching.ts");
     // 갈지자걸음: 혼란 상태일 때만 상대 명중률 ×0.5, 틀깨기는 무시
     const edge = data.getMove("스톤에지");

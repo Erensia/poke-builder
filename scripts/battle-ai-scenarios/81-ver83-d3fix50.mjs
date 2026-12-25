@@ -1,12 +1,10 @@
 // 8.3 D3-fix-50 (E8-32) 프레셔 PP 차감 정합. 설계 `8.3-D3-fix50-프레셔설계.md` §4, 검수 `…-검수.md`(515종 전수 실측 `fix50-review-run.cjs`).
 // 추가 차감 = 기술이 겨냥하는 상대 편 프레셔 수: 자기·자기편 진영·아군 대상은 0(면제 77종 `pressureExempt`), 상대·필드는 1, `mustpressure` 4종은 1, 저주는 비고스트 0.
 import { readFileSync } from "node:fs";
-export default async function ({ server, data, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, data, mon, battle, pts, rt, guard }) {
   const ra = await server.ssrLoadModule("/src/lib/battle/resolveAction.ts");
   const M = (x) => data.getMove(x);
   const mv = (x) => ({ kind: "move", move: M(x) });
-  const guard = (name, fn) => { try { const r = fn(); check(name, r === true, r === true ? "" : String(r)); } catch (e) { check(name, false, `예외: ${e.message}`); } };
   const tank = pts({ hp: 32, def: 32 });
   const noRng = () => 0.5;
   // 공격측(a)이 방어측(b)을 상대로 기술 하나를 쓴다 — PP 차감은 성공 여부와 무관하게 payMovePp에서 일어난다. 기술 슬롯별 감소량을 돌려준다.

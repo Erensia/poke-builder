@@ -1,14 +1,10 @@
 // 8.3 D3-fix-71 (E8-70 + 검수 R1·R2) 마이티체인지 — 돌핀맨이 교체로 물러나면 히어로폼(공격 160 등·몸무게 97.4)이 되고 끝까지 유지된다.
 // Showdown 965a535: zerotohero.onSwitchOut → formeChange('Palafin-Hero', permanent), 재등장 때 -activate 한 번. 기절은 SwitchOut이 없어 불변.
 // 설계 `8.3-D3-fix71-마이티체인지설계.md` §4(시험 ①~⑫).
-export default async function ({ server, data, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, data, mon, battle, pts, rt, mv, guard, eq }) {
   const md = await server.ssrLoadModule("/src/lib/battle/ai/moveDamage.ts");
   const sp = await server.ssrLoadModule("/src/lib/sprites.ts");
-  const mv = (x) => ({ kind: "move", move: data.getMove(x) });
   const swi = (i) => ({ kind: "switch", toIndex: i });
-  const guard = (name, fn) => { try { const r = fn(); check(name, r === true, r === true ? "" : String(r)); } catch (e) { check(name, false, `예외: ${e.message}`); } };
-  const eq = (got, want) => JSON.stringify(got) === JSON.stringify(want) ? true : `got ${JSON.stringify(got)} want ${JSON.stringify(want)}`;
   const P0 = pts();
   const R = (v) => () => v;
   const IDLE = mv("잠꼬대");

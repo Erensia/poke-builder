@@ -1,12 +1,8 @@
 // 8.3 D3-fix-61 (E8-53 + 검수 R1~R5·N1·N2) 기술의 사용 조건 게이트(아이언롤러 등)는 BeforeMove(잠듦·마비·혼란·풀죽음)를 통과하고 PP를 낸 뒤(TryMove·onTry)에 확인한다.
 // 여왕의위엄(TryMove) → 게이트(onTry) → 사이코필드(TryHit) 순서, 깨어 있는 코골기·잠꼬대도 BeforeMove 뒤 실패, 막힌 킬가르도도 폼이 바뀐다(ModifyMove는 TryMove 앞).
 // 설계 `8.3-D3-fix61-사용조건게이트순서설계.md` §4, 검수 `…-검수.md`(Showdown 실행 A~F).
-export default async function ({ server, data, mon, battle, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, mon, battle, rt, mv, guard, eq }) {
   const vc = await server.ssrLoadModule("/src/lib/volatileConditions.ts");
-  const mv = (x) => ({ kind: "move", move: data.getMove(x) });
-  const guard = (name, fn) => { try { const r = fn(); check(name, r === true, r === true ? "" : String(r)); } catch (e) { check(name, false, `예외: ${e.message}`); } };
-  const eq = (got, want) => JSON.stringify(got) === JSON.stringify(want) ? true : `got ${JSON.stringify(got)} want ${JSON.stringify(want)}`;
   const asleep = (turnsElapsed) => ({ condition: "sleep", turnsElapsed, sleepTurns: 3 });
   // a(잠만보 기본, am) vs b(bId, bMoves, bm). b가 움직이는 턴의 b PP(bm)·사유·상태를 본다.
   const turn = ({ aMon, am = "잠꼬대", bId = "잠만보", bAb = "두꺼운지방", bMoves, bm, prep, rnd = () => 0.5 }) => {

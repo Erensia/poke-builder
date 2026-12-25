@@ -1,8 +1,7 @@
 // 트랙 M1·M2(ver.1.8) 엔진 신규 변화기·AI 평가
-export default async function ({ server, data, ev, dec, pts, mon, battle, opt, check }) {
+export default async function ({ server, data, ev, dec, pts, mon, battle, opt, check, rt }) {
   // ── 트랙 M1(ver.1.8): 엔진 신규 변화기 + 구애 잠금 엔진 이관 ──
   {
-    const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
     const st0 = await server.ssrLoadModule("/src/lib/battle/state.ts");
     const toi = await server.ssrLoadModule("/src/lib/battle/turnOrderInputs.ts");
     const P = dec.DEFAULT_DECISION_PARAMS;
@@ -87,7 +86,6 @@ export default async function ({ server, data, ev, dec, pts, mon, battle, opt, c
   }
   // ── 트랙 M2(ver.1.8): 자기암시·원한·봉인·트집·흉내쟁이·경혈찌르기·파워셰어 (엔진) ──
   {
-    const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
     const act = (id) => ({ kind: "move", move: data.getMove(id) });
     const run = (st, a, b) => rt.runTurn(st, act(a), act(b), () => 0.5);
     const actionOf = (out, key) => out.result.actions.find((x) => x.actor === key);

@@ -1,12 +1,10 @@
 // 8.3 D3-fix-98 (S8·S12, 검수 R1~R5) 원격의 접촉 제거(잠꼬대·평가기·AI), 부른 기술의 송전·오라휠 타입, 매직가드 × 해감액(씨뿌리기·AI).
 // 설계 `8.3-D3-fix98-원격매직가드설계.md` §2. 기대값은 Showdown 965a535 실측(자료/fix98-검수/fix98-review-run.mjs, 전 능력 포인트 0·최대 난수).
-export default async function ({ server, data, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, data, mon, battle, pts, rt, checkEq: eq }) {
   const me = await server.ssrLoadModule("/src/lib/matchupEvaluator.ts");
   const df = await server.ssrLoadModule("/src/lib/damageFormula.ts");
   const md = await server.ssrLoadModule("/src/lib/battle/ai/moveDamage.ts");
   const tr = await server.ssrLoadModule("/src/lib/battle/ai/turnRates.ts");
-  const eq = (name, got, want) => check(name, JSON.stringify(got) === JSON.stringify(want), `got ${JSON.stringify(got)} want ${JSON.stringify(want)}`);
   const P0 = pts();
   const rnd = () => 0.999;
   const mk = ([sp, ab, moves, item]) => mon(sp, moves, ab, item ?? null, P0);

@@ -1,8 +1,7 @@
 // ver.1.9 기술 엔진 배선·AI 정확도·조건부 위력·급소·교체 봉쇄
-export default async function ({ server, data, ev, dec, pts, mon, battle, opt, check }) {
+export default async function ({ server, data, ev, dec, pts, mon, battle, opt, check, rt }) {
   // ── ver.1.9 기술 엔진 배선: 독침천발·백귀야행·분화·해수스파우팅·그림자꿰매기·배수의진·섬뜩한주문 ──
   {
-    const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
     const sw = await server.ssrLoadModule("/src/lib/battle/switching.ts");
     const me = await server.ssrLoadModule("/src/lib/matchupEvaluator.ts");
     const act = (id) => ({ kind: "move", move: data.getMove(id) });
@@ -198,7 +197,6 @@ export default async function ({ server, data, ev, dec, pts, mon, battle, opt, c
   }
   // ── ver.1.9 조건부 위력 엔진 배선: 분함의발구르기·열불내기(직전 턴 실패) · 분풀이(이번 턴 능력 하락) · 승부굳히기(이번 턴 대상 피해) · 작아지기 보너스 ──
   {
-    const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
     const mf = await server.ssrLoadModule("/src/lib/battle/moveFailure.ts");
     const md = await server.ssrLoadModule("/src/lib/battle/ai/moveDamage.ts");
     const act = (id) => ({ kind: "move", move: data.getMove(id) });

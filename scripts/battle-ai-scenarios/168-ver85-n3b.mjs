@@ -1,6 +1,5 @@
 // 8.5 N3 PR 2 — 변색·텍스처·텍스처2·특성 교환·복사 제한. 규칙 원본은 설계서/8.5-N3-신규특성기술설계.md(Showdown bbd68c4f 실행 대조).
-export default async function ({ server, data, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, data, mon, battle, pts, check, rt }) {
   const guard = (n, want, fn) => { let got; try { got = fn(); } catch (e) { got = "예외 " + e.message; } const g = JSON.stringify(got), w = JSON.stringify(want); check("8.5 N3b " + n, g === w, g === w ? "" : `got ${g} want ${w}`); };
 
   const m = (id, ability, moves = ["칼춤"], item = null) => mon(id, moves, ability, item, pts());

@@ -1,9 +1,7 @@
 // 8.3 D3-fix-118 — 부자유친의 상대 방향 부가 효과는 본체에 닿은 타마다 굴린다(Showdown 타마다 secondaries).
 // 설계 `8.3-D3-fix118-부자유친부가효과두타굴림설계.md` §5. a = 캥카(부자유친), b = 잠만보(느림).
-export default async function ({ server, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, mon, battle, pts, rt, checkEq: eq }) {
   const data = await server.ssrLoadModule("/src/lib/data.ts");
-  const eq = (name, got, want) => check(name, JSON.stringify(got) === JSON.stringify(want), `got ${JSON.stringify(got)} want ${JSON.stringify(want)}`);
 
   // pass: 성공시킬 부가 효과 굴림 번호(1부터). 나머지 난수는 0.999(급소·확률 발동 없음)
   const run = (move, p = {}) => {

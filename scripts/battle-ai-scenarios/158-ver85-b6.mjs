@@ -2,10 +2,8 @@
 // Showdown에는 이 표시가 없다 — 근거는 M-D 레귤레이션 이력과 사용자 결정(설계 D1-A).
 import { renderToStaticMarkup } from "react-dom/server";
 import React from "react";
-export default async function ({ server, data, mon, battle, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, data, mon, battle, rt, checkEq: eq }) {
   const AML = await server.ssrLoadModule("/src/components/turnLog/ActionMainLine.tsx");
-  const eq = (name, got, want) => check(name, JSON.stringify(got) === JSON.stringify(want), `got ${JSON.stringify(got)} want ${JSON.stringify(want)}`);
   const act = (m) => ({ kind: "move", move: data.getMove(m) });
   const B = "반짝가루";
   // r = 모든 난수. 반환 = [명중?, 남긴 도구 이름], lines = a 행동의 로그 줄

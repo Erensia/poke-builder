@@ -1,5 +1,5 @@
 // 3.x~5.0 상대 위협 없음·교체 왕복·실수 모델
-export default async function ({ server, data, state, ai, dec, pts, mon, battle, check }) {
+export default async function ({ server, data, state, ai, dec, pts, mon, battle, check, rt }) {
   // 상대가 나에게 데미지를 줄 수단이 없을 때(+Infinity 점수)
   {
     const st = battle([mon("팬텀", ["10만볼트"])], [mon("한카리아스", ["지진"])]);
@@ -10,7 +10,6 @@ export default async function ({ server, data, state, ai, dec, pts, mon, battle,
 
   // E1(3.3): 회복형 상대(블래키)가 변화기만 쓸 때 tb-snow의 교체 왕복 — 히스테리시스가 교체 수를 줄인다
   {
-    const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
     const sw = await server.ssrLoadModule("/src/lib/battle/switching.ts");
     const se = await server.ssrLoadModule("/src/lib/battle/ai/search.ts");
     const presets = JSON.parse((await import("node:fs")).readFileSync(new URL("../../src/data/samplePartyPresets.json", import.meta.url), "utf8"));

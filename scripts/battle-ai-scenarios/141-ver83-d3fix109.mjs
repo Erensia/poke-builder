@@ -1,8 +1,6 @@
 // 8.3 D3-fix-109 — 잠꼬대 후보는 Showdown처럼 nosleeptalk·charge만 빼고(사용 조건 기술은 후보), 부른 기술도 사용 조건을 판정한다. S6은 시험만.
 // 설계 `8.3-D3-fix109-잠꼬대후보와부른기술게이트설계.md` §2, 장면은 검수 G1·S6·X1~X6(Showdown 965a535 실측). a = 잠든 쪽.
-export default async function ({ server, mon, battle, pts, check, ev, opt }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
-  const eq = (name, got, want) => check(name, JSON.stringify(got) === JSON.stringify(want), `got ${JSON.stringify(got)} want ${JSON.stringify(want)}`);
+export default async function ({ mon, battle, pts, check, ev, opt, rt, checkEq: eq }) {
 
   const LAX = ["잠만보", "두꺼운지방"], EEV = ["에브이", "싱크로"], SLOW = ["브리무음", "매직미러"];
   // a의 기술 0번(잠꼬대 등)과 b의 기술 0번을 turns번 쓴다

@@ -1,11 +1,9 @@
 // 8.3 D3-fix-97 (S2, 검수 R1~R8·D1) 공격측 특성 배율을 공격 스탯 단계로, 잠복 포함, 타오르는불꽃은 교체 시 해제(특성 변경 시 해제는 8.5 B3에서 유지로 바뀜).
 // 설계 `8.3-D3-fix97-공격스탯배율설계.md` §4. 기대 피해는 Showdown 965a535 실측(자료/fix97-검수/fix97-rr-run.mjs): 전 능력 포인트 p, 최대 난수.
-export default async function ({ server, data, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, data, mon, battle, pts, rt, checkEq: eq }) {
   const me = await server.ssrLoadModule("/src/lib/matchupEvaluator.ts");
   const df = await server.ssrLoadModule("/src/lib/damageFormula.ts");
   const ma = await server.ssrLoadModule("/src/lib/matchupAssumptions.ts");
-  const eq = (name, got, want) => check(name, JSON.stringify(got) === JSON.stringify(want), `got ${JSON.stringify(got)} want ${JSON.stringify(want)}`);
   const all = (p) => pts({ hp: p, atk: p, def: p, spa: p, spd: p, spe: p });
   const BENCH = ["나무킹", "먹보", ["칼춤"]];
   const NEU = (...moves) => ["잠만보", "먹보", moves.length ? moves : ["칼춤"]];

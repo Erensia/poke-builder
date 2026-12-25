@@ -1,14 +1,13 @@
 // 8.3 D3-fix-16 혼란 자해: 확률 33%(Showdown `randomChance(33, 100)`)·피해에 자기 공격·방어 랭크 반영(`getConfusionDamage`는 `calculateStat(boosts)`)·
 // 난수 85~100% 정수 16단계(본 피해 경로와 같은 굴림식). 천진·천하장사·도구·화상·자속은 자해에 영향 없음(`calculateStat`은 ModifyAtk/Def를 안 부른다).
 // 설계 `8.3-D3-fix16-혼란자해설계.md`(검수 `…-검수.md`). E4b-02·03.
-export default async function ({ server, data, mon, battle, check }) {
+export default async function ({ server, data, mon, battle, guard }) {
   const ph = await server.ssrLoadModule("/src/lib/battle/preHitEffects.ts");
   const vc = await server.ssrLoadModule("/src/lib/volatileConditions.ts");
   const tr = await server.ssrLoadModule("/src/lib/battle/ai/turnRates.ts");
   const json = JSON.stringify;
   const M = (n) => data.getMove(n);
   const IDLE = "칼춤";
-  const guard = (name, fn) => { try { const r = fn(); check(name, r === true, r === true ? "" : String(r)); } catch (e) { check(name, false, `예외: ${e.message}`); } };
 
   // Showdown getConfusionDamage 참조 구현: 레벨 50·위력 40, 랭크는 floor 적용, 난수 단계 k(0~15) = 85+k %, 최소 1
   const stageApply = (stat, b) => (b >= 0 ? Math.floor((stat * (2 + b)) / 2) : Math.floor((stat * 2) / (2 - b)));

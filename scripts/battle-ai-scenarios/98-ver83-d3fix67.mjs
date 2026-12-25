@@ -1,12 +1,8 @@
 // 8.3 D3-fix-67 (E8-64) 강철정신: 강철 타입 기술 위력 ×1.5(공격자 자신·아군만 — 싱글에서는 자신). 데이터 modifiers 한 줄(stage 없음 = 위력 단계).
 // Showdown 965a535 steelyspirit.onAllyBasePower(우선도 22) chainModify(1.5). 나이킹 Lv50·포인트 0, 최대 난수(rnd 0.999) 실측값을 쓴다.
 // 설계 `8.3-D3-fix67-강철정신설계.md` §4(시험 ①~⑩), 검수 `…-검수.md`.
-export default async function ({ server, data, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, data, mon, battle, pts, rt, mv, guard, eq }) {
   const me = await server.ssrLoadModule("/src/lib/matchupEvaluator.ts");
-  const mv = (x) => ({ kind: "move", move: data.getMove(x) });
-  const guard = (name, fn) => { try { const r = fn(); check(name, r === true, r === true ? "" : String(r)); } catch (e) { check(name, false, `예외: ${e.message}`); } };
-  const eq = (got, want) => JSON.stringify(got) === JSON.stringify(want) ? true : `got ${JSON.stringify(got)} want ${JSON.stringify(want)}`;
   const P0 = pts();
   const R = (v) => () => v;
   const M = (id, moves, ab, item = null) => mon(id, moves, ab, item, P0);

@@ -2,8 +2,7 @@
 //  새 순서: ① 치유소원 ② 설치물 ③ 등장 특성 ④ 풍선 안내 ⑤ 의태 ⑥ 시드 ⑦ 기분파. 치유소원은 HP가 줄었거나 상태이상일 때만 소모된다.
 //  엔진은 performSwitch가 기분파·의태 폼을 먼저 맞춘 뒤 설치물 → 특성 → 시드 → 풍선 → 치유소원 순이라, 캐스퐁·메더가 새 타입으로 스텔스록을 맞고
 //  치유소원이 설치물 뒤라 HP 1이 스텔스록으로 쓰러졌다. 설계 `8.3-D3-E7-검수.md` §2-3.
-export default async function ({ server, data, mon, battle, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ data, mon, battle, check, rt }) {
   const R = (v) => () => v;
   const json = JSON.stringify;
   const mv = (x) => (typeof x === "string" ? { kind: "move", move: data.getMove(x) } : x);

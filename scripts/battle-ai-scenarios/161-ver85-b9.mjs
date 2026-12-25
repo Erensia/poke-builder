@@ -1,6 +1,5 @@
 // 8.5 B9 죽기살기를 보통 피해 기술처럼 처리. 기대값은 Showdown bbd68c4f 실행 결과(8.5 자료/b9-design-scenes.mjs·b9-review-scenes.mjs).
-export default async function ({ server, data, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, data, mon, battle, pts, check, rt }) {
   const mf = await server.ssrLoadModule("/src/lib/battle/moveFailure.ts");
   const AML = await server.ssrLoadModule("/src/components/turnLog/ActionMainLine.tsx");
   const React = (await import("react")).default;

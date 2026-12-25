@@ -1,12 +1,8 @@
 // 8.3 D3-fix-96 (L13 N1·N2 + 별건 S1·S3·S4·S9, 검수 R1~R11·D1) 왕의징표석·악취 풀죽음 정합, 탈피 33%, 충전, 픽업·수확 즉시 발동, 리사이클×풍선, 변신 몸무게.
 // 설계 `8.3-D3-fix96-별건묶음설계.md` §6. 기대값은 Showdown 실측(검수서 §1). 난수 시험은 시드 난수 3000회·±2.5%p.
-export default async function ({ server, data, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, mon, battle, pts, rt, mv, guard, eq }) {
   const stm = await server.ssrLoadModule("/src/lib/battle/state.ts");
   const vol = await server.ssrLoadModule("/src/lib/volatileConditions.ts");
-  const mv = (x) => ({ kind: "move", move: data.getMove(x) });
-  const guard = (name, fn) => { try { const r = fn(); check(name, r === true, r === true ? "" : String(r)); } catch (e) { check(name, false, `예외: ${e.message}`); } };
-  const eq = (got, want) => JSON.stringify(got) === JSON.stringify(want) ? true : `got ${JSON.stringify(got)} want ${JSON.stringify(want)}`;
   const near = (got, want, tol = 2.5) => Math.abs(got - want) <= tol ? true : `got ${got.toFixed(1)} want ${want}±${tol}`;
   const P0 = pts();
   const IDLE = mv("잠꼬대");

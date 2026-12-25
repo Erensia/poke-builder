@@ -2,12 +2,10 @@
 // Showdown 기술 자신의 `onTryHit`(히트 루프 안: 명중·상성·방어 통과 뒤, 대타·데미지 앞). 엔진은 데미지 뒤에 지워 이 기술 자신의 데미지가 벽에 줄었다.
 // 빗나감·상성 무효·방어면 벽 유지(8.3 B8, 시험 29번), 대타를 때려도 깨진다(불변). AI 데미지 추정(moveDamage)도 같은 기준이어야 한다.
 // 설계 `8.3-D3-E5-검수.md` §2-4·§3 fix-25 (E5-15).
-export default async function ({ server, data, mon, battle, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, data, mon, battle, rt, guard }) {
   const md = await server.ssrLoadModule("/src/lib/battle/ai/moveDamage.ts");
   const json = JSON.stringify;
   const IDLE = "칼춤";
-  const guard = (name, fn) => { try { const r = fn(); check(name, r === true, r === true ? "" : String(r)); } catch (e) { check(name, false, `예외: ${e.message}`); } };
   const act = (id) => ({ kind: "move", move: data.getMove(id) });
   // 한카리아스 → 잠만보(매직가드: 턴 종료 영향 없음). 상대 편에 벽을 세워 한 턴 맞힌 피해량·결과를 잰다. 난수 0.5로 급소를 피한다.
   const hit = (moveId, screens, { defender = "잠만보", tweak } = {}) => {

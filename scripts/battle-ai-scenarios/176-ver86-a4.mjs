@@ -1,7 +1,6 @@
 // 8.6 A4 편승: 원인과 관계없이 상대의 상승을 흉내허브와 같은 시점(등장·행동 끝·턴 종료)에 따라 오른다.
 // 설계 `8.6-A4-편승설계.md` §4(1~16). a 첫째 = 클레스퍼트라(편승), 행동 문자열은 기술, 숫자는 교체.
-export default async function ({ server, data, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ data, mon, battle, pts, check, rt }) {
   const P0 = pts();
   const M = (n) => data.getMove(n);
   const IDLE = "광합성";

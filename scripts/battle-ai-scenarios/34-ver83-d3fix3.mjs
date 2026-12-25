@@ -2,8 +2,7 @@
 // 정정 후 모든 기술의 pp는 8·12·16·20 중 하나(예외: 회생의기도 1·날개치기 35 — 허용 목록). champions가 PP를 재정의한 출전 가능 기술 9건은 본가 PP로 공식을 다시 적용하면 틀어지므로 회귀로 고정한다.
 // 설계 `8.3-D3-fix3-PP정정설계.md`, 검수 `8.3-D3-fix3-PP정정설계-검수.md`
 import { readFileSync } from "node:fs";
-export default async function ({ server, data, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ data, mon, battle, pts, check, rt }) {
   const json = JSON.stringify;
   const M = (n) => data.getMove(n);
   const mv = (n) => ({ kind: "move", move: M(n) });

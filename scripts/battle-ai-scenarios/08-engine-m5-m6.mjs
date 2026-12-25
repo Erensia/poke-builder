@@ -1,8 +1,7 @@
 // 트랙 M5·M6·L(ver.1.8)
-export default async function ({ server, data, ev, dec, pts, mon, battle, opt, check }) {
+export default async function ({ server, data, ev, dec, pts, mon, battle, opt, check, rt }) {
   // ── 트랙 M5(ver.1.8): 데미지 로직이 없던 데미지 기술 ──
   {
-    const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
     const act = (id) => ({ kind: "move", move: data.getMove(id) });
     const run = (st, a, b, r = 0.3) => rt.runTurn(st, act(a), act(b), () => r);
     const actionOf = (out, key) => out.result.actions.find((x) => x.actor === key);
@@ -56,7 +55,6 @@ export default async function ({ server, data, ev, dec, pts, mon, battle, opt, c
   }
   // ── 트랙 M5: 내던지기(도구 위력·소모·도구 효과) + 자폭류 AI 희생 평가 ──
   {
-    const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
     const act = (id) => ({ kind: "move", move: data.getMove(id) });
     const run = (st, a, b) => rt.runTurn(st, act(a), act(b), () => 0.3);
     const actionOf = (out, key) => out.result.actions.find((x) => x.actor === key);
@@ -87,7 +85,6 @@ export default async function ({ server, data, ev, dec, pts, mon, battle, opt, c
   }
   // ── 트랙 M6(ver.1.8): 교체 봉쇄·치유소원·부식가스·록온·자기장조작·집단구타 + 자동 검사 ──
   {
-    const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
     const sw = await server.ssrLoadModule("/src/lib/battle/switching.ts");
     const act = (id) => ({ kind: "move", move: data.getMove(id) });
     const run = (st, a, b, r = 0.3) => rt.runTurn(st, a.kind ? a : act(a), b.kind ? b : act(b), () => r);
@@ -170,7 +167,6 @@ export default async function ({ server, data, ev, dec, pts, mon, battle, opt, c
   }
   // ── 트랙 L(ver.1.8): 성묘 — 쓰러진 같은 편 수만큼 위력(엔진·AI 같은 계산) ──
   {
-    const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
     const act = (id) => ({ kind: "move", move: data.getMove(id) });
     const dmg = (fainted) => {
       const st = battle([mon("팬텀", ["성묘"]), mon("잠만보", ["누르기"]), mon("메타그로스", ["칼춤"])], [mon("블래키", ["칼춤"], null, null, pts({ hp: 32, def: 32 }))]);

@@ -1,12 +1,8 @@
 // 8.3 D3-fix-80 (E10-01 + 검수 R1~R5 + 볼주머니 던지기 결함) 트림은 이 배틀에서 나무열매를 먹은 적이 있어야 성공한다.
 // Showdown belch.onTry(source.ateBerry). 던진 쪽은 먹은 것이 아니고(ateBerry·볼주머니 회복 없음), 던져서 맞은 쪽·다과회·먹은 쪽이 먹은 것이다.
 // 설계 `8.3-D3-fix80-트림설계.md` §3-A·§4. 기대값은 Showdown 실측(포인트 0·최대 난수, 잠만보 대상).
-export default async function ({ server, data, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, data, mon, battle, pts, rt, mv, guard, eq }) {
   const uc = await server.ssrLoadModule("/src/lib/battle/ai/usageConditions.ts");
-  const mv = (x) => ({ kind: "move", move: data.getMove(x) });
-  const guard = (name, fn) => { try { const r = fn(); check(name, r === true, r === true ? "" : String(r)); } catch (e) { check(name, false, `예외: ${e.message}`); } };
-  const eq = (got, want) => JSON.stringify(got) === JSON.stringify(want) ? true : `got ${JSON.stringify(got)} want ${JSON.stringify(want)}`;
   const P0 = pts();
   const R = (v) => () => v;
   const next = (o) => o.nextState ?? o.partialResult;

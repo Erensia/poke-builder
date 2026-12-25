@@ -1,11 +1,7 @@
 // 8.3 D3-fix-88 (E10-09 + 검수 R1~R6) 고정 비율 회복 6종은 Showdown `Math.round`(0.5 올림), 꿀꺽은 `modify`(4096 식, 0.5 내림)다.
 // 설계 `8.3-D3-fix88-회복반올림설계.md` §3-A·§4. 기대값은 Showdown 실측. 한카리아스 최대 HP 183, 샤미드 205, 나인테일 148, 갸라도스 170.
-export default async function ({ server, data, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, mon, battle, pts, rt, mv, guard, eq }) {
   const ev = await server.ssrLoadModule("/src/lib/battle/ai/evaluator.ts");
-  const mv = (x) => ({ kind: "move", move: data.getMove(x) });
-  const guard = (name, fn) => { try { const r = fn(); check(name, r === true, r === true ? "" : String(r)); } catch (e) { check(name, false, `예외: ${e.message}`); } };
-  const eq = (got, want) => JSON.stringify(got) === JSON.stringify(want) ? true : `got ${JSON.stringify(got)} want ${JSON.stringify(want)}`;
   const P0 = pts();
   const next = (o) => o.nextState ?? o.partialResult;
   const IDLE = "잠꼬대";

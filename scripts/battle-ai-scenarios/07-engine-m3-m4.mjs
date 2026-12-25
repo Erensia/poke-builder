@@ -1,8 +1,7 @@
 // 트랙 M3·M4(ver.1.8) 특성·타입 바꾸기, 원더룸 등
-export default async function ({ server, data, ev, dec, pts, mon, battle, opt, check }) {
+export default async function ({ server, data, ev, dec, pts, mon, battle, opt, check, rt }) {
   // ── 트랙 M3(ver.1.8): 특성·타입 바꾸기 + 특성 면역 + 교체 시 원복 ──
   {
-    const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
     const act = (id) => ({ kind: "move", move: data.getMove(id) });
     const run = (st, a, b) => rt.runTurn(st, a.kind ? a : act(a), b.kind ? b : act(b), () => 0.5);
     const actionOf = (out, key) => out.result.actions.find((x) => x.actor === key);
@@ -80,7 +79,6 @@ export default async function ({ server, data, ev, dec, pts, mon, battle, opt, c
   }
   // ── 트랙 M4(ver.1.8): 원더룸·매직룸·중력·전자부유·떨어뜨리기 + 접지 판정 ──
   {
-    const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
     const toi = await server.ssrLoadModule("/src/lib/battle/turnOrderInputs.ts");
     const act = (id) => ({ kind: "move", move: data.getMove(id) });
     const run = (st, a, b) => rt.runTurn(st, a.kind ? a : act(a), b.kind ? b : act(b), () => 0.5);

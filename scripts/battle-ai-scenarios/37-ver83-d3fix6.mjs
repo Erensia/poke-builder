@@ -1,8 +1,7 @@
 // 8.3 D3-fix-6 데미지 4096 체인·화상 단계 분리·스나이퍼 (Showdown champions `modifyDamage`, `sim/battle.ts` chain·modify)
 // 설계 `8.3-D3-fix6-데미지체인설계.md`(§9 검수 반영: 위력 1.3 = 5325, 최종 1.3 = 5324). 참조 구현은 이 파일 안에 Showdown 식을 그대로 옮겼다.
-export default async function ({ server, data, mon, battle, pts, check }) {
+export default async function ({ server, data, mon, battle, pts, check, rt }) {
   const fm = await server.ssrLoadModule("/src/lib/damageFormula.ts");
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
   const json = JSON.stringify;
   const tr = Math.trunc;
 

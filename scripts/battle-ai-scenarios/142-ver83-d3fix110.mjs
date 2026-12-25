@@ -1,10 +1,8 @@
 // 8.3 D3-fix-110 — 메가스톤 보호는 "그 종(도감 번호로 묶음)의 스톤"만. 트릭은 지닌 쪽·받는 쪽, 도둑질·탐내기는 지닌 쪽·훔치는 쪽, 매지션·부식가스·탁쳐서떨구기는 지닌 쪽만 본다.
 // 설계 `8.3-D3-fix110-메가스톤보호는종기준설계.md` §2, 장면은 S17·검수 X1~X13(Showdown 965a535 실측, 최대 난수). a = 기술 쓰는 쪽.
-export default async function ({ server, data, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, data, mon, battle, pts, rt, checkEq: eq }) {
   const ev = await server.ssrLoadModule("/src/lib/matchupEvaluator.ts");
   const sme = await server.ssrLoadModule("/src/lib/battle/ai/statusMoveEffects.ts");
-  const eq = (name, got, want) => check(name, JSON.stringify(got) === JSON.stringify(want), `got ${JSON.stringify(got)} want ${JSON.stringify(want)}`);
 
   const EEV = ["에브이", "싱크로"], LAX = ["잠만보", "두꺼운지방"], LUC = ["루카리오", "불굴의마음"], ARAI = ["알로라라이츄", "서핑테일"], GBRO = ["가라르야도란", "퀵드로"];
   const LUCA = "루카리오나이트", SCARF = "구애스카프";

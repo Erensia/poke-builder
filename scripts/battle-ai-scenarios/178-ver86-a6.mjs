@@ -1,7 +1,6 @@
 // 8.6 A6 킹실드의 접촉 공격 하락이 일반 랭크 하락 규칙(방지·반사·오기·승기)을 따른다.
 // 설계 `8.6-A6-킹실드반동설계.md` §3(15장면, 기대값은 Showdown `bbd68c4f`)·§5. a가 접촉기, b(킬가르도)가 킹실드.
-export default async function ({ server, data, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ data, mon, battle, pts, check, rt }) {
   const P0 = pts();
   const M = (n) => data.getMove(n);
   const bite = "깨물어부수기";

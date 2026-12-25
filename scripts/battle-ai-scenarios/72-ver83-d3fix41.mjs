@@ -2,8 +2,7 @@
 //  기절한 보유자의 이후 설치물은 처리하지 않는다(`fieldEvent`). 엔진은 고정 순서(독압정 흡수 → 스텔스록 → 압정 → 독압정 중독 → 네트)였다.
 //  새 구조: `HazardState.order?`(처음 깐 순서, 불변 갱신 `layHazard`) + `hazardEntryOrder`(기본 순서 보충) + `applyEntryHazardsOnSwitchIn` 핸들러 표.
 // 설계 `8.3-D3-E7-검수.md` §2-5.
-export default async function ({ server, data, mon, battle, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, data, mon, battle, check, rt }) {
   const st0 = await server.ssrLoadModule("/src/lib/battle/state.ts");
   const R = (v) => () => v;
   const json = JSON.stringify;

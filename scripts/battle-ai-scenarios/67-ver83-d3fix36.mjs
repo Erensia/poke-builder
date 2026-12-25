@@ -2,8 +2,7 @@
 //  Showdown: 네트는 접지면 발동 줄을 항상 내고(`-activate`), 결과는 boost() 규칙 — 하락 방지가 막고, 미러아머가 반사하고, 실제 하락일 때만 오기·승기가 발동한다.
 //  엔진은 등장 경로(applyEntryHazardsOnSwitchIn·applyIntimidateWithReaction)가 이 규칙이 없어 클리어바디도 −1이 들어갔다. 기술 경로(mirroredEffects)는 이미 지켰다.
 // 설계 `8.3-D3-E7-검수.md` §2-2.
-export default async function ({ server, data, mon, battle, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ data, mon, battle, check, rt }) {
   const R = (v) => () => v;
   const json = JSON.stringify;
   const mv = (x) => (typeof x === "string" ? { kind: "move", move: data.getMove(x) } : x);

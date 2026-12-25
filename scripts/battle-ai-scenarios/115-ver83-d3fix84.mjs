@@ -1,11 +1,7 @@
 // 8.3 D3-fix-84 (E10-05 + 검수 R1~R7 + 소비처 6곳) 연속기가 대타를 깨뜨려도 남은 타는 본체를 친다. 대타를 깬 타에는 반응이 없고, 이후 본체 타마다 반응한다.
 // Showdown substitute.onTryPrimaryHit(타마다 판정)·multihit 루프(HIT_SUBSTITUTE는 실패가 아님). 설계 `8.3-D3-fix84-연속기대타설계.md` §3-A·§4.
 // 기대값은 Showdown 실측(포인트 0·양측 최대 타수·명중 +6). 1턴: 상대 대타출동 / 2턴: 공격측 연속기.
-export default async function ({ server, data, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
-  const mv = (x) => ({ kind: "move", move: data.getMove(x) });
-  const guard = (name, fn) => { try { const r = fn(); check(name, r === true, r === true ? "" : String(r)); } catch (e) { check(name, false, `예외: ${e.message}`); } };
-  const eq = (got, want) => JSON.stringify(got) === JSON.stringify(want) ? true : `got ${JSON.stringify(got)} want ${JSON.stringify(want)}`;
+export default async function ({ mon, battle, pts, rt, mv, guard, eq }) {
   const P0 = pts();
   const next = (o) => o.nextState ?? o.partialResult;
   const IDLE = "잠꼬대", SUB = "대타출동";

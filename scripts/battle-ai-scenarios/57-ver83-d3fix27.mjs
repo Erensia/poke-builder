@@ -1,12 +1,10 @@
 // 8.3 D3-fix-27 모래바람 피해 면역 특성: 모래숨기·모래의힘·모래헤치기·방진(+매직가드, 별도 경로)은 면역, 모래날림은 면역이 아니다.
 // Showdown `sandstorm.onWeather` → `onImmunity`: 바위·땅·강철 타입, 특성 sandforce·sandrush·sandveil·overcoat. 모래날림(sandstream)은 없다.
 // 설계 `8.3-D3-E5-검수.md` §3 fix-27 (E5-03). 엔진(finishTurn)과 AI(turnRates)가 `SANDSTORM_IMMUNE_ABILITY_NAMES`를 공유한다.
-export default async function ({ server, data, mon, battle, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, data, mon, battle, rt, guard }) {
   const stMod = await server.ssrLoadModule("/src/lib/battle/state.ts");
   const json = JSON.stringify;
   const IDLE = "칼춤";
-  const guard = (name, fn) => { try { const r = fn(); check(name, r === true, r === true ? "" : String(r)); } catch (e) { check(name, false, `예외: ${e.message}`); } };
   const act = (id) => ({ kind: "move", move: data.getMove(id) });
   // a(특성·타입 시험 대상) vs b(잠만보, 특성 없음). 모래바람 속 한 턴 뒤 a가 잃은 HP와 최대 HP.
   const lost = (id, ability) => {

@@ -1,8 +1,7 @@
 // 8.5 B11 노말주얼은 실제로 타격할 때만 소모. 기대값은 Showdown bbd68c4f 실행 결과(8.5 자료/b11-design-sd.cjs·b11-review-scenes.mjs).
-export default async function ({ server, data, mon, battle, pts, check }) {
+export default async function ({ server, data, mon, battle, pts, check, rt }) {
   // 설계 시험: [주얼 남음, 상대(대타) HP가 깎였는가]
   {
-    const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
     const guard = (n, want, fn) => { let got; try { got = fn(); } catch (e) { got = "예외 " + e.message; } const g = JSON.stringify(got), w = JSON.stringify(want); check("8.5 B11 " + n, g === w, g === w ? "" : `got ${g} want ${w}`); };
     // [주얼 남음, 상대 HP가 깎였거나 대타가 깎였는가]
     const play = (move, { b = ["잠만보", "먹보"], bm = "칼춤", ab = "일찍기상", acc, sub, dHp, roll = 0.999 } = {}) => {
@@ -39,7 +38,6 @@ export default async function ({ server, data, mon, battle, pts, check }) {
   }
   // 검수 시험: 남은 주얼의 뒤 영향·훔치기(R1)·화면 문구
   {
-    const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
     const AML = await server.ssrLoadModule("/src/components/turnLog/ActionMainLine.tsx");
     const React = (await import("react")).default;
     const { renderToStaticMarkup } = await import("react-dom/server");

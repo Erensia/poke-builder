@@ -1,15 +1,11 @@
 // 8.3 D3-fix-55 (E8-46 + 검수 R1~R3) 교체 직후 설치물로 쓰러지면 대체는 행동 전이 아니라 턴 끝(잔류 처리 뒤)에 들어온다.
 // 상대 행동은 그대로 진행(쓰러진 대상을 노리는 기술은 실패, 자기 대상·필드 기술은 정상). 설계 `8.3-D3-fix55-행동전기절대체설계.md` §3, 검수 `…-검수.md`.
 // 시험 9(사전 쓰러짐 + 예비 없음)는 구성 불가 — 그 턴 자발 교체한 포켓몬만 사전 쓰러짐이 되고, 교체로 나간 포켓몬이 살아 있어 대체 후보가 항상 있다(실행 시험 없음).
-export default async function ({ server, data, mon, battle, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, mon, battle, rt, mv, guard, eq }) {
   const sw = await server.ssrLoadModule("/src/lib/battle/switching.ts");
-  const mv = (x) => ({ kind: "move", move: data.getMove(x) });
   const SW = (i) => ({ kind: "switch", toIndex: i });
   const NOP = "잠꼬대";
   const rnd = () => 0;
-  const guard = (name, fn) => { try { const r = fn(); check(name, r === true, r === true ? "" : String(r)); } catch (e) { check(name, false, `예외: ${e.message}`); } };
-  const eq = (got, want) => JSON.stringify(got) === JSON.stringify(want) ? true : `got ${JSON.stringify(got)} want ${JSON.stringify(want)}`;
   const mk = (id, moves, ab = "두꺼운지방", item = null) => mon(id, moves, ab, item);
   // p1(a) 파티 [활성, 예비1(HP 1), 예비2], p1 편에 스텔스록. p2(b)는 bMoves를 쓴다.
   const scene = ({ bMoves = [NOP], bAb = "두꺼운지방", bItem = null, aReserve2Ab = "두꺼운지방", aReserve2Item = null, prep } = {}) => {

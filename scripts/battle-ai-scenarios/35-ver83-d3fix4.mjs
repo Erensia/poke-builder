@@ -1,8 +1,7 @@
 // 8.3 D3-fix-4 불새 2턴 충전(Showdown champions `965a535` 대조): 불새는 `flags.charge` 기술 — 1턴째 준비만(데미지·명중 판정 없음, PP 1 소모), 2턴째 발동.
 // 날씨 생략·능력치 상승·숨음이 없고(파워풀허브는 champions에서 Past라 쓸 수 없다), 준비 중에는 교체·다른 기술 선택이 불가하다. 엔진 코드는 그대로고 `moves.json`에 `chargeTurn: true`만 더한다.
 // 설계 `8.3-D3-fix4-불새충전설계.md`, 검수 `8.3-D3-fix4-불새충전설계-검수.md`
-export default async function ({ server, data, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ data, mon, battle, pts, check, rt }) {
   const json = JSON.stringify;
   const M = (n) => data.getMove(n);
   const mv = (n) => ({ kind: "move", move: M(n) });

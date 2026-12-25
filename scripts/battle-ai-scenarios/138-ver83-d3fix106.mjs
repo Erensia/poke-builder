@@ -1,11 +1,9 @@
 // 8.3 D3-fix-106 — 거대해머 연속 금지는 "직전 기술" 기준, 비장의무기의 사용 기록은 "고른 기술"·교체 시 초기화.
 // 설계 `8.3-D3-fix106-거대해머비장의무기설계.md` §2, 장면은 검수 §1(Showdown 965a535 실측).
-export default async function ({ server, mon, battle, pts, check, ev, ai }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, mon, battle, pts, ev, ai, rt, checkEq: eq }) {
   const bs = await server.ssrLoadModule("/src/lib/battle/state.ts");
   const rules = await server.ssrLoadModule("/src/components/battleLog/battleRules.ts");
   const data = await server.ssrLoadModule("/src/lib/data.ts");
-  const eq = (name, got, want) => check(name, JSON.stringify(got) === JSON.stringify(want), `got ${JSON.stringify(got)} want ${JSON.stringify(want)}`);
 
   const TINK = (moves, item = null) => mon("두드리짱", moves, "마이페이스", item, pts());
   const LAX = (moves) => mon("잠만보", moves, "두꺼운지방", null, pts());

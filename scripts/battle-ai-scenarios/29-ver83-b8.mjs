@@ -3,11 +3,9 @@
 // 변화기는 전기자석파만 타입 면역을 존중한다(`Move.respectsTypeImmunity`, Showdown `ignoreImmunity: false`).
 // 설계 `8.3-B8-무효상대부가효과설계.md`, 검수 `8.3-B8-무효상대부가효과설계-검수.md`(Showdown champions `965a535` 소스 판정, V3는 사용자 확정)
 import { readFileSync } from "node:fs";
-export default async function ({ server, data, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ data, mon, battle, pts, check, rt, mv }) {
   const json = JSON.stringify;
   const bulky = pts({ hp: 32, def: 32, spd: 32 });
-  const mv = (n) => ({ kind: "move", move: data.getMove(n) });
   const IDLE = "잠꼬대"; // 시전자의 무동작 행동(잠들어 있지 않으면 실패. 잠자기는 풀피에서도 잠들어 못 쓴다)
   const HIT = "막치기"; // 상대의 행동 — 부가효과 없는 데미지 기술. 풀죽음이면 막히므로 blockedReason "flinch"로 풀죽음을 관측한다
   const ATK = "한카리아스"; // 빠른 시전자(풀죽음이 들어가려면 먼저 움직여야 한다)
