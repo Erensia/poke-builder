@@ -25,7 +25,7 @@ import { reflectSynchronize } from "./synchronize";
 import { eatBerryNow } from "./fling";
 import { type ItemEffectLog, type SpinCleared, type SpinClearedHazard } from "@/types/battle";
 import { cureConditionsBlockedByAbility, isFixedAbility, isUncopyableAbility, isUnswappableAbility } from "./abilityChange";
-import { encorableMoveId, lastSlotMoveId, healFighter, moveRestrictionOf, abilityStatusImmunitiesOf, SWITCH_PASS_MOVE_ID, layHazard, setEffectiveAbility, activeWeather, applyTransform, consumeItem, contraryDelta, contraryMoveFor, releaseStockpileStages, emptyHazardState, hasCourtChangeEffects, hasLivingReserve, isFainted, isItemRemovable, sideOf, blocksStatDrop, statusImmunitiesOf, type BattleFighterState, type BattleState, clearNegativeStages, countLoweredStats, ownStatDropRises } from "./state";
+import { encorableMoveId, lastSlotMoveId, healFighter, moveRestrictionOf, abilityStatusImmunitiesOf, isLastToAct, layHazard, setEffectiveAbility, activeWeather, applyTransform, consumeItem, contraryDelta, contraryMoveFor, releaseStockpileStages, emptyHazardState, hasCourtChangeEffects, hasLivingReserve, isFainted, isItemRemovable, sideOf, blocksStatDrop, statusImmunitiesOf, type BattleFighterState, type BattleState, clearNegativeStages, countLoweredStats, ownStatDropRises } from "./state";
 import { applyAbilityGainEntry, triggerTerrainSeeds } from "./switching";
 import { restFailure, statusBlockReason } from "./statusBlock";
 
@@ -1881,7 +1881,7 @@ function protectAndFieldSetup(c: MirroredCtx) {
     // 사용 이펙트 없이 실패하고 연속 횟수는 0으로 돌아간다(다음 턴 방어는 확정 성공). 굴림 전에 판정해 난수를 쓰지 않는다.
     // 패스트가드는 연속 사용 굴림이 없다 — 마지막 행동만 아니면 성공하고 연속 횟수만 올려 다음 방어류를 깎는다(8.3 A5, R7).
     // 지휘로 끼운 행동은 movesSecond가 늘 참이라 따로 본다 — Showdown stallMove는 queue.willAct()(뒤에 남은 행동이 있는가)만 본다(8.3 D3-fix-117 D5)
-    const lastToAct = c.instructed ? !c.instructed.actionsRemain : c.movesSecond || c.defenderMove.id === SWITCH_PASS_MOVE_ID;
+    const lastToAct = isLastToAct(c);
     const rollPassed = !lastToAct && (c.effectiveMove.protectEffect === "blockPriority" || c.random() < successChance);
     // 패스트가드는 상대 기술이 자신을 겨냥했어도 priority가 0 이하면 애초에 막을 게 없다 —
     // "몸을 지켜냈다!"를 잘못 띄우지 않게 targetedSelf 판정에도 그 조건을 같이 건다.
