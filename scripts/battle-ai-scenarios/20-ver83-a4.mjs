@@ -2,8 +2,7 @@
 // 대타가 대신 맞고, 명중·은신·급소·방어(무시)·버티기·기합의띠·옹골참을 일반 공격처럼 거친다. 사용자가 필드에 없으면 특성·도구 미적용,
 // 생명의구슬 반동은 빗나감·무효에도 생기고, 조개껍질방울·길동무·저주받은바디는 꺼지며, 자기과신류는 필드에 있을 때 발동한다.
 // 설계 `8.3-A4-미래예지설계.md` §7. 예약은 `side.futureSight = { turnsRemaining, move, sourceIndex }`(사용자 = 상대 편 party[sourceIndex]).
-export default async function ({ server, data, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ data, mon, battle, pts, check, rt }) {
   const fsMove = data.getMove("미래예지");
   const mv = (x) => (typeof x === "string" ? { kind: "move", move: data.getMove(x) } : x);
   const safe = (fn) => { try { return fn(); } catch { return null; } };

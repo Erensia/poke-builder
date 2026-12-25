@@ -3,10 +3,8 @@
 // 지구던지기는 고정 데미지라 위력·데미지 보정형(복슬복슬·파동의방호·단단한발톱·×0.25)을 건너뛰고 명중 후 반응형만 받는다(엔진 `fixedDamage` 분기, Showdown getDamage와 같다).
 // 설계 `8.3-D3-fix2-접촉표기설계.md`, 검수 `8.3-D3-fix2-접촉표기설계-검수.md`
 import { readFileSync } from "node:fs";
-export default async function ({ server, data, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ data, mon, battle, pts, check, rt, mv }) {
   const json = JSON.stringify;
-  const mv = (n) => ({ kind: "move", move: data.getMove(n) });
   const M = (n) => data.getMove(n);
   const IDLE = "도우미"; // 아무 일도 안 하는 변화기
   const bulky = pts({ hp: 32, def: 32, spd: 32 });

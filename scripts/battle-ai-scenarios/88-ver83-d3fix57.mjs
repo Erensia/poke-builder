@@ -1,14 +1,10 @@
 // 8.3 D3-fix-57 (E8-47·48) 하양허브가 명중·회피 하락도 복원(행동 뒤·등장 묶음·턴 끝·내던지기) + 오기·승기 발동 문구를 모든 경로에서 낸다
 // (상승량별 문구·상한 "더 이상 올라가지 않는다!"·발동 횟수만큼 줄). 설계 `8.3-D3-fix57-하양허브명중회피-오기승기문구설계.md` §3, 검수 `…-검수.md`(R1~R3).
-export default async function ({ server, data, mon, battle, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, mon, battle, rt, mv, guard, eq }) {
   const sw = await server.ssrLoadModule("/src/lib/battle/switching.ts");
   const lt = await server.ssrLoadModule("/src/lib/battleLogText.ts");
-  const mv = (x) => ({ kind: "move", move: data.getMove(x) });
   const NOP = "잠꼬대";
   const rnd = () => 0;
-  const guard = (name, fn) => { try { const r = fn(); check(name, r === true, r === true ? "" : String(r)); } catch (e) { check(name, false, `예외: ${e.message}`); } };
-  const eq = (got, want) => JSON.stringify(got) === JSON.stringify(want) ? true : `got ${JSON.stringify(got)} want ${JSON.stringify(want)}`;
   const M = (id, moves, ability = "두꺼운지방", item = null) => mon(id, moves, ability, item);
   const BENCH = () => M("잠만보", [NOP]);
   // a가 move, b는 대기. b가 ab·item을 가진다.

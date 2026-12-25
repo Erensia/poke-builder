@@ -1,13 +1,9 @@
 // 8.3 D3-fix-62 (E8-54 + 검수 R1~R4) 같은 턴에 건 트집은 상대의 이번 행동을 막지 않는다. Showdown 트집은 선택 단계(onDisableMove)에서만 직전 기술을 막고 onBeforeMove가 없다.
 // 턴 시작에 이미 걸려 있던 트집만 그 턴에 막는다(tormentedAtTurnStart 스냅샷). 도발·사슬묶기 등은 BeforeMove라 같은 턴에도 막는다(회귀).
 // 설계 `8.3-D3-fix62-트집타이밍설계.md` §4, 검수 `…-검수.md`(Showdown S1·S2).
-export default async function ({ server, data, mon, battle, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
-  const mv = (x) => ({ kind: "move", move: data.getMove(x) });
+export default async function ({ mon, battle, rt, mv, guard, eq }) {
   const SW = (i) => ({ kind: "switch", toIndex: i });
   const rnd = () => 0.5;
-  const guard = (name, fn) => { try { const r = fn(); check(name, r === true, r === true ? "" : String(r)); } catch (e) { check(name, false, `예외: ${e.message}`); } };
-  const eq = (got, want) => JSON.stringify(got) === JSON.stringify(want) ? true : `got ${JSON.stringify(got)} want ${JSON.stringify(want)}`;
   const PP = "누르기";
   // a(빠름 드래펄트)가 am, b(잠만보)가 bm. 한 턴 실행 후 b의 PP 사용량·사유를 돌려준다. 다음 턴을 이어 가려면 st를 넘긴다.
   const fresh = ({ aMoves = ["트집", "잠꼬대"], bMoves = [PP, "방어"] } = {}) => battle([mon("드래펄트", aMoves), mon("잠만보", ["잠꼬대"])], [mon("잠만보", bMoves), mon("잠만보", ["잠꼬대"])]);

@@ -1,8 +1,7 @@
 // 8.3 A5 방어류 정렬(R7, Showdown 일치): 버티기·패스트가드도 "이번 턴 마지막에 행동하면 실패"(실패 시 연속 횟수 0), 패스트가드는 연속 사용 굴림이 없고
 // 성공하면 연속 횟수만 올리며, 길동무는 연속 횟수와 분리돼 "직전 성공 예약이 남아 있으면 100% 실패"한다. 행동하지 못한 턴에도 연속 횟수가 사라지고,
 // 연속 횟수 상한은 6(확률 1/729). AI 성공 확률도 같다. 설계 `8.3-A5-방어류설계.md` §7, 검수 `8.3-A5-방어류설계-검수.md`.
-export default async function ({ server, data, ev, mon, battle, pts, opt, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, data, ev, mon, battle, pts, opt, check, rt }) {
   const st0 = await server.ssrLoadModule("/src/types/status.ts");
   const pm = await server.ssrLoadModule("/src/lib/battle/ai/protectMoves.ts");
   const mv = (x) => (typeof x === "string" ? { kind: "move", move: data.getMove(x) } : x);

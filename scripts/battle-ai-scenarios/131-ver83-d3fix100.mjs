@@ -1,10 +1,8 @@
 // 8.3 D3-fix-100 (S28·S30·S32·S33 + 검수 R1·R3~R5·R8·R9) 위력 배율 단계(탁쳐서떨구기·솔라블레이드·우격다짐·애널라이즈), 매지션 조건, 분화 내림, 숨은 상태 × 필드.
 // 설계 `8.3-D3-fix100-별건4건설계.md` §3. 기대값은 Showdown 965a535 실측(최대 난수·급소 없음).
-export default async function ({ server, data, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, data, mon, battle, pts, rt, checkEq: eq }) {
   const ev = await server.ssrLoadModule("/src/lib/matchupEvaluator.ts");
   const df = await server.ssrLoadModule("/src/lib/damageFormula.ts");
-  const eq = (name, got, want) => check(name, JSON.stringify(got) === JSON.stringify(want), `got ${JSON.stringify(got)} want ${JSON.stringify(want)}`);
   const P0 = pts();
   const mk = ([sp, ab, moves, item, points]) => mon(sp, moves, ab, item ?? null, points ?? P0);
   // 반환: { st, dmg = 마지막 턴 a의 피해 }

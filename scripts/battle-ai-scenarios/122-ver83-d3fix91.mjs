@@ -1,10 +1,6 @@
 // 8.3 D3-fix-91 (E10-12 + 검수 R1~R12, D1=B) 특성을 새로 얻으면(스킬스왑·역할·동료만들기·떠도는영혼·변신) 그 특성의 시작 효과가 발동한다.
 // 설계 `8.3-D3-fix91-특성획득시작효과설계.md` §4. 기대값은 Showdown 실측. 날씨·필드는 덮은 뒤 특성을 바꾼다(시작 때 깔린 효과와 구분).
-export default async function ({ server, data, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
-  const mv = (x) => ({ kind: "move", move: data.getMove(x) });
-  const guard = (name, fn) => { try { const r = fn(); check(name, r === true, r === true ? "" : String(r)); } catch (e) { check(name, false, `예외: ${e.message}`); } };
-  const eq = (got, want) => JSON.stringify(got) === JSON.stringify(want) ? true : `got ${JSON.stringify(got)} want ${JSON.stringify(want)}`;
+export default async function ({ mon, battle, pts, rt, mv, guard, eq }) {
   const P0 = pts();
   const Z = "잠꼬대";
   const M = (sp, ab, moves, item = null) => mon(sp, [...new Set([...moves, Z])], ab, item, P0);

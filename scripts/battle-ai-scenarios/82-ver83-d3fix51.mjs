@@ -1,15 +1,12 @@
 // 8.3 D3-fix-51 (E8-41) 가속은 턴 도중 등장한 포켓몬에게 그 턴 끝에 발동하지 않는다(Showdown `activeTurns === 0`).
 // 설계 `8.3-D3-fix51-가속등장턴설계.md` §3, 검수 `…-검수.md`. 실행 대조 `fix51-review-run.cjs`(경로 10개). 대기 기술은 잠꼬대(깨어 있으면 실패 — 방어는 상대 공격을 막는다).
-export default async function ({ server, data, mon, battle, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, mon, battle, rt, mv, guard }) {
   const sw = await server.ssrLoadModule("/src/lib/battle/switching.ts");
-  const mv = (x) => ({ kind: "move", move: data.getMove(x) });
   const SW = (i) => ({ kind: "switch", toIndex: i });
   const NOP = "잠꼬대";
   const rnd = () => 0;
   const plain = (moves = [NOP], item = null, ability = "두꺼운지방") => mon("잠만보", moves, ability, item);
   const SB = () => plain([NOP], null, "가속");
-  const guard = (name, fn) => { try { const r = fn(); check(name, r === true, r === true ? "" : String(r)); } catch (e) { check(name, false, `예외: ${e.message}`); } };
   // 한 턴. 유턴류·위기회피·탈출버튼 같은 자체 교체 일시정지는 pick 슬롯으로 이어간다.
   const turn = (st, a, b, pick = 1) => {
     let o = rt.runTurn(st, a, b, rnd);

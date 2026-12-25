@@ -2,11 +2,9 @@
 //  ① E8-26 정전기·독가시·불꽃몸은 카테고리와 무관하게 접촉기면 발동(Showdown `checkMoveMakesContact`) — 시험 1~5.
 //  ② E8-27 저주받은바디 4턴 봉인·호출 기술 기준(시험 6~11·19·20·26)은 ② 착수 때 추가했고, ③ E8-28 드레인 회복 순서·타별(시험 12~18·21~25)도 ③ 착수 때 추가했다.
 import { readFileSync } from "node:fs";
-export default async function ({ server, data, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, data, mon, battle, pts, check, rt, mv, guard }) {
   const ra = await server.ssrLoadModule("/src/lib/battle/resolveAction.ts");
   const ht = await server.ssrLoadModule("/src/lib/abilityHitTriggers.ts");
-  const mv = (x) => ({ kind: "move", move: data.getMove(x) });
   const bulky = pts({ hp: 32, spd: 32, def: 32 });
   const slow = pts({ hp: 32, def: 32 }); // 방어측은 느리게 — 공격측이 먼저 움직여 접촉 반응을 받는다
   // 공격측(a)이 방어측(b)을 때린 한 턴. 확률 특성은 난수 0으로 고정해 발동시킨다.
@@ -48,7 +46,6 @@ export default async function ({ server, data, mon, battle, pts, check }) {
   }
   // ══ ② E8-27 저주받은바디: 4턴 봉인(사슬묶기 경로), 봉인 대상은 호출한 기술 ══
   const M = (x) => data.getMove(x);
-  const guard = (name, fn) => { try { const r = fn(); check(name, r === true, r === true ? "" : String(r)); } catch (e) { check(name, false, `예외: ${e.message}`); } };
   // 공격측(a 하마돈)이 저주받은바디 방어측(b 팬텀)을 때린다. 둘 다 예비 1마리.
   const mkc = ({ aMoves = ["아이언헤드", "칼춤"], aAbility = null, aItem = null } = {}) =>
     battle([mon("하마돈", aMoves, aAbility, aItem, bulky), mon("잠만보", ["칼춤"])], [mon("팬텀", ["칼춤"], "저주받은바디", null, slow), mon("잠만보", ["칼춤"])]);

@@ -1,12 +1,8 @@
 // 8.3 D3-fix-89 (E10-10 + 검수 R1~R10, D1=A·D2=B) 배북·소울비트는 오를 랭크가 없으면 비용 없이 실패한다. 소울비트 비용은 33/100.
 // 설계 `8.3-D3-fix89-배북설계.md` §3-A. 기대값은 Showdown 실측. 한카리아스 최대 HP 183, 야도란 170, 짜랑고우거 150.
-export default async function ({ server, data, mon, battle, pts, opt, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, mon, battle, pts, opt, rt, mv, guard, eq }) {
   const ev = await server.ssrLoadModule("/src/lib/battle/ai/evaluator.ts");
   const dec = await server.ssrLoadModule("/src/lib/battle/ai/decision.ts");
-  const mv = (x) => ({ kind: "move", move: data.getMove(x) });
-  const guard = (name, fn) => { try { const r = fn(); check(name, r === true, r === true ? "" : String(r)); } catch (e) { check(name, false, `예외: ${e.message}`); } };
-  const eq = (got, want) => JSON.stringify(got) === JSON.stringify(want) ? true : `got ${JSON.stringify(got)} want ${JSON.stringify(want)}`;
   const P0 = pts();
   const IDLE = "잠꼬대";
   const ALL = ["atk", "def", "spa", "spd", "spe"];

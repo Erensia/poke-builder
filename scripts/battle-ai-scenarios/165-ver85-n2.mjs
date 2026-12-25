@@ -1,7 +1,6 @@
 // 8.5 N2 신규 메가 4종 + 지우개굴닌자 메가. 값의 원본은 8.5 자료/out.json(Showdown bbd68c4f).
 import { readFileSync } from "node:fs";
-export default async function ({ server, data, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, data, mon, battle, pts, check, rt }) {
   const sp = await server.ssrLoadModule("/src/lib/sprites.ts");
   const spd = await server.ssrLoadModule("/src/lib/speedTable.ts");
   const out = JSON.parse(readFileSync(new URL("../../docs/00_기획문서/02_backlog/08_ver.8.0/05_ver.8.5/자료/out.json", import.meta.url), "utf8"));

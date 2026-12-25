@@ -1,8 +1,6 @@
 // 8.3 D3-fix-111 — 내던지기는 던진 도구의 위력·피해(타입 강화·생명의구슬·달인의띠)·급소(초점렌즈)·명중(광각·포커스렌즈) 배율을 받는다. 피해 뒤 효과(반동·조개껍질방울)는 없다.
 // 설계 `8.3-D3-fix111-내던지기도구배율설계.md` §2, 장면은 §0·검수 Y1~Y9(Showdown 965a535 실측, 최대 난수). a = 에브이(내던지기).
-export default async function ({ server, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
-  const eq = (name, got, want) => check(name, JSON.stringify(got) === JSON.stringify(want), `got ${JSON.stringify(got)} want ${JSON.stringify(want)}`);
+export default async function ({ mon, battle, pts, rt, checkEq: eq }) {
 
   const run = (item, p = {}) => {
     const A = mon("에브이", ["내던지기"], "싱크로", item, pts());

@@ -1,13 +1,11 @@
 // 8.3 D3-fix-21 속박: 지속 N이면 피해 N−1번·가둠 N−1번, N번째 턴 종료에 피해 없이 해제(Showdown `partiallytrapped` — 턴 종료 잔류가 지속을 먼저 줄이고 0이면 끝낸다, 지속 `random(5, 7)`).
 // 설계 `8.3-D3-fix21-속박가둠설계.md`(검수 `…-검수.md`). E4b-13.
-export default async function ({ server, data, mon, battle, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, data, mon, battle, rt, guard }) {
   const sw = await server.ssrLoadModule("/src/lib/battle/switching.ts");
   const vc = await server.ssrLoadModule("/src/lib/volatileConditions.ts");
   const tr = await server.ssrLoadModule("/src/lib/battle/ai/turnRates.ts");
   const json = JSON.stringify;
   const IDLE = "칼춤";
-  const guard = (name, fn) => { try { const r = fn(); check(name, r === true, r === true ? "" : String(r)); } catch (e) { check(name, false, `예외: ${e.message}`); } };
   const act = (id) => ({ kind: "move", move: data.getMove(id) });
   const SWITCH1 = { kind: "switch", toIndex: 1 };
   // a(건 쪽 한카리아스) → b(걸린 쪽). 기본 b는 잠만보(HP 넉넉) + 교체 대상 루카리오.

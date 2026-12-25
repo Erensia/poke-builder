@@ -2,10 +2,8 @@
 //  Showdown: 대타는 `bypasssub` 없는 기술만, 방어는 `protect` 플래그 있는 기술만(킹실드는 변화기를 막지 않음), 황금몸은 대상이 있는 변화기 전부를 막는다.
 //  흡수 특성은 "사용자 이외의 포켓몬을 겨냥한 기술"에만 반응하고, 흡수하면 기술 전체가 끝난다(씨앗도 안 걸린다).
 //  설계 `8.3-D3-fix47-상대방향차단설계.md` §3. 앙코르·사슬묶기는 상대가 직전에 기술을 쓴 상태(`lastMoveId`)에서 판정한다(R3).
-export default async function ({ server, data, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, data, mon, battle, pts, check, rt, mv }) {
   const fe = await server.ssrLoadModule("/src/lib/fieldEffects.ts");
-  const mv = (x) => ({ kind: "move", move: data.getMove(x) });
   const play = (st, a, b = "리플렉터", rnd = () => 0.5) => { try { return rt.runTurn(st, mv(a), mv(b), rnd); } catch (e) { return { err: String(e) }; } };
   const bulky = pts({ hp: 32, spd: 32, def: 32 });
   const act = (o, key = "a") => (o?.result ?? o?.partialResult)?.actions.find((x) => x.actor === key);

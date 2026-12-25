@@ -1,10 +1,6 @@
 // 8.3 D3-fix-78 (E9-03·04·05 + 검수 R1~R7) 도구 효과 정합 — 멘탈허브×회복봉인·훔친 생명의구슬 반동·던진 과사열매 PP·나쁜손버릇이 가져간 구슬은 반동 없음.
 // 설계 `8.3-D3-fix78-도구효과정합설계.md` §3-A·§4. 기대값은 Showdown 실측(포인트 0·최대 난수·명중 +6).
-export default async function ({ server, data, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
-  const mv = (x) => ({ kind: "move", move: data.getMove(x) });
-  const guard = (name, fn) => { try { const r = fn(); check(name, r === true, r === true ? "" : String(r)); } catch (e) { check(name, false, `예외: ${e.message}`); } };
-  const eq = (got, want) => JSON.stringify(got) === JSON.stringify(want) ? true : `got ${JSON.stringify(got)} want ${JSON.stringify(want)}`;
+export default async function ({ mon, battle, pts, rt, mv, guard, eq }) {
   const P0 = pts();
   const R = (v) => () => v;
   const IDLE = mv("잠꼬대");

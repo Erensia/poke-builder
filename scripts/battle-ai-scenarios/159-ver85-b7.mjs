@@ -1,10 +1,8 @@
 // 8.5 B7 비장의무기: 다른 기술을 다 쓰기 전에는 고를 수 없고, 고를 것이 없으면 발버둥이다.
 // 기대 선택지는 검수의 Showdown bbd68c4f(gen9championsbssregmd) 실측. 불려 나온 비장의무기의 실패는 136·138·141이 본다.
-export default async function ({ server, data, mon, battle, pts, check, ev, ai }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, data, mon, battle, pts, ev, ai, rt, checkEq: eq }) {
   const bs = await server.ssrLoadModule("/src/lib/battle/state.ts");
   const rules = await server.ssrLoadModule("/src/components/battleLog/battleRules.ts");
-  const eq = (name, got, want) => check(name, JSON.stringify(got) === JSON.stringify(want), `got ${JSON.stringify(got)} want ${JSON.stringify(want)}`);
   const LR = "비장의무기", HV = "하이퍼보이스", SW = "칼춤";
   const LAX = (...moves) => mon("잠만보", moves, "두꺼운지방", null, pts());
   const KLEF = (move) => mon("클레피", [SW, move], "짓궂은마음", null, pts());

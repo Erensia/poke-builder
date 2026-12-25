@@ -1,6 +1,5 @@
 // 8.5 B5 독폭주 — 독·맹독일 때 물리 기술 위력 2배(Showdown champions). 엔진·매치업·결정력·AI 네 경로.
-export default async function ({ server, data, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, data, mon, battle, pts, check, rt }) {
   const md = await server.ssrLoadModule("/src/lib/battle/ai/moveDamage.ts");
   const me = await server.ssrLoadModule("/src/lib/matchupEvaluator.ts");
   const guard = (n, want, fn) => { let got; try { got = fn(); } catch (e) { got = "예외 " + e.message; } const g = JSON.stringify(got), w = JSON.stringify(want); check("8.5 B5 " + n, g === w, g === w ? "" : `got ${g} want ${w}`); };

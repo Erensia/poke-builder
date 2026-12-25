@@ -1,7 +1,6 @@
 // 8.6 A8: 방어에 성공한 다음 턴의 열불내기·분함의발구르기는 2배가 아니다.
 // 설계 `8.6-A8-방어다음턴위력설계.md` §6(데미지·실패 값은 검수 §4의 Showdown `bbd68c4f` 실측, 포인트 0·난수 0.5).
-export default async function ({ server, data, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ data, mon, battle, pts, check, rt }) {
   const P0 = pts();
   const M = (n) => data.getMove(n);
   const AB = { 파라블레이즈: "타오르는불꽃", 잠만보: "두꺼운지방", 타부자고: "황금몸", 하랑우탄: "텔레파시" };

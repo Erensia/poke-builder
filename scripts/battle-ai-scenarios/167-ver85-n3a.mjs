@@ -1,6 +1,5 @@
 // 8.5 N3 PR 1 — 특상·다운로드·꾸덕꾸덕굳기·슬로스타트(화면 토글)·유대변화. 규칙 원본은 설계서/8.5-N3-신규특성기술설계.md(Showdown bbd68c4f 실행 대조).
-export default async function ({ server, data, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, data, mon, battle, pts, check, rt }) {
   const md = await server.ssrLoadModule("/src/lib/battle/ai/moveDamage.ts");
   const to = await server.ssrLoadModule("/src/lib/battle/turnOrderInputs.ts");
   const me = await server.ssrLoadModule("/src/lib/matchupEvaluator.ts");

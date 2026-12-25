@@ -1,11 +1,7 @@
 // 8.3 D3-fix-92 (E10-13·14 + 검수 R1~R11, D1=B) 하바네로엑기스·트릭룸·코트체인지 명중 키, 셸암즈 독 20% 추가 효과.
 // 설계 `8.3-D3-fix92-하바네로셸암즈설계.md` §4. 기대값은 Showdown 실측.
 import { readFileSync } from "node:fs";
-export default async function ({ server, data, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
-  const mv = (x) => ({ kind: "move", move: data.getMove(x) });
-  const guard = (name, fn) => { try { const r = fn(); check(name, r === true, r === true ? "" : String(r)); } catch (e) { check(name, false, `예외: ${e.message}`); } };
-  const eq = (got, want) => JSON.stringify(got) === JSON.stringify(want) ? true : `got ${JSON.stringify(got)} want ${JSON.stringify(want)}`;
+export default async function ({ data, mon, battle, pts, rt, mv, guard, eq }) {
   const P0 = pts();
   const Z = "잠꼬대";
   const M = (sp, ab, moves, item = null) => mon(sp, [...new Set([...moves, Z])], ab, item, P0);

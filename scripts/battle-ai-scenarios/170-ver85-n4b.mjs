@@ -1,6 +1,5 @@
 // 8.5 N4 PR 2 — 약점보험·흉내허브·주눅구슬 + 주눅 특성 공격 -6. 규칙 원본은 설계서/8.5-N4-도구8종설계.md(Showdown bbd68c4f 실행 대조).
-export default async function ({ server, data, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ data, mon, battle, pts, check, rt }) {
   const guard = (n, want, fn) => { let got; try { got = fn(); } catch (e) { got = "예외 " + e.message; } const g = JSON.stringify(got), w = JSON.stringify(want); check("8.5 N4b " + n, g === w, g === w ? "" : `got ${g} want ${w}`); };
 
   const m = (id, ability, moves, item = null) => mon(id, moves, ability, item, pts());

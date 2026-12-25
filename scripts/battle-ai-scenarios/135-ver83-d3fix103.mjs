@@ -1,8 +1,6 @@
 // 8.3 D3-fix-103 — 페인트·고스트다이브의 방어 해제, 상성 무효 기술은 대타에 닿지 않는다.
 // 설계 `8.3-D3-fix103-방어해제설계.md` §3. 규칙은 Showdown 965a535 실측(검수서 §2).
-export default async function ({ server, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
-  const eq = (name, got, want) => check(name, JSON.stringify(got) === JSON.stringify(want), `got ${JSON.stringify(got)} want ${JSON.stringify(want)}`);
+export default async function ({ mon, battle, pts, rt, checkEq: eq }) {
 
   // turns = [[a 기술 번호, b 기술 번호], …]. 난수 0.999라 연속 방어는 카운터가 남아 있으면 실패한다.
   const run = (aMoves, bName, bMoves, turns, p = {}) => {

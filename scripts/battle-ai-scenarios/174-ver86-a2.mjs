@@ -1,7 +1,6 @@
 // 8.6 A2 메트로놈: 직전 행동이 성공이 아니면 연속 횟수를 끊는다(Showdown moveLastTurnResult), 2턴 기술은 이어진다.
 // 설계 `8.6-A2-메트로놈연속횟수설계.md` §4. 횟수 = 기술이 맞은 턴의 lastMoveStreak(1 = 1.0배).
-export default async function ({ server, data, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ data, mon, battle, pts, check, rt }) {
   const P0 = pts();
   const M = (n) => data.getMove(n);
   const N = "누르기";

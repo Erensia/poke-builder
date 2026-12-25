@@ -1,7 +1,6 @@
 // 8.3 D3-fix-116 — 괴짜가 복사한 특성의 시작 효과(S34), 의태 타입은 필드가 바뀌는 그 자리에서 맞추고 턴 시작에 다시 덮지 않는다(S35).
 // 설계 `8.3-D3-fix116-변신복사특성과의태타입시점설계.md` §3, 장면은 검수 A1~A6b·B1~B9(Showdown 965a535 실측, 최대 난수).
-export default async function ({ server, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, mon, battle, pts, check, rt }) {
   const sm = await server.ssrLoadModule("/src/lib/battle/state.ts");
   const eq = (name, got, want) => {
     let v; try { v = typeof got === "function" ? got() : got; } catch (e) { v = `오류 ${e.message}`; }

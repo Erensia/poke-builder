@@ -1,8 +1,7 @@
 // 8.3 D3-fix-40 (E7-09) 소금절이는 교체하면 풀린다 — Showdown(champions) `clearVolatile`은 `volatiles = {}`로 소금절이도 비운다(`saltcure` 예외 없음, `[실행]` 확인).
 //  엔진은 주석의 "본가"만 근거로 소금절이만 교체 뒤에도 남겼다. 사용자 결정(2026-11-25): Showdown을 따른다.
 // 설계 `8.3-D3-E7-검수.md` §2-6.
-export default async function ({ server, data, mon, battle, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, data, mon, battle, check, rt }) {
   const vol = await server.ssrLoadModule("/src/lib/volatileConditions.ts");
   const R = (v) => () => v;
   const json = JSON.stringify;

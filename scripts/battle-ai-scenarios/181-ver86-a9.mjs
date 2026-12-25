@@ -2,8 +2,7 @@
 // 설계 `8.6-A9-변환자재발동설계.md` §6(기대값은 검수에서 Showdown `bbd68c4f` 실측, 난수 0.5).
 import { createRequire } from "node:module";
 
-export default async function ({ server, data, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, data, mon, battle, pts, check, rt }) {
   const { BattleTurnLog } = await server.ssrLoadModule("/src/components/BattleTurnLog.tsx");
   const require = createRequire(import.meta.url);
   const React = require("react");

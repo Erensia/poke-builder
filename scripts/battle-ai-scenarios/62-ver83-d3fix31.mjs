@@ -1,11 +1,9 @@
 // 8.3 D3-fix-31 일렉트릭필드 하품: 접지된 대상에게는 하품 상태(졸음) **자체가 걸리지 않는다**(Showdown electricterrain.onTryAddVolatile: yawn, 접지·비반무적).
 // 엔진은 졸음을 걸고 2턴 뒤 잠듦만 막았다. 미스트필드는 하품 상태는 걸리고 잠듦만 막힌다(onTryAddVolatile이 혼란만 대상 — 엔진은 이미 같음).
 // 설계 `8.3-D3-E5-검수.md` §3 fix-31 (E5-24).
-export default async function ({ server, data, mon, battle, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ data, mon, battle, rt, guard }) {
   const json = JSON.stringify;
   const IDLE = "칼춤";
-  const guard = (name, fn) => { try { const r = fn(); check(name, r === true, r === true ? "" : String(r)); } catch (e) { check(name, false, `예외: ${e.message}`); } };
   const act = (id) => ({ kind: "move", move: data.getMove(id) });
   // a(하품 사용자) → b(대상). field로 필드를 깔고 한 턴 + 두 턴 더 진행해 졸음·잠듦을 본다. 매직가드: 날씨·필드 잔류 피해 영향 없음.
   const play = (field, bId, { turns = 1 } = {}) => {

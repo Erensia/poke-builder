@@ -1,8 +1,7 @@
 // ver.2.x 틀깨기·상대 모델·턴 종료 처리·결정력 화면·랜덤 파티
-export default async function ({ server, data, ai, dec, l1, pts, mon, battle, check }) {
+export default async function ({ server, data, ai, dec, l1, pts, mon, battle, check, rt }) {
   // ── 틀깨기 목록 수정(ver.2.0, 사용자 정리 2026-09-29): 목록 = 틀깨기에 무시당하는 특성 ──
   {
-    const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
     const act = (id) => ({ kind: "move", move: data.getMove(id) });
     const hit = (attackerAbility, defender, defenderAbility, move = "아이언헤드") => {
       const st = battle([mon("몰드류", [move], attackerAbility)], [mon(defender, ["칼춤"], defenderAbility, null, pts({ hp: 32 }))]);
@@ -76,7 +75,6 @@ export default async function ({ server, data, ai, dec, l1, pts, mon, battle, ch
   }
   // ── 상대를 쓰러뜨린 턴의 턴 종료 처리(ver.2.0 버그 수정 — 플레이테스트 사용자 제보) ──
   {
-    const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
     const sw = await server.ssrLoadModule("/src/lib/battle/switching.ts");
     const act = (id) => ({ kind: "move", move: data.getMove(id) });
     // 턴 1: 하마돈 하품 → 따라큐 졸음. 턴 2: 따라큐가 하마돈을 쓰러뜨림 → 그 턴 끝에 잠들어야 한다
@@ -115,7 +113,6 @@ export default async function ({ server, data, ai, dec, l1, pts, mon, battle, ch
   }
   // 2.2 E1: 위기회피·탈출버튼은 상대가 턴 시작에 교체해 들어온 직후 맞아도 발동해야 한다(didSwitch 재사용 버그)
   {
-    const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
     const hit = { kind: "move", move: data.getMove("막치기") };
     const idle = { kind: "move", move: data.getMove("칼춤") };
     // 막치기 한 방이 HP를 절반 위→절반 이하(기절 아님)로 만들도록 갑주무사 HP를 맞춘다

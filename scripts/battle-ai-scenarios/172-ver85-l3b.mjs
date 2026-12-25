@@ -1,6 +1,5 @@
 // 8.5 L3 B — 학습표를 Showdown champions에 맞춘다(추가 98·삭제 14, 스트린더·루가루암 폼 분리, 기어체인지 데이터). 설계서/8.5-L3-기술값·학습표설계.md(검수 R3~R5·Q1~Q2).
-export default async function ({ server, data, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, data, mon, battle, pts, check, rt }) {
   const pf = await server.ssrLoadModule("/src/lib/pokemonForm.ts");
   const guard = (n, want, fn) => { let got; try { got = fn(); } catch (e) { got = "예외 " + e.message; } const g = JSON.stringify(got), w = JSON.stringify(want); check("8.5 L3b " + n, g === w, g === w ? "" : `got ${g} want ${w}`); };
   const P = (n) => data.POKEMON.find((p) => p.name === n);

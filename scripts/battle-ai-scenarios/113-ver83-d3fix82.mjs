@@ -1,10 +1,6 @@
 // 8.3 D3-fix-82 (E10-03 + 검수 R1~R6) 힘흡수 — 해감액·큰뿌리·−6 실패는 fix-75에서 이미 구현. 남은 차이: 매직가드 사용자는 해감액 피해를 받지 않는다(Showdown magicguard.onDamage).
 // 설계 `8.3-D3-fix82-힘흡수회복설계.md` §3-A·§4. 기대값은 Showdown 실측(포인트 0·최대 난수). fix-75와 겹치는 장면(106번)은 다시 쓰지 않는다.
-export default async function ({ server, data, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
-  const mv = (x) => ({ kind: "move", move: data.getMove(x) });
-  const guard = (name, fn) => { try { const r = fn(); check(name, r === true, r === true ? "" : String(r)); } catch (e) { check(name, false, `예외: ${e.message}`); } };
-  const eq = (got, want) => JSON.stringify(got) === JSON.stringify(want) ? true : `got ${JSON.stringify(got)} want ${JSON.stringify(want)}`;
+export default async function ({ mon, battle, pts, rt, mv, guard, eq }) {
   const P0 = pts();
   const R = (v) => () => v;
   const IDLE = mv("잠꼬대");

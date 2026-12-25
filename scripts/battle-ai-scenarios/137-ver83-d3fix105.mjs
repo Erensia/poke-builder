@@ -1,8 +1,6 @@
 // 8.3 D3-fix-105 — 매직미러로 반사한 막말내뱉기는 반사한 쪽이 교체한다.
 // 설계 `8.3-D3-fix105-반사막말교체설계.md` §2. a = 막말내뱉기 쪽, b = 매직미러 쪽(에브이 빠름 / 브리무음 느림). 예비는 잠만보.
-export default async function ({ server, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
-  const eq = (name, got, want) => check(name, JSON.stringify(got) === JSON.stringify(want), `got ${JSON.stringify(got)} want ${JSON.stringify(want)}`);
+export default async function ({ mon, battle, pts, rt, checkEq: eq }) {
 
   const run = (p = {}) => {
     const A = mon(p.a?.[0] ?? "오롱털", ["막말내뱉기"], p.a?.[1] ?? "통찰", null, pts());

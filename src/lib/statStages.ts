@@ -18,7 +18,7 @@ const GAINS = Symbol("stageGains");
 type Gains = Partial<Record<BattleStatKey, number>>;
 type Tracked = StatStages & { [GAINS]?: Gains };
 export const gainsOf = (stages: StatStages): Gains | undefined => (stages as Tracked)[GAINS];
-export function withGains(stages: StatStages, gains: Gains | undefined): StatStages {
+function withGains(stages: StatStages, gains: Gains | undefined): StatStages {
   const next: Tracked = { ...stages };
   if (gains) next[GAINS] = gains;
   else delete next[GAINS];

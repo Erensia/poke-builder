@@ -1,14 +1,11 @@
 // 8.3 D3-fix-65 (E8-58·59·60 + 검수 R1~R6) 테크니션은 위력 변동 후 위력으로 판정(솔라빔 반감 앞), -스킨은 웨더볼·대지의파동을 바꾸지 않고,
 // 천진은 명중·회피 랭크도 무시하며, 날카로운눈·발광은 음수 회피까지 무시한다. Showdown 965a535 실측(검수서 §1) 기준.
 // 설계 `8.3-D3-fix65-특성배율정합설계.md` §4, 검수 `…-검수.md`. 상대 특성은 두꺼운지방 반올림 차이를 피하려고 정전기(테크니션 장면) 등을 쓴다.
-export default async function ({ server, data, check }) {
+export default async function ({ server, data, rt, guard, eq }) {
   const state = await server.ssrLoadModule("/src/lib/battle/state.ts");
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
   const ev = await server.ssrLoadModule("/src/lib/matchupEvaluator.ts");
   const hc = await server.ssrLoadModule("/src/lib/battle/hitChance.ts");
   const am = await server.ssrLoadModule("/src/lib/abilityModifiers.ts");
-  const guard = (name, fn) => { try { const r = fn(); check(name, r === true, r === true ? "" : String(r)); } catch (e) { check(name, false, `예외: ${e.message}`); } };
-  const eq = (got, want) => JSON.stringify(got) === JSON.stringify(want) ? true : `got ${JSON.stringify(got)} want ${JSON.stringify(want)}`;
   const pts = () => ({ hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 });
   const slot = (id, moves, ability, item = null) => ({ pokemonId: id, moves: [...moves, null, null, null, null].slice(0, 4), ability, item, nature: null, points: pts() });
   const mon = (id, moves, ability = null, item = null) => ({ slot: slot(id, moves, ability, item), moves: moves.map((m) => data.getMove(m)) });

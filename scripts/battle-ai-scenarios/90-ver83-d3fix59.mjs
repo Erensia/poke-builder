@@ -1,12 +1,8 @@
 // 8.3 D3-fix-59 (E8-51 f + 검수 R1~R6) 먼저 움직인 상대가 쓰러져 대상이 없을 때, 후공의 "대상 없음" 실패를 행동방해 판정(BeforeMove: 잠듦·혼란·마비·풀죽음, 카운터 갱신)
 // 뒤로 옮기고, 그 앞에서 lastMove·구애 고정을 기록한다. 설계 `8.3-D3-fix59-대상없음판정순서설계.md` §4, 검수 `…-검수.md`.
 // 공통 장면: p1(a)이 예비1(HP 1)로 교체 → 스텔스록 기절 → 같은 턴 p2(b)의 기술(fix-56과 같다).
-export default async function ({ server, data, mon, battle, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
-  const mv = (x) => ({ kind: "move", move: data.getMove(x) });
+export default async function ({ mon, battle, rt, mv, guard, eq }) {
   const SW = (i) => ({ kind: "switch", toIndex: i });
-  const guard = (name, fn) => { try { const r = fn(); check(name, r === true, r === true ? "" : String(r)); } catch (e) { check(name, false, `예외: ${e.message}`); } };
-  const eq = (got, want) => JSON.stringify(got) === JSON.stringify(want) ? true : `got ${JSON.stringify(got)} want ${JSON.stringify(want)}`;
   const scene = ({ bId = "잠만보", bMoves = ["누르기", "방어"], bAb = "두꺼운지방", bItem = null, deadAb = "두꺼운지방", field = null } = {}) => {
     const st = battle([mon("잠만보", ["누르기"]), mon("잠만보", ["누르기"], deadAb), mon("잠만보", ["누르기"])], [mon(bId, bMoves, bAb, bItem), mon("잠만보", ["누르기"])]);
     st.sideA.hazards = { ...st.sideA.hazards, stealthRock: true };

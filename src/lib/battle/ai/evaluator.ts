@@ -12,8 +12,8 @@ import { moveHealAmount, swallowHealAmount, weatherHealAmount } from "@/lib/weat
 import {
   abilityOf,
   activeWeather,
-  contraryDelta,
-  contraryMoveFor,
+  abilityStageDelta,
+  abilityStageMove,
   cloneSide,
   isFainted,
   opponentKey,
@@ -459,7 +459,7 @@ function evaluateSetupMove(ctx: SetupContext): { effect?: EffectEvaluation; bato
   const { state, key, move, raceMoves } = ctx;
   const clone = cloneBattleState(state);
   const self = clone[key];
-  const selfMove = contraryMoveFor(move, self);
+  const selfMove = abilityStageMove(move, self);
   let selfCost = 0;
   if (move.costsHpFraction !== undefined) {
     const cost = Math.floor(self.maxHp * move.costsHpFraction);
@@ -802,7 +802,7 @@ function evaluateAcupressure(ctx: EffectContext, base: RaceInputs): EffectEvalua
   if (stats.length === 0) return undefined;
   const branches = stats.map((stat) => {
     const clone = cloneBattleState(state);
-    applyAcupressure(clone[key], stat, contraryDelta(clone[key], move.raisesRandomStat!));
+    applyAcupressure(clone[key], stat, abilityStageDelta(clone[key], move.raisesRandomStat!));
     return { weight: 1 / stats.length, hit: currentRace(clone, key, myMoves), party: { model: createPartyModel(clone, key), turns: Infinity } };
   });
   return { hit: branches[0].hit, base, hitChance: 1, carry: 0, kind: "acupressure", branches };
@@ -940,16 +940,16 @@ function projectAccumulatingStages(state: BattleState, key: FighterKey): { state
   const projected = cloneBattleState(state);
   for (const f of [projected.a, projected.b]) {
     const ability = abilityOf(f);
-    if (ability?.boostsSpeedEachTurnEnd) f.stages = applyStageDelta(f.stages, "spe", contraryDelta(f, steps));
+    if (ability?.boostsSpeedEachTurnEnd) f.stages = applyStageDelta(f.stages, "spe", abilityStageDelta(f, steps));
     const blocked = statDropBlockStatsOf(f, ability);
     if (hasVolatile(f.volatile, "octolock")) {
       for (const stat of ["def", "spd"] as const) {
-        if (!blocked?.includes(stat)) f.stages = applyStageDelta(f.stages, stat, contraryDelta(f, -steps));
+        if (!blocked?.includes(stat)) f.stages = applyStageDelta(f.stages, stat, abilityStageDelta(f, -steps));
       }
     }
     if (hasVolatile(f.volatile, "syrupCoat") && !blocked?.includes("spe")) {
       const left = f.volatile.active.syrupCoat!.turnsRemaining ?? steps;
-      f.stages = applyStageDelta(f.stages, "spe", contraryDelta(f, -Math.min(steps, left)));
+      f.stages = applyStageDelta(f.stages, "spe", abilityStageDelta(f, -Math.min(steps, left)));
     }
   }
   return { state: projected, steps };
@@ -1255,7 +1255,7 @@ function evaluateStatusSupport(c: MoveOptionCtx) {
         };
         c.option.support = { kind: "other", before: 0, after: 0, bestKillTurns, extended: true };
       } else if (kind === "setup") {
-        const boosted = applyMoveStatChanges(c.env.me.stages, contraryMoveFor(c.move, c.env.me), "self", { userTypes: c.env.me.types });
+        const boosted = applyMoveStatChanges(c.env.me.stages, abilityStageMove(c.move, c.env.me), "self", { userTypes: c.env.me.types });
         const after = bestAttack({
           state: c.env.moveState,
           attacker: c.env.me,

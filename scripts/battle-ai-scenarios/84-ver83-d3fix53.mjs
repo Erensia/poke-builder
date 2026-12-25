@@ -1,12 +1,9 @@
 // 8.3 D3-fix-53 (E8-44 + 검수 R1~R6) 싱크로: 보유자가 공격측일 때 방어측 효과(접촉 반응·부리캐논·토치카)로 걸린 상태이상도
 // 그 효과의 주인에게 되돌린다. 복사된 상태이상에는 대상의 회복 열매가 즉시 반응하고, 내던지기도 출처다(기존 방향).
 // 설계 `8.3-D3-fix53-싱크로설계.md` §3, 검수 `…-검수.md`(R1~R6, Showdown 장면 `fix53-review-run.cjs`·`fix53-recheck-run.cjs`).
-export default async function ({ server, data, mon, battle, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
-  const mv = (x) => ({ kind: "move", move: data.getMove(x) });
+export default async function ({ data, mon, battle, rt, mv, guard, eq }) {
   const NOP = "잠꼬대";
   const rnd = () => 0;
-  const guard = (name, fn) => { try { const r = fn(); check(name, r === true, r === true ? "" : String(r)); } catch (e) { check(name, false, `예외: ${e.message}`); } };
   const SYNC = "싱크로";
   const BENCH = () => mon("잠만보", [NOP]);
   // a(p1) 싱크로 공격측이 am을, b가 bm을 쓴다. 결과: 다음 상태와 a의 행동 로그.
@@ -17,7 +14,6 @@ export default async function ({ server, data, mon, battle, check }) {
     const ns = o.nextState ?? o.partialResult;
     return { st: ns, act: o.result.actions.find((x) => x.actor === "a") };
   };
-  const eq = (got, want) => JSON.stringify(got) === JSON.stringify(want) ? true : `got ${JSON.stringify(got)} want ${JSON.stringify(want)}`;
   const conds = (st) => [st.a.status.condition ?? null, st.b.status.condition ?? null];
   const withRandomStatuses = (list, fn) => { // 포자: 난수 0이 첫 후보를 고르므로 후보를 한 종으로 좁혀 장면을 고정한다
     const t = data.getAbility("포자").hitTrigger; const saved = t.inflictsRandomStatusOnAttacker;

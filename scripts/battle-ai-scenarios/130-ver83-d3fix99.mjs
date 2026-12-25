@@ -1,8 +1,6 @@
 // 8.3 D3-fix-99 (검수 R1~R5) 회복봉인·지옥찌르기·중력은 부른 기술·매직미러 반사에도 걸린다, 치유파동은 봉인·방어·대타·황금몸에 막힌다.
 // 설계 `8.3-D3-fix99-회복봉인누락설계.md` §2. 기대값은 Showdown 965a535 실측(자료/fix99-검수/fix99-review-run.mjs, 전 능력 포인트 0·최대 난수).
-export default async function ({ server, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
-  const eq = (name, got, want) => check(name, JSON.stringify(got) === JSON.stringify(want), `got ${JSON.stringify(got)} want ${JSON.stringify(want)}`);
+export default async function ({ mon, battle, pts, rt, checkEq: eq }) {
   const P0 = pts();
   const mk = ([sp, ab, moves]) => mon(sp, moves, ab, null, P0);
   const GARCHOMP = ["한카리아스", "까칠한피부", ["칼춤"]];

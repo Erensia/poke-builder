@@ -1,10 +1,8 @@
 // 8.3 D3-fix-14 맹독: ① 피해식 = Showdown `clampIntRange(baseMaxhp / 16, 1) * stage`(나눗셈 내림 → 최소 1 → 단계 곱, 상한 15) ② 교체하면 맹독 카운터 1로 초기화(`tox.onSwitchIn`).
 // 설계 `8.3-D3-fix14-맹독설계.md`(검수 `…-검수.md`). 수면·얼음 카운터·독·화상은 교체해도 그대로다(Showdown `onSwitchIn`은 맹독뿐).
-export default async function ({ server, data, mon, battle, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, data, mon, battle, rt, guard }) {
   const sc = await server.ssrLoadModule("/src/lib/statusConditions.ts");
   const json = JSON.stringify;
-  const guard = (name, fn) => { try { const r = fn(); check(name, r === true, r === true ? "" : String(r)); } catch (e) { check(name, false, `예외: ${e.message}`); } };
   const IDLE = "칼춤";
   const act = (id) => ({ kind: "move", move: data.getMove(id) });
   const run = (st, b) => rt.runTurn(st, act(IDLE), b?.kind ? b : act(IDLE), () => 0.5).nextState;

@@ -9,7 +9,7 @@ import { applyStageDelta } from "@/lib/statStages";
 import { isOpponentTargetingMove, targetsFoePokemon, type OpponentEffectBlockers } from "@/lib/fieldEffects";
 import { getHpThresholdBerryHeal } from "@/lib/itemEffects";
 import { isOutOfReach } from "./hitChance";
-import { applyBattleBond, applyColorChange, GRAVITY_DURATION, MAGIC_ROOM_DURATION, MAGNET_RISE_DURATION, SCREEN_DURATION, TAILWIND_DURATION, TRICK_ROOM_DURATION, WONDER_ROOM_DURATION, WEATHER_DURATION, refreshMimicryTypes, activeWeather, applyForecastForm, consumeItem, contraryDelta, hasLivingReserve, isFainted, isForcedSwitchBlocked, sideOf, type BattleState } from "./state";
+import { applyBattleBond, applyColorChange, GRAVITY_DURATION, MAGIC_ROOM_DURATION, MAGNET_RISE_DURATION, SCREEN_DURATION, TAILWIND_DURATION, TRICK_ROOM_DURATION, WONDER_ROOM_DURATION, WEATHER_DURATION, refreshMimicryTypes, activeWeather, applyForecastForm, consumeItem, abilityStageDelta, hasLivingReserve, isFainted, isForcedSwitchBlocked, sideOf, type BattleState } from "./state";
 import { hasVolatile } from "@/lib/volatileConditions";
 import { isTrappedFromSwitching } from "./switching";
 import { resolvePreHitEffects } from "./preHitEffects";
@@ -735,20 +735,20 @@ function applyKnockoutAbilities(c: ActionCtx) {
   // 이번 행동 중에 쓰러진 것이다 — 데미지를 준 경우로 한정해 상태이상/씨뿌리기 등 무관한 원인은 제외.
   if (c.isDamaging && c.damage > 0 && isFainted(c.defender) && c.attackerAbility?.boostsStatOnKo) {
     const boost = c.attackerAbility.boostsStatOnKo;
-    c.attacker.stages = applyStageDelta(c.attacker.stages, boost.stat, contraryDelta(c.attacker, boost.delta));
+    c.attacker.stages = applyStageDelta(c.attacker.stages, boost.stat, abilityStageDelta(c.attacker, boost.delta));
   }
 
   // 천정부지(포챔스판): 자신의 데미지로 상대를 쓰러뜨리면 realStats가 가장 높은 능력이 1랭크 오른다.
   if (c.isDamaging && c.damage > 0 && isFainted(c.defender) && c.attackerAbility?.boostsHighestStatOnKo) {
     const highest = BATTLE_STAT_KEYS.reduce((a, b) => (c.attacker.realStats[b] > c.attacker.realStats[a] ? b : a));
-    c.attacker.stages = applyStageDelta(c.attacker.stages, highest, contraryDelta(c.attacker, 1));
+    c.attacker.stages = applyStageDelta(c.attacker.stages, highest, abilityStageDelta(c.attacker, 1));
   }
 
   // 마지막일침(포챔스판): 이 기술의 데미지로 상대를 실제로 쓰러뜨리면 사용자 스탯이 오른다.
   // 자기과신(위)과 완전히 같은 축 — 특성이 아니라 기술 단위라는 점만 다르다.
   if (c.isDamaging && c.damage > 0 && isFainted(c.defender) && c.effectiveMove.boostsUserStatOnKo) {
     const boost = c.effectiveMove.boostsUserStatOnKo;
-    c.attacker.stages = applyStageDelta(c.attacker.stages, boost.stat, contraryDelta(c.attacker, boost.delta));
+    c.attacker.stages = applyStageDelta(c.attacker.stages, boost.stat, abilityStageDelta(c.attacker, boost.delta));
   }
 
   // 곡예(8.3 D3-fix-9): 소모(consumeItem)는 그 안에서 이미 켜졌다. 여기서는 소모가 아닌 제거(탁쳐서떨구기·빼앗김·부식가스·트릭으로 넘김 등)를

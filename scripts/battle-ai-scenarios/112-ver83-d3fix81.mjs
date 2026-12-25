@@ -1,12 +1,8 @@
 // 8.3 D3-fix-81 (E10-02·L1 + 검수 R1~R6 + 결정 1·2) 흡수 기술 회복량은 반올림(대타를 때리면 올림), 해감액은 큰뿌리 보정 전 값으로 깎고, 매직가드는 해감액 피해를 받지 않는다.
 // Showdown battle.ts drain: Math.round(targetDamage × 비율), 대타면 Math.ceil, 큰뿌리는 회복에만(bigroot.onTryHeal), 해감액 피해는 보정 전 값.
 // 설계 `8.3-D3-fix81-흡수반올림설계.md` §3-A·§4. 기대값은 Showdown 실측(포인트 0·최대 난수, 상대 잠만보 만피).
-export default async function ({ server, data, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, data, mon, battle, pts, rt, mv, guard, eq }) {
   const md = await server.ssrLoadModule("/src/lib/battle/ai/moveDamage.ts");
-  const mv = (x) => ({ kind: "move", move: data.getMove(x) });
-  const guard = (name, fn) => { try { const r = fn(); check(name, r === true, r === true ? "" : String(r)); } catch (e) { check(name, false, `예외: ${e.message}`); } };
-  const eq = (got, want) => JSON.stringify(got) === JSON.stringify(want) ? true : `got ${JSON.stringify(got)} want ${JSON.stringify(want)}`;
   const P0 = pts();
   const R = (v) => () => v;
   const next = (o) => o.nextState ?? o.partialResult;

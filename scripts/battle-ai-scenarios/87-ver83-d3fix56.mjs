@@ -1,13 +1,9 @@
 // 8.3 D3-fix-56 (E8-51 a~e + 검수 R5·R-i·R-g) 먼저 움직인 쪽이 교체 직후 설치물로 쓰러진 턴, 뒤 행동의 "대상 없음" 판정을 Showdown과 맞춘다.
 // 설계 `8.3-D3-fix56-대상없음판정설계.md` §3. 공통 장면: p1(a)이 예비1(HP 1)로 교체 → 스텔스록 기절 → 같은 턴 p2(b)의 기술.
-export default async function ({ server, data, mon, battle, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, mon, battle, rt, mv, guard, eq }) {
   const sw = await server.ssrLoadModule("/src/lib/battle/switching.ts");
-  const mv = (x) => ({ kind: "move", move: data.getMove(x) });
   const SW = (i) => ({ kind: "switch", toIndex: i });
   const rnd = () => 0.5;
-  const guard = (name, fn) => { try { const r = fn(); check(name, r === true, r === true ? "" : String(r)); } catch (e) { check(name, false, `예외: ${e.message}`); } };
-  const eq = (got, want) => JSON.stringify(got) === JSON.stringify(want) ? true : `got ${JSON.stringify(got)} want ${JSON.stringify(want)}`;
   // b 파티: 활성 bId(bMoves, bAb) [+ 예비 1마리]. a 파티: [활성, 예비1(HP 1), 예비2]
   const scene = ({ bId = "잠만보", bMoves, bAb = "두꺼운지방", bSpare = true, sleep = false } = {}) => {
     const B = [mon(bId, bMoves, bAb)]; if (bSpare) B.push(mon("잠만보", ["누르기"]));

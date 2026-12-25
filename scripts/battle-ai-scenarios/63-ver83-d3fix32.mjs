@@ -3,14 +3,12 @@
 //  · 큰뿌리: Showdown heal()이 trunc(회복량) 뒤 bigroot.onTryHeal이 modify(×5324/4096, 0.5 내림). 엔진은 floor(원래값 × 1.3)이라 최대HP·피해에 따라 1 어긋났다.
 //    뿌리박기·아쿠아링·씨뿌리기 흡수·흡수 기술 3경로가 공용 헬퍼를 쓴다(AI 흡수 추정은 연속 기대값이라 대상 아님).
 // 설계 `8.3-D3-E6-검수.md` §2-3·§2-4, 결정은 `8.3-세션인계.md` 2026-11-23 절.
-export default async function ({ server, data, mon, battle, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, data, mon, battle, rt, guard }) {
   const vol = await server.ssrLoadModule("/src/lib/volatileConditions.ts");
   const df = await server.ssrLoadModule("/src/lib/damageFormula.ts");
   const ie = await server.ssrLoadModule("/src/lib/itemEffects.ts");
   const json = JSON.stringify;
   const IDLE = "칼춤";
-  const guard = (name, fn) => { try { const r = fn(); check(name, r === true, r === true ? "" : String(r)); } catch (e) { check(name, false, `예외: ${e.message}`); } };
   const act = (id) => ({ kind: "move", move: data.getMove(id) });
   const put = (f, ...ids) => { for (const id of ids) f.volatile = vol.inflictVolatile(f.volatile, id, () => 0.5); };
   const turn = (st, aMove = IDLE, bMove = IDLE) => { const out = rt.runTurn(st, act(aMove), act(bMove), () => 0.5); return { out, res: out.result ?? out.partialResult }; };

@@ -1,8 +1,7 @@
 // ver.1.9 한계점 A1~A5·난동
-export default async function ({ server, data, ev, pts, mon, battle, opt, check }) {
+export default async function ({ server, data, ev, pts, mon, battle, opt, check, rt }) {
   // ── ver.1.9 한계점 A1: 모으기·반동 — 엔진(교체 불가·반동 턴 PP 없음·반동 먼저) + AI(턴 비용·숨은 상대·상대 반동 턴) ──
   {
-    const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
     const md = await server.ssrLoadModule("/src/lib/battle/ai/moveDamage.ts");
     const act = (id) => ({ kind: "move", move: data.getMove(id) });
     const own = (out, key) => out.result.actions.find((x) => x.actor === key);
@@ -66,7 +65,6 @@ export default async function ({ server, data, ev, pts, mon, battle, opt, check 
   }
   // ── ver.1.9 한계점 A5: 엔진 미구현 특성 12종 + 매직가드(무릎차기·철제광선) ──
   {
-    const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
     const sw = await server.ssrLoadModule("/src/lib/battle/switching.ts");
     const toi = await server.ssrLoadModule("/src/lib/battle/turnOrderInputs.ts");
     const act = (id) => ({ kind: "move", move: data.getMove(id) });
@@ -184,7 +182,6 @@ export default async function ({ server, data, ev, pts, mon, battle, opt, check 
   }
   // ── ver.1.9 난동(역린·꽃잎댄스·난동부리기·대격분·소란피기): 고정 턴·PP 첫 턴만·끝나면 혼란·끊기면 혼란 없음·소란 중 잠듦 불가 ──
   {
-    const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
     const act = (id) => ({ kind: "move", move: data.getMove(id) });
     const run = (st, a, b, r = 0.5) => rt.runTurn(st, a.kind ? a : act(a), b.kind ? b : act(b), () => r);
     const own = (out, key) => out.result.actions.find((x) => x.actor === key);

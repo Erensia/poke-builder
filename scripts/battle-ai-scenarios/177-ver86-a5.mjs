@@ -1,7 +1,6 @@
 // 8.6 A5 명중·회피 하락: 확률을 따르고, 방지·반사 특성이 막는다(감미로운꿀·반사받는 쪽 포함).
 // 설계 `8.6-A5-명중회피하락설계.md` §3(1~31)·§5(32~41). 기대값은 Showdown `bbd68c4f` 실행 결과. "a | b" = 1턴 뒤 양쪽 랭크.
-export default async function ({ server, data, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ data, mon, battle, pts, check, rt }) {
   const P0 = pts();
   const M = (n) => data.getMove(n);
   const IDLE = "광합성";

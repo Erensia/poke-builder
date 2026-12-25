@@ -1,13 +1,9 @@
 // 8.3 D3-fix-66 (E8-62·63 + R5) 뿌리박기는 접지로 치고 교체를 막으며, 잠꼬대·흉내쟁이가 부른 기술은 부른 쪽 우선도를 이어받는다.
 // Showdown 965a535: isGrounded = 중력 → 뿌리박기 → 떨어뜨리기 → … ; ingrain.onTrapPokemon(교체 불가); useMoveInner가 부른 기술에 activeMove.priority(짓궂은마음 +1 포함)를 넣는다.
 // 설계 `8.3-D3-fix66-접지우선도설계.md` §4(시험 ①~⑬), 검수 `…-검수.md`.
-export default async function ({ server, data, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, data, mon, battle, pts, rt, mv, guard, eq }) {
   const sw = await server.ssrLoadModule("/src/lib/battle/switching.ts");
   const vc = await server.ssrLoadModule("/src/lib/volatileConditions.ts");
-  const mv = (x) => ({ kind: "move", move: data.getMove(x) });
-  const guard = (name, fn) => { try { const r = fn(); check(name, r === true, r === true ? "" : String(r)); } catch (e) { check(name, false, `예외: ${e.message}`); } };
-  const eq = (got, want) => JSON.stringify(got) === JSON.stringify(want) ? true : `got ${JSON.stringify(got)} want ${JSON.stringify(want)}`;
   const P0 = pts();
   const R = (v) => () => v;
   const ST = mv("잠꼬대");

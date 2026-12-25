@@ -2,15 +2,11 @@
 // Showdown 965a535: hit step = TryHit(방어류·매직미러·황금몸·방음·방탄·흡수) → 타입 면역 → 가루 → 짓궂은마음 → 명중 → … → 대타.
 //   잠꼬대·흉내쟁이가 부른 기술도 표식을 이어받는다(476행). 반사된 기술은 표식이 꺼진다. 실패로 친다(분함의발구르기 2배)·PP는 낸다.
 // 설계 `8.3-D3-fix64-짓궂은마음악타입설계.md` §4(시험 ①~⑱), 검수 `…-검수.md`(S1~S12·R1~R6).
-export default async function ({ server, data, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, data, mon, battle, pts, rt, mv, guard, eq }) {
   const fe = await server.ssrLoadModule("/src/lib/fieldEffects.ts");
   const AML = await server.ssrLoadModule("/src/components/turnLog/ActionMainLine.tsx");
   const React = (await import("react")).default;
   const { renderToStaticMarkup } = await import("react-dom/server");
-  const mv = (x) => ({ kind: "move", move: data.getMove(x) });
-  const guard = (name, fn) => { try { const r = fn(); check(name, r === true, r === true ? "" : String(r)); } catch (e) { check(name, false, `예외: ${e.message}`); } };
-  const eq = (got, want) => JSON.stringify(got) === JSON.stringify(want) ? true : `got ${JSON.stringify(got)} want ${JSON.stringify(want)}`;
   const P0 = pts(); // 포인트 0 — Showdown Lv50 EV 0과 같은 실능
   const FILL = () => mon("잠만보", ["잠꼬대"], "두꺼운지방", null, P0);
   const ST = mv("잠꼬대");

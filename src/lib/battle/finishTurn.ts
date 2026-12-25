@@ -15,7 +15,7 @@ import { eunNeun } from "@/lib/josa";
 import { computeFieldEndOfTurnHeal, isStatusBlockedByField } from "@/lib/fieldEffects";
 import { calmRampageIfAsleep } from "./rampage";
 import { getHpThresholdBerryHeal, getStatusCureBerryResult, healWithBigRoot, shouldTriggerWhiteHerb } from "@/lib/itemEffects";
-import { applyBattleBond, applyColorChange, abilityStatusImmunitiesOf, NO_STATUS_SELF_CURE_ABILITY_NAMES, SANDSTORM_IMMUNE_ABILITY_NAMES, abilityOf, healFighter, activeWeather, applyForecastForm, refreshMimicryTypes, consumeItem, contraryDelta, hasLivingReserve, isFainted, isForcedSwitchBlocked, isSemiInvulnerable, isSideWiped, opponentKey, sideOf, statDropBlockStatsOf, type BattleFighterState, type BattleState, clearNegativeStages, countLoweredStats, ownStatDropRises } from "./state";
+import { applyBattleBond, applyColorChange, abilityStatusImmunitiesOf, NO_STATUS_SELF_CURE_ABILITY_NAMES, SANDSTORM_IMMUNE_ABILITY_NAMES, abilityOf, healFighter, activeWeather, applyForecastForm, refreshMimicryTypes, consumeItem, abilityStageDelta, hasLivingReserve, isFainted, isForcedSwitchBlocked, isSemiInvulnerable, isSideWiped, opponentKey, sideOf, statDropBlockStatsOf, type BattleFighterState, type BattleState, clearNegativeStages, countLoweredStats, ownStatDropRises } from "./state";
 import { statusBlockReason } from "./statusBlock";
 import { type RunTurnContext, type RunTurnOutcome } from "./runTurn";
 import { actionFailed } from "./moveFailure";
@@ -308,10 +308,10 @@ function applyFutureSight(ctx: EndOfTurnFighterContext): void {
     // 쓰러뜨린 뒤 발동하는 특성(onSourceAfterFaint)은 필드에 있을 때 유지된다 — resolveAction.applyKnockoutAbilities와 같은 규칙
     if (onField && res.damage > 0 && entry.fainted) {
       if (applyBattleBond(state, srcKey)) entry.battleBond = true;
-      if (attackerAbility?.boostsStatOnKo) src.stages = applyStageDelta(src.stages, attackerAbility.boostsStatOnKo.stat, contraryDelta(src, attackerAbility.boostsStatOnKo.delta));
+      if (attackerAbility?.boostsStatOnKo) src.stages = applyStageDelta(src.stages, attackerAbility.boostsStatOnKo.stat, abilityStageDelta(src, attackerAbility.boostsStatOnKo.delta));
       if (attackerAbility?.boostsHighestStatOnKo) {
         const highest = BATTLE_STAT_KEYS.reduce((a, b) => (src.realStats[b] > src.realStats[a] ? b : a));
-        src.stages = applyStageDelta(src.stages, highest, contraryDelta(src, 1));
+        src.stages = applyStageDelta(src.stages, highest, abilityStageDelta(src, 1));
       }
     }
   }
@@ -437,7 +437,7 @@ function applySyrupCoatDrop(ctx: EndOfTurnFighterContext): void {
   const stagesBefore = fighter.stages;
   // 물엿범벅은 상대(시럽봄 사용자)가 거는 하락 — 클리어바디류/하얀연기가 spe를 막으면 무산.
   if (!statDropBlockStatsOf(fighter, fighterAbility)?.includes("spe")) {
-    fighter.stages = applyStageDelta(fighter.stages, "spe", contraryDelta(fighter, -1));
+    fighter.stages = applyStageDelta(fighter.stages, "spe", abilityStageDelta(fighter, -1));
   }
   // 오기·승기(8.3 D3-fix-52): 턴 끝 지속 하락도 상대가 낸 하락이다(Showdown `boost(…, source)`) — 문구는 항목의 dropReactionRises로(8.3 D3-fix-57 E8-48).
   const rises = ownStatDropRises(state, fighter, fighterAbility, countLoweredStats(stagesBefore, fighter.stages));
@@ -462,7 +462,7 @@ function applyOctolockDrop(ctx: EndOfTurnFighterContext): void {
   for (const stat of ["def", "spd"] as const) {
     if (blockedStats?.includes(stat)) continue;
     const before = fighter.stages[stat];
-    fighter.stages = applyStageDelta(fighter.stages, stat, contraryDelta(fighter, -1));
+    fighter.stages = applyStageDelta(fighter.stages, stat, abilityStageDelta(fighter, -1));
     if (fighter.stages[stat] !== before) octolockDropped = true;
   }
   // 오기·승기(8.3 D3-fix-52): 능력치마다 1회 — 방어·특수방어가 둘 다 내려가면 2회(문구는 항목의 dropReactionRises)
@@ -682,7 +682,7 @@ function applySpeedBoostAbility(ctx: EndOfTurnFighterContext): void {
   const { key, fighter, fighterAbility, endOfTurn } = ctx;
   if (!fighterAbility?.boostsSpeedEachTurnEnd || isFainted(fighter) || fighter.enteredThisTurn) return;
   const speBefore = fighter.stages.spe;
-  fighter.stages = applyStageDelta(fighter.stages, "spe", contraryDelta(fighter, 1));
+  fighter.stages = applyStageDelta(fighter.stages, "spe", abilityStageDelta(fighter, 1));
   endOfTurn.push({
     actor: key,
     damage: 0,
@@ -750,8 +750,8 @@ function applyMoodyRandomStages(ctx: EndOfTurnFighterContext): void {
   const raised = pick(BATTLE_STAT_KEYS.filter((s) => fighter.stages[s] < 6));
   const lowered = pick(BATTLE_STAT_KEYS.filter((s) => s !== raised && fighter.stages[s] > -6));
   if (!raised && !lowered) return;
-  if (raised) fighter.stages = applyStageDelta(fighter.stages, raised, contraryDelta(fighter, 2));
-  if (lowered) fighter.stages = applyStageDelta(fighter.stages, lowered, contraryDelta(fighter, -1));
+  if (raised) fighter.stages = applyStageDelta(fighter.stages, raised, abilityStageDelta(fighter, 2));
+  if (lowered) fighter.stages = applyStageDelta(fighter.stages, lowered, abilityStageDelta(fighter, -1));
   endOfTurn.push({
     actor: key,
     damage: 0,

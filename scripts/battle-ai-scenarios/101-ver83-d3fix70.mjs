@@ -1,15 +1,11 @@
 // 8.3 D3-fix-70 방어 쪽 배율을 Showdown 계산 단계에 맞춘다(E8-18②·E8-67·E8-69 + 검수 R1·R2·R3).
 // 두꺼운지방류 = 공격 스탯 ×0.5, 건조피부 = 위력 ×1.25, 부자유친 둘째 타 = 기본 피해(+2 직후) ×0.25, 사이코쇼크는 방어 축으로 퍼코트류가 걸리고, 둘째 타엔 멀티스케일이 없다.
 // 설계 `8.3-D3-fix70-방어단계설계.md` §4(시험 ①~⑬), 검수 `…-검수.md`. 기대값은 Showdown 계산 순서를 시험 안에서 직접 구한 값 + 검수 실측(B2·B3·B4·P1·P2).
-export default async function ({ server, data, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, data, mon, battle, pts, rt, mv, guard, eq }) {
   const F = await server.ssrLoadModule("/src/lib/damageFormula.ts");
   const me = await server.ssrLoadModule("/src/lib/matchupEvaluator.ts");
   const { modify4096 } = F;
   const fl = Math.floor;
-  const mv = (x) => ({ kind: "move", move: data.getMove(x) });
-  const guard = (name, fn) => { try { const r = fn(); check(name, r === true, r === true ? "" : String(r)); } catch (e) { check(name, false, `예외: ${e.message}`); } };
-  const eq = (got, want) => JSON.stringify(got) === JSON.stringify(want) ? true : `got ${JSON.stringify(got)} want ${JSON.stringify(want)}`;
   const P0 = pts({ hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 });
   const R = (v) => () => v;
   const IDLE = mv("잠꼬대");

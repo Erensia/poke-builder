@@ -1,8 +1,7 @@
 // 8.3 B2 설치물 발동의 구조화 필드(SwitchLogEntry.hazardTriggers): 교체로 등장한 포켓몬에게 설치물이 발동하면 문구(entryMessages)와 별개로 구조화 이벤트가 남는다.
 // 규칙은 바뀌지 않는다 — 이벤트는 문구가 나온 때와 1:1이고 순서도 문구 순서다. 발동이 없으면 키 자체가 없다(JSON 해시 불변).
 // 발동 순서·네트 -6 문구·비접지 독타입 흡수는 Showdown과 다른 기존 동작이라 기대값을 박지 않고 "문구 = 이벤트" 불변식만 본다(백로그 F6). 설계 `8.3-B2-설치물발동설계.md`, 검수 `8.3-B2-설치물발동설계-검수.md`
-export default async function ({ server, data, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, data, mon, battle, pts, check, rt }) {
   const sw = await server.ssrLoadModule("/src/lib/battle/switching.ts");
   const helpers = await server.ssrLoadModule("/src/components/battleLog/battleSessionHelpers.ts");
   const mv = (x) => (typeof x === "string" ? { kind: "move", move: data.getMove(x) } : x);

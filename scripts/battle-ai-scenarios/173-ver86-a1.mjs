@@ -1,7 +1,6 @@
 // 8.6 A1 발버둥: 반동은 최대 HP 1/4 반올림, 방어류에 막히면 없음, 접촉 기술. 설계 `8.6-A1-발버둥반동설계.md` §4.
 // Showdown struggleRecoil(Math.round) · flags.contact. 기대값은 검수의 Showdown 실행값(포인트 0).
-export default async function ({ server, data, state, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ data, state, mon, battle, pts, check, rt }) {
   const P0 = pts();
   const M = (sp, moves = ["잠꼬대"], ab = "먹보", item = null) => mon(sp, moves, ab, item, P0);
   const A = (ab = "까칠한피부", item = null) => M("한카리아스", ["칼춤"], ab, item);

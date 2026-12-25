@@ -1,10 +1,8 @@
 // 8.3 D3-fix-104 — 흉내쟁이가 충전·사용 조건 기술을 부른다, 직전 기술 기록, 구애·질풍날개 × 충전.
 // 설계 `8.3-D3-fix104-흉내쟁이충전기설계.md`, 장면은 검수 §1·§7(Showdown 965a535 실측). a = 상대, b = 흉내쟁이 쪽.
-export default async function ({ server, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, mon, battle, pts, rt, checkEq: eq }) {
   const uc = await server.ssrLoadModule("/src/lib/battle/ai/usageConditions.ts");
   const data = await server.ssrLoadModule("/src/lib/data.ts");
-  const eq = (name, got, want) => check(name, JSON.stringify(got) === JSON.stringify(want), `got ${JSON.stringify(got)} want ${JSON.stringify(want)}`);
 
   const GHOST = ["팬텀", "부유"], LIE = ["레파르다스", "유연"], PRANK = ["레파르다스", "짓궂은마음"], BIG = ["잠만보", "두꺼운지방"], ARMOR = ["키키링", "테일아머"];
   const run = ([an, aa], aMoves, [bn, ba], bMoves, plan, p = {}) => {

@@ -1,8 +1,7 @@
 // 8.3 A3 회복봉인(R2, Showdown 일치): 봉인 중 HP 회복 열매는 먹지 않고 보존, 열매를 먹게 하는 기술·되새김질은 소비하되 회복 0, 볼주머니·저수 회복 0,
 // 흡수 기술·치유소원·치유파동류는 사용 불가, 재적중은 갱신 없음, 해제 로그는 회복봉인만. 재생력·아픔나누기는 봉인과 무관.
 // 설계 `8.3-A3-회복봉인설계.md` §7.
-export default async function ({ server, data, ev, mon, battle, pts, opt, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, data, ev, mon, battle, pts, opt, check, rt }) {
   const vol = await server.ssrLoadModule("/src/lib/volatileConditions.ts");
   const move = (id) => ({ kind: "move", move: data.getMove(id) });
   const rng = () => 0.5;

@@ -1,12 +1,10 @@
 // 8.3 D3-fix-23 그래스필드: 지진·땅고르기는 땅에 있는(반무적이 아닌) 대상에게 위력 ×0.5.
 // Showdown `grassyterrain.onBasePower`: earthquake·bulldoze·magnitude + defender.isGrounded() && !isSemiInvulnerable() → chainModify(0.5). 검수 실측(E5): 기본 위력 100→50, 60→30.
 // 설계 `8.3-D3-E5-검수.md` §3 fix-23. 매그니튜드는 출전 불가라 데이터에 없다.
-export default async function ({ server, data, mon, battle, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, data, mon, battle, rt, guard }) {
   const fe = await server.ssrLoadModule("/src/lib/fieldEffects.ts");
   const json = JSON.stringify;
   const IDLE = "칼춤";
-  const guard = (name, fn) => { try { const r = fn(); check(name, r === true, r === true ? "" : String(r)); } catch (e) { check(name, false, `예외: ${e.message}`); } };
   const act = (id) => ({ kind: "move", move: data.getMove(id) });
   // 한카리아스(땅 STAB) → 잠만보.
   const dmg = (moveId, field, { hidden = false, defender = "잠만보" } = {}) => {

@@ -7,7 +7,7 @@ import {
   abilityOf,
   activeWeather,
   statDropBlockStatsOf,
-  contraryDelta,
+  abilityStageDelta,
   isFainted,
   opponentKey,
   sideOf,
@@ -147,7 +147,7 @@ function withEntryStickyWeb(state: BattleState, fighter: BattleFighterState, sid
   if (!side.hazards.stickyWeb || !isGrounded(state, fighter, ability)) return fighter;
   // 클리어바디류·플라워베일은 하락을 막고 미러아머는 반사한다 — 엔진 applyOpponentStatDrop과 같은 판정(8.3 D3-fix-36)
   if (statDropBlockStatsOf(fighter, ability)?.includes("spe") || ability?.reflectsOpponentStatDrops) return fighter;
-  return { ...fighter, stages: applyStageDelta(fighter.stages, "spe", contraryDelta(fighter, -1)) };
+  return { ...fighter, stages: applyStageDelta(fighter.stages, "spe", abilityStageDelta(fighter, -1)) };
 }
 
 function entryFraction(state: BattleState, fighter: BattleFighterState, side: BattleSide): number {

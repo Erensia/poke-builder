@@ -2,10 +2,8 @@
 //  정화의소금 맹독 면역, 면역 사유 로그(statusBlocked), 하품은 특성·신비의부적을 즉시 막고 2턴 뒤엔 신비의부적을 안 보며,
 //  잠자기는 이미 수면·풀피·수면 면역 특성·일렉트릭/미스트필드(접지)·소란이면 실패, 리프가드는 쾌청에 상태이상·하품·잠자기를 막는다.
 //  설계 `8.3-D3-fix46-상태이상면역설계.md` §4.
-export default async function ({ server, data, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, mon, battle, pts, check, rt, mv }) {
   const sm = await server.ssrLoadModule("/src/lib/battle/ai/statusMoveEffects.ts");
-  const mv = (x) => ({ kind: "move", move: data.getMove(x) });
   const play = (st, a, b = "칼춤") => { try { return rt.runTurn(st, mv(a), mv(b), () => 0.5); } catch (e) { return { err: String(e) }; } };
   const bulky = pts({ hp: 32, spd: 32, def: 32 });
   const act = (o, key = "a") => (o?.result ?? o?.partialResult)?.actions.find((x) => x.actor === key);

@@ -1,8 +1,6 @@
 // 8.3 D3-fix-113 — 비축하기는 "능력이 바뀐 횟수"를 세어 되돌린다(S19), 포자는 가루 면역 검사 뒤 한 번 굴려 잠듦 11·마비 10·독 9%(S16),
 // 회복봉인 × 씨뿌리기 × 해감액은 속도 순서(S11), 스킨 특성 회귀(S18). 설계 `8.3-D3-fix113-소규모규칙정합5건설계.md` §5, 장면은 검수(Showdown 965a535 실측).
-export default async function ({ server, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
-  const eq = (name, got, want) => check(name, JSON.stringify(got) === JSON.stringify(want), `got ${JSON.stringify(got)} want ${JSON.stringify(want)}`);
+export default async function ({ mon, battle, pts, rt, checkEq: eq }) {
   const spare = () => mon("잠만보", ["칼춤"], "두꺼운지방", null, pts());
 
   // S19: a가 plan대로 기술 사용, b는 기술 0번 또는 plan의 두 번째 값

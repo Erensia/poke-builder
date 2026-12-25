@@ -1,10 +1,8 @@
 // 8.5 B8 구속 기술의 고스트 면역·중복. 기대값은 Showdown bbd68c4f 실행 결과(8.5 자료/b8-review-sd.cjs).
-export default async function ({ server, data, mon, battle, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, data, mon, battle, check, rt, mv }) {
   const sw = await server.ssrLoadModule("/src/lib/battle/switching.ts");
   const ef = await server.ssrLoadModule("/src/lib/battle/ai/statusMoveEffects.ts");
   const mf = await server.ssrLoadModule("/src/lib/battle/moveFailure.ts");
-  const mv = (x) => ({ kind: "move", move: data.getMove(x) });
   const guard = (n, want, fn) => { let got; try { got = fn(); } catch (e) { got = "예외 " + e.message; } const g = JSON.stringify(got), w = JSON.stringify(want); check("8.5 B8 " + n, g === w, g === w ? "" : `got ${g} want ${w}`); };
   const Z = "칼춤", B = () => mon("잠만보", ["칼춤"]);
   const ALL = ["물고버티기", "블록", "문어굳히기", "그림자꿰매기", "배수의진", Z, "검은눈빛", "뿌리박기", "대타출동"];

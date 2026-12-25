@@ -1,13 +1,11 @@
 // 8.3 D3-fix-24 오로라베일 중첩: 해당 분류의 벽(리플렉터=물리, 빛의장막=특수)이 이미 있으면 오로라베일은 추가 경감이 없다 → 경감은 ×0.5 한 번.
 // Showdown `auroraveil.onAnyModifyDamage`: reflect(물리)·lightscreen(특수)이 걸려 있으면 return(추가 없음). 설계 `8.3-D3-E5-검수.md` §3 fix-24 (E5-14).
 // 엔진(hitResolution)과 계산기(matchupEvaluator)가 `battlePower.screenMultiplierFromFlags`를 공유한다.
-export default async function ({ server, data, mon, battle, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, data, mon, battle, rt, guard }) {
   const bp = await server.ssrLoadModule("/src/lib/battlePower.ts");
   const me = await server.ssrLoadModule("/src/lib/matchupEvaluator.ts");
   const json = JSON.stringify;
   const IDLE = "칼춤";
-  const guard = (name, fn) => { try { const r = fn(); check(name, r === true, r === true ? "" : String(r)); } catch (e) { check(name, false, `예외: ${e.message}`); } };
   const act = (id) => ({ kind: "move", move: data.getMove(id) });
   // 한카리아스 → 잠만보. 상대 편(sideB)에 벽을 직접 세워 한 턴 맞힌 피해량을 잰다. 급소는 난수 0.5로 피한다.
   const dmg = (moveId, screens, { ability = null } = {}) => {

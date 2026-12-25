@@ -2,8 +2,7 @@
 // 단 명중한 턴 안에서 잠들면(느린 상대의 수면 기술·하품) 턴 종료에 혼란 없이 조용히 해제된다(`lockedmove.onResidual` calming).
 // 미스트필드 위(땅에 있는 대상)에서는 난동 끝 혼란도 막힌다. 1.9 결정 D("마지막 턴에 끊겨도 혼란 없음")는 본가와 달라 번복.
 // 설계 `8.3-D3-fix10-난동혼란설계.md`(검수 `…-검수.md`)
-export default async function ({ server, data, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, data, mon, battle, pts, rt, guard }) {
   const rp = await server.ssrLoadModule("/src/lib/battle/rampage.ts");
   const sts = await server.ssrLoadModule("/src/lib/statusConditions.ts");
   const vol = await server.ssrLoadModule("/src/lib/volatileConditions.ts");
@@ -13,7 +12,6 @@ export default async function ({ server, data, mon, battle, pts, check }) {
   const mv = (n) => ({ kind: "move", move: M(n) });
   const IDLE = "도우미";
   const fast = pts({ spe: 32 }), bulky = pts({ hp: 32, def: 32, spd: 32 });
-  const guard = (name, fn) => { try { const r = fn(); check(name, r === true, r === true ? "" : String(r)); } catch (e) { check(name, false, `예외: ${e.message}`); } };
   const confused = (f) => vol.hasVolatile(f.volatile, "confusion");
   // a(난동 사용자) vs b. rampage 상태를 직접 세워 "남은 턴"을 정한다(turnsRemaining 1 = 이번이 예정 마지막 턴).
   const setup = ({ aMon = "번치코", aMoveId = "역린", aAbility = null, aPts = fast, bMon = "번치코", bMoves = [IDLE], bPts = bulky, left = 1, field = undefined } = {}) => {

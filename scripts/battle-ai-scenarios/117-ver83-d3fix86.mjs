@@ -1,12 +1,8 @@
 // 8.3 D3-fix-86 (E10-07 + 검수 R1~R6) 하드프레스 위력은 Showdown의 4096 고정소수점 식으로 계산한다 — 엔진(preHitEffects)과 매치업 평가기가 같은 함수를 부른다.
 // SD: Math.floor(Math.floor((100*(100*floor(hp*4096/maxhp)) + 2047) / 4096) / 100) || 1. 설계 `8.3-D3-fix86-하드프레스설계.md` §3-A·§4. 기대값은 Showdown 실측.
-export default async function ({ server, data, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, data, mon, battle, pts, rt, mv, guard, eq }) {
   const bp = await server.ssrLoadModule("/src/lib/battlePower.ts");
   const me = await server.ssrLoadModule("/src/lib/matchupEvaluator.ts");
-  const mv = (x) => ({ kind: "move", move: data.getMove(x) });
-  const guard = (name, fn) => { try { const r = fn(); check(name, r === true, r === true ? "" : String(r)); } catch (e) { check(name, false, `예외: ${e.message}`); } };
-  const eq = (got, want) => JSON.stringify(got) === JSON.stringify(want) ? true : `got ${JSON.stringify(got)} want ${JSON.stringify(want)}`;
   const P0 = pts();
   const next = (o) => o.nextState ?? o.partialResult;
   const power = bp.targetHpRatioPowerValue;

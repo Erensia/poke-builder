@@ -1,10 +1,8 @@
 // 8.3 D3-fix-101 — 앙코르·사슬묶기의 실패 조건과 "직전에 고른 기술"의 기록 시점.
 // 설계 `8.3-D3-fix101-앙코르실패조건설계.md` §2. 기대값은 Showdown 965a535 실측(최대 난수·급소 없음).
-export default async function ({ server, data, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, data, mon, battle, pts, rt, checkEq: eq }) {
   const ai = await server.ssrLoadModule("/src/lib/battle/ai/statusMoveEffects.ts");
   const la = await server.ssrLoadModule("/src/lib/battle/lockedAction.ts");
-  const eq = (name, got, want) => check(name, JSON.stringify(got) === JSON.stringify(want), `got ${JSON.stringify(got)} want ${JSON.stringify(want)}`);
 
   // a = 팬텀(빠름), b = 잠만보. plan = [a 기술 번호, b 기술 번호][]
   const run = (aMoves, bMoves, plan, p = {}) => {

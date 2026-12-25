@@ -1,7 +1,6 @@
 // 8.5 N1 신규 포켓몬 24종·새 기술·특성·종 중복. 값의 원본은 8.5 자료/out.json(Showdown bbd68c4f).
 import { readFileSync } from "node:fs";
-export default async function ({ server, data, mon, battle, pts, check }) {
-  const rt = await server.ssrLoadModule("/src/lib/battle/runTurn.ts");
+export default async function ({ server, data, mon, battle, pts, check, rt }) {
   const dex = await server.ssrLoadModule("/src/lib/dexOrder.ts");
   const rsp = await server.ssrLoadModule("/src/lib/randomSlotParty.ts");
   const sp = await server.ssrLoadModule("/src/lib/sprites.ts");
