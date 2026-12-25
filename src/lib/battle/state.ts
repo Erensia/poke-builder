@@ -5,7 +5,7 @@ import { type FieldKind } from "@/types/field";
 import { type PokemonType } from "@/types/pokemon-type";
 import { type PokemonGender, type StanceChangeForms } from "@/types/pokemon";
 import { type DropReactionRise, type FighterKey, type HazardKind, type HazardState } from "@/types/battle";
-import { BATTLE_STAT_KEYS, NEUTRAL_ACCURACY_STAGES, NEUTRAL_CRIT_STAGE, NEUTRAL_STAGES, type AccuracyEvasionStages, type BattleStatKey, type CritStage, type StatStages } from "@/types/battleStats";
+import { BATTLE_STAT_KEYS, NEUTRAL_ACCURACY_STAGES, NEUTRAL_CRIT_STAGE, NEUTRAL_STAGES, type AccuracyEvasionKey, type AccuracyEvasionStages, type BattleStatKey, type CritStage, type StatStages } from "@/types/battleStats";
 import { NO_STATUS_CONDITION, NO_VOLATILE_CONDITIONS, type StatusCondition, type StatusConditionState, type VolatileConditionState } from "@/types/status";
 import { type Ability } from "@/types/ability";
 import { getAbility, getItem, getMove, getPokemon } from "@/lib/data";
@@ -23,6 +23,8 @@ import { FIELD_DURATION, FIELD_ENTRY_ANNOUNCEMENT } from "@/lib/fieldEffects";
 import { resolveEffectiveDefenderAbility } from "@/lib/abilityModifiers";
 import { type BaseStats } from "@/types/stats";
 import { type EvaluatorSlot } from "@/lib/matchupEvaluator";
+import { withAccStage } from "@/lib/accuracyCrit";
+import { dropReactionText } from "@/lib/battleLogText";
 import { applyIntimidateWithReaction, computeIllusionTarget, finishEntryBundle, triggerTerrainSeeds } from "./switching";
 
 /** 트릭룸 지속 턴 수. 필드(FIELD_DURATION)와 같은 5턴 */
@@ -73,6 +75,10 @@ export const CONFUSION_SELF_HIT_MOVE: Move = {
 
 /** 교체한 쪽의 이번 턴 행동을 대신하는 센티넬 기술 id(runTurn). 교체한 쪽은 기술을 쓰지 않는다. */
 export const SWITCH_PASS_MOVE_ID = "__switch_pass__";
+/** 이번 턴 이 행동 뒤에 남은 행동이 없는가(Showdown !queue.willAct()) — 방어류 실패와 변환자재·리베로 발동이 같이 쓴다. 지휘로 끼운 행동은 movesSecond가 늘 참이라 따로 본다(8.3 D3-fix-117 D5) */
+export function isLastToAct(c: { instructed?: { actionsRemain: boolean }; movesSecond: boolean; defenderMove: Move }): boolean {
+  return c.instructed ? !c.instructed.actionsRemain : c.movesSecond || c.defenderMove.id === SWITCH_PASS_MOVE_ID;
+}
 
 /**
  * 발버둥. 4개 기술 PP가 전부 0이 되면 자동으로 나가는 비상 기술이라 moves.json에는 없다(사용자 확인).
@@ -89,6 +95,7 @@ export const STRUGGLE_MOVE: Move = {
   accuracy: null,
   pp: 1,
   priority: 0,
+  makesContact: true,
   effect: "사용할 수 있는 기술이 없을 때 자동으로 사용된다. 필중이며, 사용자는 최대 HP의 1/4만큼 반동 데미지를 입는다.",
 };
 
@@ -134,6 +141,8 @@ export interface BattleFighterState {
   lastMoveStreak?: number;
   /** 메트로놈 도구 연속 판정용 — 실제로 나간 기술(잠꼬대·흉내쟁이가 부른 기술) id. lastMoveId는 고른 기술이다(8.3 D3-fix-101) */
   streakMoveId?: string;
+  /** 직전 턴 행동이 성공이 아니었다 — 메트로놈 연속 횟수를 끊는다(8.6 A2, Showdown moveLastTurnResult) */
+  streakBroken?: boolean;
   /** 비축하기(Stockpile) 스택(0~3). 토해내기가 위력·랭크 소비에 쓴다. */
   stockpileCount?: number;
   /** 비축하기로 방어·특방이 실제로 바뀐 횟수(Showdown stockpile effectState.def/spd, Gen 7+). 되돌릴 때 이 횟수만큼 −1을 특성 보정과 함께 건다(8.3 D3-fix-113) */
@@ -374,7 +383,7 @@ export interface BattleFighterState {
   sleepBlockedByUproar?: boolean;
   /**
    * 변환자재/리베로가 이번 등장 스탠스에서 이미 발동했으면 true. 발동은 등장당 1회
-   * (본가 9세대) — 기술을 실제로 사용한 순간에만 소진되므로 행동이 막히면 유지된다.
+   * (본가 9세대) — 타입이 실제로 바뀔 때만 소진된다(행동이 막히거나 이미 그 타입이면 유지, 8.6 A9)
    * 이미 바뀐 타입 자체는 계속 유지(재발동만 막는다). 등장 시 초기화.
    */
   proteanActivatedSinceSwitchIn?: boolean;
@@ -519,7 +528,7 @@ export function setEffectiveAbility(fighter: BattleFighterState, abilityId: stri
   const before = fighter.effectiveAbilityId;
   fighter.effectiveAbilityId = abilityId;
   if (before !== abilityId && before && getAbility(before)?.doublesSpeedOnItemLoss) fighter.unburdenActive = undefined;
-  if (before !== abilityId) fighter.slowStartTurnsLeft = undefined;
+  if (before !== abilityId) fighter.slowStartTurnsLeft = fighter.proteanActivatedSinceSwitchIn = undefined;
 }
 
 /**
@@ -648,6 +657,13 @@ export function statDropBlockStatsOf(
 ): BattleStatKey[] | undefined {
   if (hasFlowerVeil(fighter, ability)) return BATTLE_STAT_KEYS;
   return ability?.blocksOpponentStatDropsForStats;
+}
+
+/** 상대가 낸 이 능력치의 하락을 막는가(8.6 A5) — 명중·회피는 5종을 전부 막는 특성(클리어바디·하얀연기·풀타입 플라워베일)과 날카로운눈·발광(명중만) */
+export function blocksStatDrop(fighter: BattleFighterState, ability: Ability | undefined, stat: BattleStatKey | AccuracyEvasionKey): boolean {
+  const blocked = statDropBlockStatsOf(fighter, ability);
+  if (stat !== "accuracy" && stat !== "evasion") return !!blocked?.includes(stat);
+  return blocked?.length === BATTLE_STAT_KEYS.length || (stat === "accuracy" && !!ability?.blocksOpponentAccuracyDrops);
 }
 
 /**
@@ -969,11 +985,22 @@ export function applySyrupOnEntry(fighter: BattleFighterState, opponent: BattleF
     log.push(`${opponentName}에게는 효과가 없었다!`);
     return;
   }
-  const before = opponent.accuracyStages.evasion;
-  const raw = before + contraryDelta(opponent, delta);
-  opponent.accuracyStages = { ...opponent.accuracyStages, evasion: Math.max(-6, Math.min(6, raw)) };
-  if (opponent.accuracyStages.evasion < before) log.push(`${opponentName}의 회피율이 떨어졌다!`);
-  else if (opponent.accuracyStages.evasion > before) log.push(`${opponentName}의 회피율이 올라갔다!`);
+  const ability = abilityOf(opponent);
+  if (blocksStatDrop(opponent, ability, "evasion")) {
+    log.push(`${opponentName}의 ${ability!.name}! 회피율이 떨어지지 않는다!`);
+    return;
+  }
+  // 미러아머면 꿀을 뿌린 쪽이 받는다(8.6 A5). 이미 −6이면 반사도 없다
+  const reflects = !!ability?.reflectsOpponentStatDrops && opponent.accuracyStages.evasion > -6;
+  if (reflects) log.push(`${opponentName}의 ${ability!.name}! 능력을 떨어뜨리는 효과를 되받아쳤다!`);
+  const [target, targetName] = reflects ? [fighter, pokemonName] : [opponent, opponentName];
+  const before = target.accuracyStages.evasion;
+  target.accuracyStages = withAccStage(target.accuracyStages, "evasion", Math.max(-6, Math.min(6, before + contraryDelta(target, delta))));
+  if (target.accuracyStages.evasion > before) log.push(`${targetName}의 회피율이 올라갔다!`);
+  if (target.accuracyStages.evasion >= before) return;
+  log.push(`${targetName}의 회피율이 떨어졌다!`);
+  const reaction = abilityOf(target);
+  for (const rise of applyOwnStatDropReaction(target, reaction, 1)) log.push(dropReactionText(targetName, reaction!.boostsStatOnOwnStatDrop!.stat, rise));
 }
 
 /**

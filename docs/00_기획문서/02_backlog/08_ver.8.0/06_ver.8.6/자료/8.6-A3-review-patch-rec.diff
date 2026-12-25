@@ -1,0 +1,216 @@
+diff --git a/src/lib/battle/finishTurn.ts b/src/lib/battle/finishTurn.ts
+index 879bb33e..14ba3039 100644
+--- a/src/lib/battle/finishTurn.ts
++++ b/src/lib/battle/finishTurn.ts
+@@ -5,7 +5,7 @@ import { BATTLE_STAT_KEYS, type BattleStatKey } from "@/types/battleStats";
+ import { NO_STATUS_CONDITION } from "@/types/status";
+ import { type Ability } from "@/types/ability";
+ import { type Item } from "@/types/item";
+-import { getAbility, getItem, getMove, getPokemon } from "@/lib/data";
++import { getAbility, getItem, getPokemon } from "@/lib/data";
+ import { applyStageDelta } from "@/lib/statStages";
+ import { advanceStatusTurn, computeStatusEndOfTurnDamage, inflictStatus, isImmuneToStatus } from "@/lib/statusConditions";
+ import { consumeVolatileTurn, hasVolatile } from "@/lib/volatileConditions";
+@@ -19,7 +19,7 @@ import { applyBattleBond, applyColorChange, abilityStatusImmunitiesOf, NO_STATUS
+ import { statusBlockReason } from "./statusBlock";
+ import { type RunTurnContext, type RunTurnOutcome } from "./runTurn";
+ import { actionFailed } from "./moveFailure";
+-import { computeBattleHitChance } from "./hitChance";
++import { computeBattleHitChance, isOutOfReach } from "./hitChance";
+ import { resolveHitAndApplyDamage } from "./hitResolution";
+ import { forceRandomSwitch, settleMirrorHerb, triggerTerrainSeeds } from "./switching";
+ import { type ActionLogEntry, type MegaEvolutionLogEntry, type SwitchLogEntry } from "@/types/battle";
+@@ -264,12 +264,11 @@ function applyFutureSight(ctx: EndOfTurnFighterContext): void {
+     attackerSpeciesId: src.slot.pokemonId,
+   });
+   // rollHit(preHitEffects)과 같은 판정: 무적 은신(공중날기 등) 중이면 빗나가고, 아니면 명중·회피 랭크로 굴린다
+-  const hideType = fighter.chargingMoveId ? getMove(fighter.chargingMoveId)?.chargeHideType : undefined;
+   const hitChance = computeBattleHitChance({
+     state, attacker: src, defender: fighter, move: mc.effectiveMove, hustleCategory: move.category,
+     attackerAbility, defenderAbility, attackerItem, defenderItem, attackerMovesSecond: false,
+   });
+-  const missed = !!hideType || (hitChance !== null && random() >= hitChance);
++  const missed = isOutOfReach(src, attackerAbility, fighter, defenderAbility) || (hitChance !== null && random() >= hitChance);
+   const entry: EndOfTurnLogEntry = { actor: key, damage: 0, remainingHp: fighter.currentHp, fainted: false, futureSightMoveName: move.name };
+   endOfTurn.push(entry);
+   if (missed) entry.futureSightMiss = true;
+@@ -341,7 +340,7 @@ function applyFutureSight(ctx: EndOfTurnFighterContext): void {
+ function tickBlockVolatiles(ctx: EndOfTurnFighterContext): void {
+   const { key, fighter, endOfTurn } = ctx;
+   const healBlockWasActive = hasVolatile(fighter.volatile, "healBlock");
+-  for (const v of ["taunt", "encore", "disable", "healBlock", "throatChop"] as const) {
++  for (const v of ["taunt", "encore", "disable", "healBlock", "throatChop", "lockOn"] as const) {
+     if (hasVolatile(fighter.volatile, v)) fighter.volatile = consumeVolatileTurn(fighter.volatile, v);
+   }
+   // 앙코르 기술의 PP가 0이면 그 턴 끝에 풀린다(Showdown encore.onResidual, 8.3 D3-fix-101)
+diff --git a/src/lib/battle/hitChance.ts b/src/lib/battle/hitChance.ts
+index aaa8cbaa..686bb506 100644
+--- a/src/lib/battle/hitChance.ts
++++ b/src/lib/battle/hitChance.ts
+@@ -4,7 +4,17 @@ import { type Move } from "@/types/move";
+ import { accuracyNumerator, computeHitChance, computePerHitChance, GRAVITY_ACCURACY_NUMERATOR } from "@/lib/accuracyCrit";
+ import { getItemAccuracyFactors } from "@/lib/itemEffects";
+ import { hasVolatile } from "@/lib/volatileConditions";
+-import { activeWeather, type BattleFighterState, type BattleState } from "./state";
++import { activeWeather, isSemiInvulnerable, type BattleFighterState, type BattleState } from "./state";
++
++/**
++ * 상대가 숨어 있고(공중날기 등) 뚫을 수단이 없는가 — 노가드(어느 쪽이든)·록온은 뚫는다(Showdown Invulnerability 이벤트, 8.6 A3).
++ * 기술별 예외(bypassesHiding·독 타입 맹독)는 rollHit이 따로 본다.
++ */
++export function isOutOfReach(
++  attacker: BattleFighterState, attackerAbility: Ability | undefined, defender: BattleFighterState, defenderAbility: Ability | undefined,
++): boolean {
++  return isSemiInvulnerable(defender) && !attackerAbility?.alwaysHits && !defenderAbility?.alwaysHits && !hasVolatile(attacker.volatile, "lockOn");
++}
+ 
+ interface BattleHitChanceInput {
+   state: BattleState;
+diff --git a/src/lib/battle/hitResolution.ts b/src/lib/battle/hitResolution.ts
+index f386c1a8..d7fea9c4 100644
+--- a/src/lib/battle/hitResolution.ts
++++ b/src/lib/battle/hitResolution.ts
+@@ -1045,7 +1045,7 @@ function resolveCountersAndFollowUp(c: HitCtx) {
+ 
+   // 떨어뜨리기(cancelsTargetCharge, E-1): 공중날기 등으로 무적인 상대에게 명중하면 그 차징을 캔슬.
+ 
+-  if (c.effectiveMove.cancelsTargetCharge && c.defender.chargingMoveId && c.damage > 0) {
++  if (c.effectiveMove.cancelsTargetCharge && c.defender.chargingMoveId && getMove(c.defender.chargingMoveId)?.chargeHideType === "sky" && c.damage > 0) {
+     c.canceledTargetChargeMoveName = getMove(c.defender.chargingMoveId)?.name;
+     c.defender.chargingMoveId = undefined;
+   }
+@@ -1366,7 +1366,7 @@ export function resolveHitAndApplyDamage(input: HitResolutionInput) {
+   // 지진이 땅속의 구멍파기를, 파도타기가 물속의 다이빙을 실제로 맞혔을 때의 위력 배가.
+   // evadedByCharge가 false인데 defenderHideType이 있다는 건 bypassesHiding 예외로 명중했다는 뜻.
+   c.hitHiddenDefender = !!defenderHideType && !evadedByCharge;
+-  c.hidingBypassMultiplier = c.hitHiddenDefender ? (c.effectiveMove.hidingBypassMultiplier ?? 1) : 1;
++  c.hidingBypassMultiplier = defenderHideType && c.effectiveMove.bypassesHiding?.includes(defenderHideType) ? (c.effectiveMove.hidingBypassMultiplier ?? 1) : 1;
+   defineResolveHit(c);
+   defineEnduranceHelpers(c);
+   defineDamageHelpers(c);
+diff --git a/src/lib/battle/mirroredEffects.ts b/src/lib/battle/mirroredEffects.ts
+index 355f8178..f9acb586 100644
+--- a/src/lib/battle/mirroredEffects.ts
++++ b/src/lib/battle/mirroredEffects.ts
+@@ -9,6 +9,7 @@ import { getAbility, getItem, getMove, getPokemon } from "@/lib/data";
+ import { POKEMON_TYPES } from "@/types/pokemon-type";
+ import { getEffectiveness } from "@/lib/typeEffectiveness";
+ import { isOwnMegaStone } from "@/lib/itemEffects";
++import { isOutOfReach } from "./hitChance";
+ import { abilityOf, refreshMimicryTypes, transformBlocked } from "./state";
+ import { applyMoveStatChanges, applyStageDelta, dropGains, gainsOf, withGains } from "@/lib/statStages";
+ import { dropAccGains, applyMoveAccuracyEvasionChanges, applyMoveCritStageChanges } from "@/lib/accuracyCrit";
+@@ -278,7 +279,7 @@ function eatBerriesAndPayHp(c: MirroredCtx) {
+       consumeItem(f);
+       return result;
+     };
+-    c.teaTime = { self: eat(c.attacker, c.attackerItem), opponent: eat(c.defender, c.defenderItem) };
++    c.teaTime = { self: eat(c.attacker, c.attackerItem), opponent: isOutOfReach(c.attacker, c.attackerAbility, c.defender, c.defenderAbility) ? undefined : eat(c.defender, c.defenderItem) };
+     if (!c.teaTime.self && !c.teaTime.opponent) {
+       c.teaTime = undefined;
+       c.teaTimeFailed = true;
+diff --git a/src/lib/battle/preHitEffects.ts b/src/lib/battle/preHitEffects.ts
+index 751561e1..35eec08b 100644
+--- a/src/lib/battle/preHitEffects.ts
++++ b/src/lib/battle/preHitEffects.ts
+@@ -20,8 +20,8 @@ import { DAMAGE_ROLL_MIN_PERCENT, DAMAGE_ROLL_STEP_COUNT } from "@/lib/damageFor
+ import { WEIGHT_MOVE_FALLBACK_POWER, absoluteWeightPowerValue, computeDamage, shellSideArmCategory, positiveStagesPowerValue, reversalPowerFromHp, targetHpRatioPowerValue, userHpScaledPowerValue, faintedAllyPowerValue, rivalryDamageMultiplier, weightRatioPowerValue } from "@/lib/battlePower";
+ import { applyWeatherBall, solarPowerHalved } from "@/lib/weatherEffects";
+ import { applyFieldPulse, getFieldPowerMultiplier, isMagicBounceReflectable, isOpponentTargetingMove, isPriorityMoveBlockedByField, isStatusBlockedByField, opponentEffectBlockers, targetsFoePokemon } from "@/lib/fieldEffects";
+-import { computeBattleHitChance, toxicNeverMisses } from "./hitChance";
+-import { CONFUSION_SELF_HIT_MOVE, STRUGGLE_MOVE, abilityOf, healFighter, isLastResortLocked, moveRestrictionOf, choiceLockedMoveOf, activeWeather, consumeItem, contraryDelta, contraryMoveFor, releaseStockpileStages, hasSheerForceSecondaryEffect, fighterWeightKg, isFainted, opponentKey, sideOf, statusImmunitiesOf, type BattleFighterState, type BattleState } from "./state";
++import { computeBattleHitChance, isOutOfReach, toxicNeverMisses } from "./hitChance";
++import { CONFUSION_SELF_HIT_MOVE, STRUGGLE_MOVE, abilityOf, healFighter, isSemiInvulnerable, isLastResortLocked, moveRestrictionOf, choiceLockedMoveOf, activeWeather, consumeItem, contraryDelta, contraryMoveFor, releaseStockpileStages, hasSheerForceSecondaryEffect, fighterWeightKg, isFainted, opponentKey, sideOf, statusImmunitiesOf, type BattleFighterState, type BattleState } from "./state";
+ 
+ /** resolvePreHitEffects의 단계 사이에서 공유되는 값 — 한 단계 안에서만 쓰는 변수는 각 단계 함수의 지역 변수다 */
+ interface PreHitCtx {
+@@ -856,6 +856,7 @@ function checkDefenderImmunities(c: PreHitCtx) {
+   // 가루 면역(TryImmunity)은 매직미러(TryHit)보다 뒤라 반사를 막지 않는다(8.3 D3-fix-112 S15). 되돌아간 쪽의 가루 면역은 반사 구간이 다시 판정한다.
+   c.bouncedByMagicMirror = !blockedAtTryHit &&
+     !!c.defenderAbility?.reflectsOpponentStatusMoves &&
++    !isSemiInvulnerable(c.defender) && // 숨어 있으면 되돌리지 않는다(설치기 포함, 8.6 A3)
+     isMagicBounceReflectable(c.move);
+   // 반사되면 반사한 쪽의 대타는 이 기술을 받지 않는다. 받는 쪽(원래 사용자)의 대타·면역은 반사 구간(mirroredEffects)이 다시 판정한다.
+   if (c.bouncedByMagicMirror) {
+@@ -1345,10 +1346,12 @@ function rollHit(c: PreHitCtx) {
+   // 단, 상대를 겨냥하지 않는 기술(칼춤·방어·광합성 등 자기 대상)은 애초에 "빗나갈" 대상이 아니라서
+   // 무적과 무관하게 정상 발동한다(§1 E-1 버그 수정).
+   c.defenderHideType = c.defender.chargingMoveId ? getMove(c.defender.chargingMoveId)?.chargeHideType : undefined;
+-  c.evadedByCharge = !!c.defenderHideType &&
+-    !(c.effectiveMove.bypassesHiding ?? []).includes(c.defenderHideType) &&
++  // 자폭·대폭발·미스트버스트는 쓰는 순간 사용자가 쓰러져 사용자의 노가드가 꺼진다(Showdown useMoveInner의 faint → 무적 판정 순서)
++  const userAbility = c.effectiveMove.selfFaints && !c.effectiveMove.selfFaintsOnlyIfHit ? undefined : c.attackerAbility;
++  c.evadedByCharge = isOutOfReach(c.attacker, userAbility, c.defender, c.defenderAbility) &&
++    !(c.effectiveMove.bypassesHiding ?? []).includes(c.defenderHideType!) &&
+     !toxicNeverMisses(c.attacker, c.effectiveMove) &&
+-    isOpponentTargetingMove(c.effectiveMove);
++    targetsFoePokemon(c.effectiveMove, c.attacker);
+ 
+   // 대검돌격: 방어측이 이 상태면(직전에 대검돌격을 쓴 뒤 아직 다음 행동 전) 그를 겨냥한
+   // 기술의 명중 굴림을 건너뛴다(반드시 명중). 무적(evadedByCharge)은 그대로 존중한다.
+@@ -1378,13 +1381,6 @@ function rollHit(c: PreHitCtx) {
+     c.defender.activeProtect = undefined;
+     c.defender.protectStreak = 0;
+   }
+-  // 록온(트랙 M6): 걸어둔 다음 행동 한 번으로 소모된다
+-  if (hasVolatile(c.attacker.volatile, "lockOn") && !c.effectiveMove.inflictsVolatile?.some((v) => v.volatile === "lockOn")) {
+-    const active = { ...c.attacker.volatile.active };
+-    delete active.lockOn;
+-    c.attacker.volatile = { active };
+-  }
+-
+   // 철제광선: "사용하는 순간" 명중·빗나감과 무관하게 사용자가 최대 HP의 절반을 잃는다(E-3).
+   c.selfDamageOnUse = 0;
+   c.selfDamageHpLost = 0;
+diff --git a/src/lib/battle/resolveAction.ts b/src/lib/battle/resolveAction.ts
+index fac60c7b..9c1a9243 100644
+--- a/src/lib/battle/resolveAction.ts
++++ b/src/lib/battle/resolveAction.ts
+@@ -8,6 +8,7 @@ import { applyFlingEffect } from "./fling";
+ import { applyStageDelta } from "@/lib/statStages";
+ import { isOpponentTargetingMove, type OpponentEffectBlockers } from "@/lib/fieldEffects";
+ import { getHpThresholdBerryHeal } from "@/lib/itemEffects";
++import { isOutOfReach } from "./hitChance";
+ import { applyBattleBond, applyColorChange, GRAVITY_DURATION, MAGIC_ROOM_DURATION, MAGNET_RISE_DURATION, SCREEN_DURATION, TAILWIND_DURATION, TRICK_ROOM_DURATION, WONDER_ROOM_DURATION, WEATHER_DURATION, refreshMimicryTypes, activeWeather, applyForecastForm, consumeItem, contraryDelta, hasLivingReserve, isFainted, isForcedSwitchBlocked, sideOf, type BattleState } from "./state";
+ import { hasVolatile } from "@/lib/volatileConditions";
+ import { isTrappedFromSwitching } from "./switching";
+@@ -480,7 +481,7 @@ function applyFieldMoves(c: ActionCtx) {
+   if (c.effectiveMove.setsPerishSong) {
+     const attackerEligible = c.attacker.perishCount === undefined && !c.attackerAbility?.blocksSound;
+     const defenderEligible =
+-      c.defender.perishCount === undefined && !c.defenderAbility?.blocksSound && c.defender.chargingMoveId === undefined;
++      c.defender.perishCount === undefined && !c.defenderAbility?.blocksSound && !isOutOfReach(c.attacker, c.attackerAbility, c.defender, c.defenderAbility);
+     if (!attackerEligible && !defenderEligible) {
+       c.perishSongFailed = true;
+     } else {
+diff --git a/src/lib/battle/switching.ts b/src/lib/battle/switching.ts
+index 241193e4..ddde6cc1 100644
+--- a/src/lib/battle/switching.ts
++++ b/src/lib/battle/switching.ts
+@@ -631,7 +631,7 @@ export function performSwitch(
+   // shortcut: 더블 확장 시 헤롱헤롱·속박의 원천(source) 저장이 필요하다.
+   {
+     const opp = state[opponentKey(key)];
+-    const LEFT_WITH_SOURCE = ["octolock", "jawLock", "meanLook", "attract", "bound"] as const;
++    const LEFT_WITH_SOURCE = ["octolock", "jawLock", "meanLook", "attract", "bound", "lockOn"] as const;
+     if (LEFT_WITH_SOURCE.some((v) => hasVolatile(opp.volatile, v))) {
+       const next = { ...opp.volatile.active };
+       for (const v of LEFT_WITH_SOURCE) delete next[v];
+diff --git a/src/lib/volatileConditions.ts b/src/lib/volatileConditions.ts
+index 220d1675..bf3dcd1f 100644
+--- a/src/lib/volatileConditions.ts
++++ b/src/lib/volatileConditions.ts
+@@ -58,12 +58,11 @@ function defaultDuration(volatile: VolatileCondition, random: () => number): num
+     volatile === "torment" ||
+     volatile === "imprison" ||
+     volatile === "meanLook" ||
+-    volatile === "lockOn" ||
+     volatile === "noRetreat"
+   ) {
+     return PERSISTENT_UNTIL_BATTLE_END;
+   }
+-  if (volatile === "healBlock" || volatile === "throatChop") return 2;
++  if (volatile === "healBlock" || volatile === "throatChop" || volatile === "lockOn") return 2;
+   if (volatile === "taunt") return TAUNT_DURATION;
+   if (volatile === "disable") return DISABLE_DURATION;
+   if (volatile === "encore") return ENCORE_DURATION;

@@ -723,7 +723,7 @@ function defineAbilityHitEffect(c: HitCtx) {
       ev.damageToAttacker = (ev.damageToAttacker ?? 0) + amount;
       evAny = true;
     }
-    if (trigger.selfStatChanges) {
+    if (trigger.selfStatChanges && !isFainted(c.defender)) {
       for (const change of trigger.selfStatChanges) {
         const before = c.defender.stages[change.stat];
         c.defender.stages = applyStageDelta(c.defender.stages, change.stat, contraryDelta(c.defender, change.delta));
@@ -996,7 +996,8 @@ function resolveMainHit(c: HitCtx) {
     // 흡수·무효는 상성 0으로 들어온다. 대타·탈로 피해가 0이어도 잃는다. 단타 전용 — 다단히트·고정 피해 분기에는 넣지 않는다(8.3 D3-fix-63).
     const loseType = c.effectiveMove.losesTypeAfterUse;
     if (loseType && c.typeEffectiveness !== 0 && c.attacker.types.includes(loseType)) {
-      c.attacker.types = c.attacker.types.filter((t) => t !== loseType);
+      c.attacker.types = c.attacker.types.filter((t) => t !== loseType && t !== c.attacker.addedType); // Showdown setType은 추가 타입도 지운다
+      c.attacker.addedType = undefined;
       c.lostTypeAfterUse = loseType;
     }
     triggerHitReactions(c, c.damage);
@@ -1045,7 +1046,7 @@ function resolveCountersAndFollowUp(c: HitCtx) {
 
   // 떨어뜨리기(cancelsTargetCharge, E-1): 공중날기 등으로 무적인 상대에게 명중하면 그 차징을 캔슬.
 
-  if (c.effectiveMove.cancelsTargetCharge && c.defender.chargingMoveId && c.damage > 0) {
+  if (c.effectiveMove.cancelsTargetCharge && c.defender.chargingMoveId && getMove(c.defender.chargingMoveId)?.chargeHideType === "sky" && c.damage > 0) {
     c.canceledTargetChargeMoveName = getMove(c.defender.chargingMoveId)?.name;
     c.defender.chargingMoveId = undefined;
   }
@@ -1135,11 +1136,11 @@ function redCardDragsAttacker(c: HitCtx): boolean {
 
 function applyRecoilAndDrain(c: HitCtx) {
 
-  // 발버둥 반동: 필중이라 항상 이 지점까지 오고, 명중/기절 여부와 무관하게 사용자가
-  // 최대 HP의 1/4만큼 반동 데미지를 입는다 (상대 데미지와는 별개 계산).
+  // 발버둥 반동(Showdown struggleRecoil): 사용자가 최대 HP의 1/4(반올림)을 입는다(상대 데미지와는 별개 계산).
+  // 방어류에 막히면 없고, 접촉 반응(까칠한피부 등)으로 먼저 쓰러졌으면 주지 않는다(8.6 A1).
   c.selfDamage = 0;
-  if (c.move.id === STRUGGLE_MOVE.id) {
-    c.selfDamage = Math.floor(c.attacker.maxHp / 4);
+  if (c.move.id === STRUGGLE_MOVE.id && !c.blockedByProtect && !isFainted(c.attacker)) {
+    c.selfDamage = Math.round(c.attacker.maxHp / 4);
     c.attacker.currentHp = Math.max(0, c.attacker.currentHp - c.selfDamage);
   }
 
@@ -1366,7 +1367,7 @@ export function resolveHitAndApplyDamage(input: HitResolutionInput) {
   // 지진이 땅속의 구멍파기를, 파도타기가 물속의 다이빙을 실제로 맞혔을 때의 위력 배가.
   // evadedByCharge가 false인데 defenderHideType이 있다는 건 bypassesHiding 예외로 명중했다는 뜻.
   c.hitHiddenDefender = !!defenderHideType && !evadedByCharge;
-  c.hidingBypassMultiplier = c.hitHiddenDefender ? (c.effectiveMove.hidingBypassMultiplier ?? 1) : 1;
+  c.hidingBypassMultiplier = defenderHideType && c.effectiveMove.bypassesHiding?.includes(defenderHideType) ? (c.effectiveMove.hidingBypassMultiplier ?? 1) : 1;
   defineResolveHit(c);
   defineEnduranceHelpers(c);
   defineDamageHelpers(c);

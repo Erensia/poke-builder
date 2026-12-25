@@ -6,8 +6,9 @@ import { BATTLE_STAT_KEYS } from "@/types/battleStats";
 import { getAbility, getItem, getMove } from "@/lib/data";
 import { applyFlingEffect } from "./fling";
 import { applyStageDelta } from "@/lib/statStages";
-import { isOpponentTargetingMove, type OpponentEffectBlockers } from "@/lib/fieldEffects";
+import { isOpponentTargetingMove, targetsFoePokemon, type OpponentEffectBlockers } from "@/lib/fieldEffects";
 import { getHpThresholdBerryHeal } from "@/lib/itemEffects";
+import { isOutOfReach } from "./hitChance";
 import { applyBattleBond, applyColorChange, GRAVITY_DURATION, MAGIC_ROOM_DURATION, MAGNET_RISE_DURATION, SCREEN_DURATION, TAILWIND_DURATION, TRICK_ROOM_DURATION, WONDER_ROOM_DURATION, WEATHER_DURATION, refreshMimicryTypes, activeWeather, applyForecastForm, consumeItem, contraryDelta, hasLivingReserve, isFainted, isForcedSwitchBlocked, sideOf, type BattleState } from "./state";
 import { hasVolatile } from "@/lib/volatileConditions";
 import { isTrappedFromSwitching } from "./switching";
@@ -90,6 +91,7 @@ interface ActionCtx {
   protectContactPenaltyMoveName: string | undefined;
   brokeProtectMoveName: string | undefined;
   protectContactDamage: number;
+  protectContactLines: string[] | undefined;
   protectContactInflictedStatus: StatusCondition | null | undefined;
   abilityDamageAbilityName: string | undefined;
   abilityDamageToAttacker: number;
@@ -168,14 +170,12 @@ interface ActionCtx {
   selfStatsAtMax: BattleStatKey[];
   selfStatDrops: { stat: BattleStatKey | AccuracyEvasionKey; delta: number; }[];
   reflectedStatDropAbilityName: string | undefined;
-  reflectedStatDrops: { stat: BattleStatKey; delta: number; }[];
+  reflectedStatDrops: { stat: BattleStatKey | AccuracyEvasionKey; delta: number; }[];
   targetStatChanged: boolean;
   targetMirrorArmor: boolean;
   dropReactionRises: DropReactionRise[];
   restoredStatsSelfItemName: string | undefined;
   restoredStatsOpponentItemName: string | undefined;
-  opportunistCopiedStats: { stat: BattleStatKey; delta: number; }[] | undefined;
-  opportunistAbilityName: string | undefined;
   opponentStatDrops: { stat: BattleStatKey | AccuracyEvasionKey; delta: number; }[];
   invertedTargetStages: boolean;
   addedTypeToTarget: "노말" | "불꽃" | "물" | "풀" | "전기" | "얼음" | "격투" | "독" | "땅" | "비행" | "에스퍼" | "벌레" | "바위" | "고스트" | "드래곤" | "악" | "강철" | "페어리" | undefined;
@@ -228,6 +228,8 @@ interface ActionCtx {
   swappedStagesMoveName: string | undefined;
   protectSucceeded: boolean;
   protectFailed: boolean;
+  effectFailed: boolean | undefined;
+  protectIdle?: boolean;
   protectStanceEntered: boolean;
   fieldSetFailed: boolean;
   stealthRockSetForSide: FighterKey | undefined;
@@ -334,8 +336,6 @@ function resolveMirroredPhase(c: ActionCtx) {
   c.dropReactionRises = mirrorResult.dropReactionRises;
   c.restoredStatsSelfItemName = mirrorResult.restoredStatsSelfItemName;
   c.restoredStatsOpponentItemName = mirrorResult.restoredStatsOpponentItemName;
-  c.opportunistCopiedStats = mirrorResult.opportunistCopiedStats;
-  c.opportunistAbilityName = mirrorResult.opportunistAbilityName;
   c.opponentStatDrops = mirrorResult.opponentStatDrops;
   c.invertedTargetStages = mirrorResult.invertedTargetStages;
   c.addedTypeToTarget = mirrorResult.addedTypeToTarget;
@@ -388,6 +388,8 @@ function resolveMirroredPhase(c: ActionCtx) {
   c.swappedStagesMoveName = mirrorResult.swappedStagesMoveName;
   c.protectSucceeded = mirrorResult.protectSucceeded;
   c.protectFailed = mirrorResult.protectFailed;
+  c.protectIdle = mirrorResult.protectIdle;
+  c.effectFailed = mirrorResult.effectFailed;
   c.protectStanceEntered = mirrorResult.protectStanceEntered;
   c.fieldSetFailed = mirrorResult.fieldSetFailed;
   c.stealthRockSetForSide = mirrorResult.stealthRockSetForSide;
@@ -480,7 +482,7 @@ function applyFieldMoves(c: ActionCtx) {
   if (c.effectiveMove.setsPerishSong) {
     const attackerEligible = c.attacker.perishCount === undefined && !c.attackerAbility?.blocksSound;
     const defenderEligible =
-      c.defender.perishCount === undefined && !c.defenderAbility?.blocksSound && c.defender.chargingMoveId === undefined;
+      c.defender.perishCount === undefined && !c.defenderAbility?.blocksSound && !isOutOfReach(c.attacker, c.attackerAbility, c.defender, c.defenderAbility);
     if (!attackerEligible && !defenderEligible) {
       c.perishSongFailed = true;
     } else {
@@ -961,6 +963,8 @@ function collectResult(c: ActionCtx) {
     triggeredDestinyBond: c.destinyBondTriggered || undefined,
     protectSucceeded: c.protectSucceeded,
     protectFailed: c.protectFailed,
+    protectIdle: c.protectIdle,
+    effectFailed: c.effectFailed || undefined,
     selfStatRises: c.selfStatRises.length || c.pre.chargeStatRises.length ? [...c.pre.chargeStatRises, ...c.selfStatRises] : undefined,
     selfStatsAtMax: c.selfStatsAtMax.length ? c.selfStatsAtMax : undefined,
     selfStatDrops: c.selfStatDrops.length ? c.selfStatDrops : undefined,
@@ -969,6 +973,7 @@ function collectResult(c: ActionCtx) {
     protectContactPenaltyMoveName: c.protectContactPenaltyMoveName,
     brokeProtectMoveName: c.brokeProtectMoveName,
     protectContactDamage: c.protectContactDamage || undefined,
+    protectContactLines: c.protectContactLines,
     followUpHitDamage: c.followUpHitDamage || undefined,
     pressureExtraPpAbilityName: c.pressureExtraPpAbilityName,
     statusCureBerryItemName: c.statusCureBerryItemName,
@@ -999,12 +1004,13 @@ function collectResult(c: ActionCtx) {
     abilityAbsorbedMoveType: c.abilityAbsorbedMoveType ?? c.bounceUserBlock?.absorbedMoveType,
     abilityAbsorbAbilityName: c.abilityAbsorbAbilityName ?? c.bounceUserBlock?.absorbAbilityName,
     // 매직미러 반사 중 원래 사용자의 방음·방탄·황금몸이 막았으면 그 특성 이름을 같은 필드에 싣는다(반사 줄은 방어측=사용자인 사본으로 그려진다, 8.3 D3-fix-45 Q1).
-    soundproofBlockedByAbilityName: c.soundproofBlockedByAbilityName ?? c.bounceUserBlock?.soundproofAbilityName,
+    soundproofBlockedByAbilityName: (targetsFoePokemon(c.effectiveMove, c.attacker) ? c.soundproofBlockedByAbilityName : undefined) ?? c.bounceUserBlock?.soundproofAbilityName,
     bulletproofBlockedByAbilityName: c.bulletproofBlockedByAbilityName ?? c.bounceUserBlock?.bulletproofAbilityName,
     mentalMoveBlockedByAbilityName: c.mentalMoveBlockedByAbilityName,
     // 황금몸은 명중 굴림과 무관하게 판정되므로, 실제로 빗나간 경우(§4-5)와 구분하려면
     // 여기서 hit까지 확인해야 한다 — 그래야 "빗나갔다"와 "막혔다"가 서로 다른 로그로 나뉜다.
-    goodAsGoldBlockedByAbilityName: (c.blockedByGoodAsGold && c.hit ? c.defenderAbility?.name : undefined) ?? c.bounceUserBlock?.goldBodyAbilityName,
+    // 칼춤·방어·설치기처럼 상대를 겨냥하지 않는 변화기는 황금몸과 무관하다(문구도, 다음 턴 2배 조건도 — 8.6 A8 R2).
+    goodAsGoldBlockedByAbilityName: (c.blockedByGoodAsGold && c.hit && targetsFoePokemon(c.effectiveMove, c.attacker) ? c.defenderAbility?.name : undefined) ?? c.bounceUserBlock?.goldBodyAbilityName,
     invertedTargetStages: c.invertedTargetStages || undefined,
     addedTypeToTarget: c.addedTypeToTarget,
     targetMoveTypeOverride: c.targetMoveTypeOverride,
@@ -1039,8 +1045,6 @@ function collectResult(c: ActionCtx) {
     changedOwnTypeAbilityName: c.changedOwnTypeAbilityName,
     ateGemItemName: c.ateGemItemName,
     balloonPoppedItemName: c.balloonPoppedItemName,
-    opportunistCopiedStats: c.opportunistCopiedStats,
-    opportunistAbilityName: c.opportunistAbilityName,
     electromorphosisEmpoweredAbilityName: c.electromorphosisEmpoweredAbilityName,
     fickleBeamEmpowered: c.fickleBeamEmpowered || undefined,
     tidyUpDone: c.tidyUpDone || undefined,
@@ -1141,6 +1145,7 @@ export function resolveAction(
   c.protectContactPenaltyMoveName = c.pre.protectContactPenaltyMoveName;
   c.brokeProtectMoveName = c.pre.brokeProtectMoveName;
   c.protectContactDamage = c.pre.protectContactDamage;
+  c.protectContactLines = c.pre.protectContactLines;
   c.protectContactInflictedStatus = c.pre.protectContactInflictedStatus;
   let { unseenFistPiercing, abilityOffenseMultiplier, statOffenseMultiplier, abilityDefenseMultiplier, finalDefenseMultiplier, stabMultiplier, ownMoveTypeBoostMultiplier, rivalryMultiplier, gemMultiplier, hitChance, perHitChance, defenderHideType, evadedByCharge } = c.pre;
 

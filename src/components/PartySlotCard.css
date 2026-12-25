@@ -403,6 +403,11 @@
     padding-right: 5.4rem;
   }
 
+  /* 긴 이름 + 태그(종 중복·메가)가 카드를 화면 밖으로 밀지 않게 태그를 다음 줄로 내린다(8.6 B1) */
+  .party-slot-name {
+    flex-wrap: wrap;
+  }
+
   /* ver.1.6 §4-3 — 배틀타워 편성 펼침 카드는 코너 아이콘이 3개(✕·💾·🔀)라 더 넓게 비운다 */
   .party-slot-main-has-swap {
     padding-right: 8rem;
@@ -425,4 +430,8 @@
     position: absolute;
     inset: -4px -3px;
   }
+}
+
+.party-slot-dup-tag {
+  background: var(--danger-strong);
 }

@@ -13,6 +13,8 @@ import "./PartySlotCard.css";
 interface PartySlotCardProps {
   index: number;
   slot: PartySlot | null;
+  /** 다른 슬롯과 종(도감 번호)이 겹치면 true — 이름 옆에 "종 중복" 태그(8.6 B1) */
+  duplicate: boolean;
   onPickPokemon: () => void;
   onClearPokemon: () => void;
   onPickMove: (moveIndex: 0 | 1 | 2 | 3) => void;
@@ -55,6 +57,7 @@ interface PartySlotCardProps {
 export function PartySlotCard({
   index,
   slot,
+  duplicate,
   onPickPokemon,
   onClearPokemon,
   onPickMove,
@@ -174,6 +177,7 @@ export function PartySlotCard({
           <span className="party-slot-name">
             {pokemon.name}
             {form.mega && <span className="party-slot-mega-tag">{megaBadgeLabel(form.mega)}</span>}
+            {duplicate && <span className="party-slot-mega-tag party-slot-dup-tag">종 중복</span>}
           </span>
           <span className="party-slot-types">
             {form.types.map((t) => (

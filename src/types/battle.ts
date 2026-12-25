@@ -272,7 +272,7 @@ export interface ActionLogEntry {
    * 0(면역 등)이면 반동도 자연히 0.
    */
   recoilDamage: number;
-  /** 이 행동 직후 발동한 도구 문구(약점보험·흉내허브) — 화면이 행동 줄 뒤에 그대로 찍는다 */
+  /** 이 행동 직후 발동한 도구·편승 문구(약점보험·흉내허브·편승) — 화면이 행동 줄 뒤에 그대로 찍는다 */
   itemTriggerLines?: string[];
   /** 기합의띠·기합의머리띠 덕분에 기절할 데미지를 버티고 HP 1로 남았으면 그 도구 이름 */
   enduredItemName?: string;
@@ -442,8 +442,14 @@ export interface ActionLogEntry {
   protectStanceEntered?: boolean;
   /** 방어류(방어/판별/버티기/킹실드) 기술이 이번에 성공적으로 발동했으면 true (상대의 자신을 겨냥한 공격을 실제로 막음) */
   protectSucceeded?: boolean;
-  /** 방어류 기술을 썼지만 실패했으면 true (연속 사용 확률 판정 실패, 또는 상대가 막을 것을 안 냄). streak는 0으로 리셋됨 */
+  /** 방어류 기술을 썼지만 실패했으면 true (연속 사용 확률 판정 실패, 또는 상대가 막을 것을 안 냄). 굴림에 실패했을 때는 streak가 0으로 리셋됨 */
   protectFailed?: boolean;
+  /** 태세에는 들어갔지만 상대가 막을 게 없는 기술을 냈다. 문구는 protectFailed 그대로, 다음 턴 2배(actionFailed)에서는 성공이다 */
+  protectIdle?: boolean;
+  /** 아무것도 바꾸지 못한 변화기(이미 걸린 상태·랭크 한계·특성에 막힌 하락 등). 다음 턴 2배에서 실패로 센다(8.6 A10) */
+  effectFailed?: boolean;
+  /** 앞서 나온 기술이 없는 흉내쟁이 — 문구는 실패지만 다음 턴 2배에서는 실패가 아니다(Showdown NOT_FAIL, 8.6 A10) */
+  nothingToCopy?: boolean;
   /**
    * 이 기술로 사용자 자신의 랭크가 실제로 오른 것(칼춤 등). 렌더에서 "OO의 X가 (크게) 올라갔다!"
    * 명중률/회피율(똬리틀기·작아지기 등)도 같은 포맷으로 담는다(2.3 B3 — 기존엔 5스탯만 수집해
@@ -483,7 +489,7 @@ export interface ActionLogEntry {
   /** 미러아머(reflectsOpponentStatDrops)가 이번 기술의 상대 랭크다운을 시전자에게 되받아쳤으면 그 특성 이름 */
   reflectedStatDropAbilityName?: string;
   /** reflectedStatDropAbilityName이 되돌린 랭크다운(시전자에게 적용된 것) — stat·폭(양수) */
-  reflectedStatDrops?: { stat: BattleStatKey; delta: number }[];
+  reflectedStatDrops?: { stat: BattleStatKey | AccuracyEvasionKey; delta: number }[];
   /** 무릎차기 등 crashFraction 기술이 빗나가거나/막히거나/무효화돼 사용자가 입은 반동 데미지 */
   crashDamage?: number;
   /** 철제광선 등 selfDamageFractionOnUse 기술이 "사용하는 순간" 사용자가 입은 데미지 */
@@ -508,6 +514,8 @@ export interface ActionLogEntry {
   brokeProtectMoveName?: string;
   /** 니들가드가 접촉기를 막아 공격측이 입은 데미지(currentHp에 이미 반영됨) */
   protectContactDamage?: number;
+  /** 킹실드가 접촉기를 막아 공격측 랭크를 내린 결과 문구(방지·반사·오기·승기 포함, 8.6 A6) — 엔진이 완성된 문장을 준다 */
+  protectContactLines?: string[];
   /** 부자유친 추가타로 낸 데미지(총 damage에 이미 합산돼 있음 — 몇 대인지 구분용) */
   followUpHitDamage?: number;
   /** 프레셔로 인해 이번 기술의 PP가 추가로 더 깎였으면 그 특성 이름 */
@@ -682,10 +690,6 @@ export interface ActionLogEntry {
    * "왜 같이 쓰러졌는지" 전용 문구를 보여줄 수 있게 별도 플래그로 남긴다.
    */
   triggeredDestinyBond?: boolean;
-  /** 편승 — 상대가 이번 기술로 올린 랭크를 그대로 복사해 자신도 올렸으면 그 목록 */
-  opportunistCopiedStats?: { stat: BattleStatKey; delta: number }[];
-  /** opportunistCopiedStats를 발동시킨 특성 이름 */
-  opportunistAbilityName?: string;
   /** 전기로바꾸기 — 충전 상태라 이번 전기 기술의 위력이 2배가 됐으면 그 특성 이름 */
   electromorphosisEmpoweredAbilityName?: string;
   /** 변덕레이저 — 확률 발동으로 위력이 2배가 됐으면 true */

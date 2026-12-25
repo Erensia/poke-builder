@@ -1,6 +1,9 @@
 import { computeTurnOrderSpeed, itemsSuppressedByRoom } from "./turnOrderInputs";
 import { electroBallPowerFromSpeeds, gyroBallPowerFromSpeeds } from "@/lib/battlePower";
 import { isGrounded } from "./grounding";
+import { applyOpponentStatDrop } from "./switching";
+import { eunNeun, iGa } from "@/lib/josa";
+import { STAT_LABELS } from "@/lib/statLabels";
 import { type ChargeHideType, type Move } from "@/types/move";
 import { type Ability } from "@/types/ability";
 import { type Item } from "@/types/item";
@@ -20,8 +23,8 @@ import { DAMAGE_ROLL_MIN_PERCENT, DAMAGE_ROLL_STEP_COUNT } from "@/lib/damageFor
 import { WEIGHT_MOVE_FALLBACK_POWER, absoluteWeightPowerValue, computeDamage, shellSideArmCategory, positiveStagesPowerValue, reversalPowerFromHp, targetHpRatioPowerValue, userHpScaledPowerValue, faintedAllyPowerValue, rivalryDamageMultiplier, weightRatioPowerValue } from "@/lib/battlePower";
 import { applyWeatherBall, solarPowerHalved } from "@/lib/weatherEffects";
 import { applyFieldPulse, getFieldPowerMultiplier, isMagicBounceReflectable, isOpponentTargetingMove, isPriorityMoveBlockedByField, isStatusBlockedByField, opponentEffectBlockers, targetsFoePokemon } from "@/lib/fieldEffects";
-import { computeBattleHitChance, toxicNeverMisses } from "./hitChance";
-import { CONFUSION_SELF_HIT_MOVE, STRUGGLE_MOVE, abilityOf, healFighter, isLastResortLocked, moveRestrictionOf, choiceLockedMoveOf, activeWeather, consumeItem, contraryDelta, contraryMoveFor, releaseStockpileStages, hasSheerForceSecondaryEffect, fighterWeightKg, isFainted, opponentKey, sideOf, statusImmunitiesOf, type BattleFighterState, type BattleState } from "./state";
+import { computeBattleHitChance, isOutOfReach, toxicNeverMisses } from "./hitChance";
+import { CONFUSION_SELF_HIT_MOVE, STRUGGLE_MOVE, abilityOf, healFighter, isSemiInvulnerable, isLastResortLocked, isLastToAct, moveRestrictionOf, choiceLockedMoveOf, activeWeather, consumeItem, contraryDelta, contraryMoveFor, releaseStockpileStages, hasSheerForceSecondaryEffect, fighterWeightKg, isFainted, opponentKey, sideOf, statusImmunitiesOf, type BattleFighterState, type BattleState } from "./state";
 
 /** resolvePreHitEffects의 단계 사이에서 공유되는 값 — 한 단계 안에서만 쓰는 변수는 각 단계 함수의 지역 변수다 */
 interface PreHitCtx {
@@ -127,6 +130,7 @@ interface PreHitCtx {
   protectContactPenaltyMoveName: string | undefined;
   brokeProtectMoveName: string | undefined;
   protectContactDamage: number;
+  protectContactLines: string[] | undefined;
   protectContactInflictedStatus: StatusConditionState["condition"] | undefined;
 }
 
@@ -435,7 +439,7 @@ function checkActionBlockers(c: PreHitCtx) {
 
   // 1-1) 불사르기·열사의대지·플레어드라이브 등 "사용 직전 사용자의 얼음 상태를 치유한다" 기술은
   // 매턴 해제 확률 판정 없이 무조건 먼저 해동된 뒤 기술이 정상적으로 나간다.
-  if (c.attacker.status.condition === "freeze" && c.move.thawsUserOnUse) {
+  if (c.attacker.status.condition === "freeze" && c.move.thawsUserOnUse && (!c.move.losesTypeAfterUse || c.attacker.types.includes(c.move.losesTypeAfterUse))) {
     c.attacker.status = { ...NO_STATUS_CONDITION };
     c.selfCuredStatus = "freeze";
   } else if (c.move.usageCondition === "sleep-only" && c.attacker.status.condition === "sleep") {
@@ -581,7 +585,8 @@ function checkActionBlockers(c: PreHitCtx) {
   }
 
   if (!preparing && isPriorityMoveBlockedByField(c.state.field, effectivePriorityForBlock, c.move, isGrounded(c.state, c.defender, c.defenderAbility))) {
-    return { value: c.blocked("psychicFieldPriority") };
+    applyProtean(c, c.move); // 사이코필드(TryHit)는 PrepareHit 뒤다
+    return { value: c.blocked("psychicFieldPriority", 0, { changedOwnTypeTo: c.changedOwnTypeTo, changedOwnTypeAbilityName: c.changedOwnTypeAbilityName }) };
   }
 }
 
@@ -634,7 +639,10 @@ function startCharge(c: PreHitCtx) {
       if (r) return r;
     } else {
       c.attacker.chargingMoveId = c.move.id;
+      applyProtean(c, c.move); // 준비 턴에 발동한다(Showdown twoturnmove의 PrepareHit)
       return { value: {
+        changedOwnTypeTo: c.changedOwnTypeTo,
+        changedOwnTypeAbilityName: c.changedOwnTypeAbilityName,
         actor: c.actorKey,
         actorPokemonId: c.actorPokemonId,
         defenderPokemonId: c.defenderPokemonId,
@@ -698,7 +706,7 @@ function handleChargeAndCopyMoves(c: PreHitCtx) {
 
   if (c.move.callsLastMoveInBattle) {
     const copied = c.previousMoveUsedId ? getMove(c.previousMoveUsedId) : undefined;
-    if (!copied || !isCopyableMove(copied)) return { value: c.blocked("usageCondition") };
+    if (!copied || !isCopyableMove(copied)) return { value: c.blocked("usageCondition", 0, { nothingToCopy: !copied || undefined }) };
     c.copycatCalledMoveName = copied.name;
     payPressure(c, c.move.id, copied); // 프레셔는 호출된 기술의 대상으로 판정하고 흉내쟁이 슬롯에서 뺀다(8.3 D3-fix-50)
     c.move = copied;
@@ -732,6 +740,7 @@ function handleChargeAndCopyMoves(c: PreHitCtx) {
   // 6.3 B2 미래예지: 데미지 없이 상대 편에 공격을 예약한다(이미 예약돼 있으면 실패). 2턴 뒤 턴 종료에 finishTurn이 때린다.
   if (c.move.delayedAttackTurns) {
     const side = sideOf(c.state, c.defenderKey);
+    recordMoveUse(c, c.move); // 예약 턴도 메트로놈 연속 기록에 남는다(Showdown TryMove, 8.6 A2)
     const failed = !!side.futureSight;
     if (!failed) {
       side.futureSight = { turnsRemaining: c.move.delayedAttackTurns + 1, move: c.move, sourceIndex: sideOf(c.state, c.actorKey).activeIndex };
@@ -855,6 +864,7 @@ function checkDefenderImmunities(c: PreHitCtx) {
   // 가루 면역(TryImmunity)은 매직미러(TryHit)보다 뒤라 반사를 막지 않는다(8.3 D3-fix-112 S15). 되돌아간 쪽의 가루 면역은 반사 구간이 다시 판정한다.
   c.bouncedByMagicMirror = !blockedAtTryHit &&
     !!c.defenderAbility?.reflectsOpponentStatusMoves &&
+    !isSemiInvulnerable(c.defender) && // 숨어 있으면 되돌리지 않는다(설치기 포함, 8.6 A3)
     isMagicBounceReflectable(c.move);
   // 반사되면 반사한 쪽의 대타는 이 기술을 받지 않는다. 받는 쪽(원래 사용자)의 대타·면역은 반사 구간(mirroredEffects)이 다시 판정한다.
   if (c.bouncedByMagicMirror) {
@@ -1216,9 +1226,11 @@ function applyConditionalPower(c: PreHitCtx) {
 function recordMoveUse(c: PreHitCtx, move: Move) {
 
   // 메트로놈(연속 같은 기술 위력 증가)용 스트릭 갱신 — 여기까지 왔다는 건 앞의 모든 행동방해
-  // 판정(상태이상/풀죽음/반동/혼란/차지 등)을 통과해서 실제로 이 기술을 쓴다는 뜻이라, 명중 여부와
-  // 무관하게 여기서 갱신한다(본가 규칙 — 빗나가도 스트릭은 유지되고, 다른 기술을 쓰면 끊긴다).
-  c.attacker.lastMoveStreak = c.attacker.streakMoveId === move.id ? (c.attacker.lastMoveStreak ?? 1) + 1 : 1;
+  // 판정(상태이상/풀죽음/반동/혼란/차지 등)을 통과해서 실제로 이 기술을 쓴다는 뜻이다. 다른 기술을 쓰거나 직전 행동이
+  // 성공이 아니면(streakBroken: 빗나감·방어·무효·행동불능 등) 끊기고, 2턴 기술의 공격 턴은 직전 결과와 상관없이 이어진다(8.6 A2).
+  const same = c.attacker.streakMoveId === move.id;
+  const releasing = c.releasingCharge;
+  c.attacker.lastMoveStreak = same && (releasing || !c.attacker.streakBroken) ? (c.attacker.lastMoveStreak ?? 1) + 1 : releasing ? 2 : 1;
   c.attacker.streakMoveId = move.id;
   if (move.id !== STRUGGLE_MOVE.id) c.state.lastMoveUsedId = move.id;
 
@@ -1243,6 +1255,26 @@ function recordChosenMove(c: PreHitCtx) {
   }
 }
 
+/** 변환자재·리베로(Showdown onPrepareHit): 지금 타입이 그 타입 하나뿐이면 바뀌는 것이 없어 1회를 쓰지 않는다. 바뀌면 추가 타입(숲의저주·핼러윈)도 지운다(setType) */
+function applyProtean(c: PreHitCtx, move: Move) {
+  const type = move.type;
+  if (!c.attackerAbility?.changesUserTypeToMoveType || !type || c.attacker.proteanActivatedSinceSwitchIn) return;
+  if (c.attacker.types.length === 1 && c.attacker.types[0] === type) return;
+  c.attacker.types = [type];
+  c.attacker.addedType = undefined;
+  c.attacker.proteanActivatedSinceSwitchIn = true;
+  c.changedOwnTypeTo = type;
+  c.changedOwnTypeAbilityName = c.attackerAbility.name;
+}
+
+/** Showdown에서 PrepareHit 이벤트보다 앞(기술의 onTry·onPrepareHit)에서 실패하는데 엔진은 뒤에서 판정하는 기술 — 변환자재·리베로가 발동하지 않는다 */
+function failsBeforePrepareHit(c: PreHitCtx): boolean {
+  const m = c.effectiveMove;
+  if (m.restSleep && (c.attacker.status.condition === "sleep" || c.attacker.currentHp >= c.attacker.maxHp)) return true;
+  if (m.counters && !c.attacker.damageTakenThisTurn?.[m.counters]) return true;
+  return !!m.protectEffect && m.protectEffect !== "destinyBond" && isLastToAct(c);
+}
+
 function recordUsageEffects(c: PreHitCtx) {
   recordMoveUse(c, c.effectiveMove);
 
@@ -1263,25 +1295,8 @@ function recordUsageEffects(c: PreHitCtx) {
     releaseStockpileStages(c.attacker);
   }
 
-  // 변환자재/리베로: 여기까지 왔다는 건 상태이상·행동방해를 뚫고 실제로 이 기술을 쓴다는 뜻이라,
-  // 명중 여부와 무관하게 자신의 타입이 이 기술의 타입으로 바뀐다(사용자 확인 — 실제로 타입이
-  // 바뀌어서 이후 턴 방어에도 반영된다). **발동은 이번 등장 스탠스에서 1회뿐(본가 9세대)** —
-  // 첫 기술 이후엔 다른 타입 기술을 써도 안 바뀌고, 교체로 물러났다 다시 나오면 다시 1회 가능.
-  // attacker.types를 그 자리에서 통째로 갈아치우는 것뿐이라 이후 이 값을 읽는 모든 곳(이번 턴의
-  // 자속 판정은 물론, 다음 턴 이 포켓몬이 방어측이 될 때 defender.types로 쓰이는 것까지)에 자동
-  // 반영된다. 발버둥처럼 타입이 없는(null) 기술은 바뀌지 않는다(본가와 동일).
-
-
-  if (
-    c.attackerAbility?.changesUserTypeToMoveType &&
-    c.effectiveMove.type &&
-    !c.attacker.proteanActivatedSinceSwitchIn
-  ) {
-    c.attacker.types = [c.effectiveMove.type];
-    c.attacker.proteanActivatedSinceSwitchIn = true;
-    c.changedOwnTypeTo = c.effectiveMove.type;
-    c.changedOwnTypeAbilityName = c.attackerAbility.name;
-  }
+  // 변환자재/리베로: 명중 여부와 무관하게 타입이 바뀔 때만 1회를 쓴다(applyProtean). 준비 턴·사이코필드는 각 경로에서 부른다
+  if (!failsBeforePrepareHit(c)) applyProtean(c, c.effectiveMove);
 
   // 대검돌격(Move.glaiveRush): 실제로 이 기술을 쓰면(명중·빗나감 무관) "다음 자기 행동 전까지"
   // 피격 필중·피해 2배 상태가 된다. 위 resolveAction 최상단에서 이 공격자가 다시 행동을
@@ -1342,10 +1357,12 @@ function rollHit(c: PreHitCtx) {
   // 단, 상대를 겨냥하지 않는 기술(칼춤·방어·광합성 등 자기 대상)은 애초에 "빗나갈" 대상이 아니라서
   // 무적과 무관하게 정상 발동한다(§1 E-1 버그 수정).
   c.defenderHideType = c.defender.chargingMoveId ? getMove(c.defender.chargingMoveId)?.chargeHideType : undefined;
-  c.evadedByCharge = !!c.defenderHideType &&
-    !(c.effectiveMove.bypassesHiding ?? []).includes(c.defenderHideType) &&
+  // 자폭·대폭발·미스트버스트는 쓰는 순간 사용자가 쓰러져 사용자의 노가드가 꺼진다(Showdown useMoveInner의 faint → 무적 판정 순서)
+  const userAbility = c.effectiveMove.selfFaints && !c.effectiveMove.selfFaintsOnlyIfHit ? undefined : c.attackerAbility;
+  c.evadedByCharge = isOutOfReach(c.attacker, userAbility, c.defender, c.defenderAbility) &&
+    !(c.effectiveMove.bypassesHiding ?? []).includes(c.defenderHideType!) &&
     !toxicNeverMisses(c.attacker, c.effectiveMove) &&
-    isOpponentTargetingMove(c.effectiveMove);
+    targetsFoePokemon(c.effectiveMove, c.attacker);
 
   // 대검돌격: 방어측이 이 상태면(직전에 대검돌격을 쓴 뒤 아직 다음 행동 전) 그를 겨냥한
   // 기술의 명중 굴림을 건너뛴다(반드시 명중). 무적(evadedByCharge)은 그대로 존중한다.
@@ -1375,13 +1392,6 @@ function rollHit(c: PreHitCtx) {
     c.defender.activeProtect = undefined;
     c.defender.protectStreak = 0;
   }
-  // 록온(트랙 M6): 걸어둔 다음 행동 한 번으로 소모된다
-  if (hasVolatile(c.attacker.volatile, "lockOn") && !c.effectiveMove.inflictsVolatile?.some((v) => v.volatile === "lockOn")) {
-    const active = { ...c.attacker.volatile.active };
-    delete active.lockOn;
-    c.attacker.volatile = { active };
-  }
-
   // 철제광선: "사용하는 순간" 명중·빗나감과 무관하게 사용자가 최대 HP의 절반을 잃는다(E-3).
   c.selfDamageOnUse = 0;
   c.selfDamageHpLost = 0;
@@ -1475,8 +1485,12 @@ function applyProtectReactions(c: PreHitCtx) {
   if ((c.blockedByProtect || c.unseenFistPiercing) && c.defender.activeProtect && (c.effectiveMove.makesContact ?? false)) {
     const ap = c.defender.activeProtect;
     if (ap.contactPenalty) {
-      c.attacker.stages = applyStageDelta(c.attacker.stages, ap.contactPenalty.stat, contraryDelta(c.attacker, ap.contactPenalty.delta));
-      c.protectContactPenaltyMoveName = ap.moveName;
+      const name = getPokemon(c.actorPokemonId)?.name ?? "포켓몬";
+      const label = STAT_LABELS[ap.contactPenalty.stat];
+      c.protectContactLines = [];
+      applyOpponentStatDrop(c.attacker, c.defender, ap.contactPenalty.stat, -ap.contactPenalty.delta, c.protectContactLines, {
+        droppedText: `${name}${eunNeun(name)} 접촉한 반동으로 ${label}${iGa(label)} 떨어졌다!`,
+      });
     }
     // 니들가드 접촉 데미지 — 공격측이 매직가드면 무효(까칠한피부·록키헬멧과 같은 축).
     if (ap.contactDamageFraction && !c.attackerAbility?.negatesIndirectDamage) {
@@ -1505,7 +1519,7 @@ function applyProtectReactions(c: PreHitCtx) {
 /** 결과를 모아 돌려준다 */
 function collectResult(c: PreHitCtx) {
   return {
-    move: c.move, chargeStatRises: c.chargeStatRises, defenderKey: c.defenderKey, attacker: c.attacker, defender: c.defender, defenderHpAtActionStart: c.defenderHpAtActionStart, actorPokemonId: c.actorPokemonId, defenderPokemonId: c.defenderPokemonId, attackerAbility: c.attackerAbility, defenderAbility: c.defenderAbility, attackerBerriesBlocked: c.attackerBerriesBlocked, defenderBerriesBlocked: c.defenderBerriesBlocked, attackerItemIdBeforeAction: c.attackerItemIdBeforeAction, defenderItemIdBeforeAction: c.defenderItemIdBeforeAction, leppaRestoredPpItemName: c.leppaRestoredPpItemName, stanceChange: c.stanceChange, pressureExtraPpAbilityName: c.pressureExtraPpAbilityName, selfCuredStatus: c.selfCuredStatus, sleepTalkCalledMoveName: c.sleepTalkCalledMoveName, copycatCalledMoveName: c.copycatCalledMoveName, ohkoBlockedByAbilityName: c.ohkoBlockedByAbilityName, ohkoImmune: c.ohkoImmune, flungItemId: c.flungItemId, attackerItem: c.attackerItem, defenderItem: c.defenderItem, blockedByGoodAsGold: c.blockedByGoodAsGold, blockedBySubstitute: c.blockedBySubstitute, blockedByPowderImmunity: c.blockedByPowderImmunity, unseenFistPiercing: c.unseenFistPiercing, blockedByProtect: c.blockedByProtect, blockedByProtectMoveName: c.blockedByProtectMoveName, soundproofBlockedByAbilityName: c.soundproofBlockedByAbilityName, powderBlockedByAbilityName: c.powderBlockedByAbilityName, bulletproofBlockedByAbilityName: c.bulletproofBlockedByAbilityName, opponentEffectsBlocked: c.opponentEffectsBlocked, bouncedByMagicMirror: c.bouncedByMagicMirror, shellSideArmCategory: c.shellSideArmCategory, abilityOffenseMultiplier: c.abilityOffenseMultiplier, statOffenseMultiplier: c.statOffenseMultiplier, abilityDefenseMultiplier: c.abilityDefenseMultiplier, finalDefenseMultiplier: c.finalDefenseMultiplier, stabMultiplier: c.stabMultiplier, typeEffectiveness: c.typeEffectiveness, effectiveMove: c.effectiveMove, sheerForceAbilityName: c.sheerForceAbilityName, fickleBeamEmpowered: c.fickleBeamEmpowered, electromorphosisEmpoweredAbilityName: c.electromorphosisEmpoweredAbilityName, ownMoveTypeBoostMultiplier: c.ownMoveTypeBoostMultiplier, rivalryMultiplier: c.rivalryMultiplier, changedOwnTypeTo: c.changedOwnTypeTo, changedOwnTypeAbilityName: c.changedOwnTypeAbilityName, gemMultiplier: c.gemMultiplier, ateGemItemName: c.ateGemItemName, hitChance: c.hitChance, perHitChance: c.perHitChance, defenderHideType: c.defenderHideType, evadedByCharge: c.evadedByCharge, hit: c.hit, selfDamageOnUse: c.selfDamageOnUse, selfDamageHpLost: c.selfDamageHpLost, abilityAbsorbedMoveType: c.abilityAbsorbedMoveType, abilityAbsorbAbilityName: c.abilityAbsorbAbilityName, abilityAbsorbHealAmount: c.abilityAbsorbHealAmount, protectContactPenaltyMoveName: c.protectContactPenaltyMoveName, brokeProtectMoveName: c.brokeProtectMoveName, protectContactDamage: c.protectContactDamage, protectContactInflictedStatus: c.protectContactInflictedStatus,
+    move: c.move, chargeStatRises: c.chargeStatRises, defenderKey: c.defenderKey, attacker: c.attacker, defender: c.defender, defenderHpAtActionStart: c.defenderHpAtActionStart, actorPokemonId: c.actorPokemonId, defenderPokemonId: c.defenderPokemonId, attackerAbility: c.attackerAbility, defenderAbility: c.defenderAbility, attackerBerriesBlocked: c.attackerBerriesBlocked, defenderBerriesBlocked: c.defenderBerriesBlocked, attackerItemIdBeforeAction: c.attackerItemIdBeforeAction, defenderItemIdBeforeAction: c.defenderItemIdBeforeAction, leppaRestoredPpItemName: c.leppaRestoredPpItemName, stanceChange: c.stanceChange, pressureExtraPpAbilityName: c.pressureExtraPpAbilityName, selfCuredStatus: c.selfCuredStatus, sleepTalkCalledMoveName: c.sleepTalkCalledMoveName, copycatCalledMoveName: c.copycatCalledMoveName, ohkoBlockedByAbilityName: c.ohkoBlockedByAbilityName, ohkoImmune: c.ohkoImmune, flungItemId: c.flungItemId, attackerItem: c.attackerItem, defenderItem: c.defenderItem, blockedByGoodAsGold: c.blockedByGoodAsGold, blockedBySubstitute: c.blockedBySubstitute, blockedByPowderImmunity: c.blockedByPowderImmunity, unseenFistPiercing: c.unseenFistPiercing, blockedByProtect: c.blockedByProtect, blockedByProtectMoveName: c.blockedByProtectMoveName, soundproofBlockedByAbilityName: c.soundproofBlockedByAbilityName, powderBlockedByAbilityName: c.powderBlockedByAbilityName, bulletproofBlockedByAbilityName: c.bulletproofBlockedByAbilityName, opponentEffectsBlocked: c.opponentEffectsBlocked, bouncedByMagicMirror: c.bouncedByMagicMirror, shellSideArmCategory: c.shellSideArmCategory, abilityOffenseMultiplier: c.abilityOffenseMultiplier, statOffenseMultiplier: c.statOffenseMultiplier, abilityDefenseMultiplier: c.abilityDefenseMultiplier, finalDefenseMultiplier: c.finalDefenseMultiplier, stabMultiplier: c.stabMultiplier, typeEffectiveness: c.typeEffectiveness, effectiveMove: c.effectiveMove, sheerForceAbilityName: c.sheerForceAbilityName, fickleBeamEmpowered: c.fickleBeamEmpowered, electromorphosisEmpoweredAbilityName: c.electromorphosisEmpoweredAbilityName, ownMoveTypeBoostMultiplier: c.ownMoveTypeBoostMultiplier, rivalryMultiplier: c.rivalryMultiplier, changedOwnTypeTo: c.changedOwnTypeTo, changedOwnTypeAbilityName: c.changedOwnTypeAbilityName, gemMultiplier: c.gemMultiplier, ateGemItemName: c.ateGemItemName, hitChance: c.hitChance, perHitChance: c.perHitChance, defenderHideType: c.defenderHideType, evadedByCharge: c.evadedByCharge, hit: c.hit, selfDamageOnUse: c.selfDamageOnUse, selfDamageHpLost: c.selfDamageHpLost, abilityAbsorbedMoveType: c.abilityAbsorbedMoveType, abilityAbsorbAbilityName: c.abilityAbsorbAbilityName, abilityAbsorbHealAmount: c.abilityAbsorbHealAmount, protectContactPenaltyMoveName: c.protectContactPenaltyMoveName, brokeProtectMoveName: c.brokeProtectMoveName, protectContactDamage: c.protectContactDamage, protectContactLines: c.protectContactLines, protectContactInflictedStatus: c.protectContactInflictedStatus,
   };
 }
 

@@ -13,7 +13,8 @@ interface PartyPresetsModalProps {
   loadOnly?: boolean;
   /** loadOnly면 불러오기 확인 문구에 붙일 대상 설명(예: "이 진영 빌드"). 기본 "현재 편성 중인 파티". */
   loadTargetLabel?: string;
-  onSaveCurrent?: (name: string) => void;
+  /** false를 돌려주면 저장하지 않은 것 — 입력한 이름을 지우지 않는다 */
+  onSaveCurrent?: (name: string) => boolean | void;
   onRename?: (id: string, name: string) => void;
   onDelete?: (id: string) => void;
 }
@@ -34,7 +35,7 @@ export function PartyPresetsModal({
   function handleSaveCurrent() {
     const trimmed = newName.trim();
     if (!trimmed) return;
-    onSaveCurrent?.(trimmed);
+    if (onSaveCurrent?.(trimmed) === false) return;
     setNewName("");
   }
 

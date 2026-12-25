@@ -125,3 +125,9 @@
     display: none;
   }
 }
+
+.party-board-dup-note {
+  margin-bottom: 0.8rem;
+  color: var(--danger);
+  font-size: var(--fs-sm);
+}

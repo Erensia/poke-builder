@@ -38,9 +38,9 @@ export function PokemonAvatar({
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
 
   const types = gradientTypes ?? pokemon.types;
-  const gradient = `linear-gradient(135deg, ${TYPE_COLORS[types[0]]}, ${
-    TYPE_COLORS[types[1] ?? types[0]]
-  })`;
+  // 불사르기·전광쌍격으로 타입이 하나도 없으면 무채색
+  const [from = "var(--text-muted)", to = from] = types.map((t) => TYPE_COLORS[t]);
+  const gradient = `linear-gradient(135deg, ${from}, ${to})`;
   const showImg = !!url && failedUrl !== url;
 
   return (

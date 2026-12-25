@@ -18,7 +18,7 @@ import { inflictStatus, isImmuneToStatus } from "@/lib/statusConditions";
 import { hasVolatile } from "@/lib/volatileConditions";
 import { calcSpikesDamage, calcStealthRockDamage } from "./entryCost";
 import { FIELD_DURATION, FIELD_ENTRY_ANNOUNCEMENT, isStatusBlockedByField } from "@/lib/fieldEffects";
-import { applyEntrySelfBoost, clearNegativeStages, applySyrupOnEntry, WEATHER_DURATION, setEffectiveAbility, abilityOf, activeWeather, applyForecastForm, applyMimicryForm, refreshMimicryTypes, applyTransform, revertTransform, transformBlocked, balloonEntryAnnouncement, cloneSide, consumeItem, contraryDelta, hazardEntryOrder, isFainted, opponentKey, sideOf, statDropBlockStatsOf, statusImmunitiesOf, weatherRockBonusOfItem, type BattleFighterState, type BattleSide, type BattleState, applyOwnStatDropReaction, countLoweredStats } from "./state";
+import { applyEntrySelfBoost, clearNegativeStages, applySyrupOnEntry, WEATHER_DURATION, setEffectiveAbility, abilityOf, activeWeather, applyForecastForm, applyMimicryForm, refreshMimicryTypes, applyTransform, revertTransform, transformBlocked, balloonEntryAnnouncement, cloneSide, consumeItem, contraryDelta, hazardEntryOrder, isFainted, opponentKey, sideOf, blocksStatDrop, statusImmunitiesOf, weatherRockBonusOfItem, type BattleFighterState, type BattleSide, type BattleState, applyOwnStatDropReaction, countLoweredStats } from "./state";
 
 export function isTrappedFromSwitching(fighter: BattleFighterState, state?: BattleState): boolean {
   if (isFainted(fighter)) return false;
@@ -53,7 +53,7 @@ export function trappedByOpposingAbility(fighter: BattleFighterState, opposing: 
   return !!abilityOf(opposing)?.trapsOpponent;
 }
 
-const fighterName = (f: BattleFighterState): string => getPokemon(f.slot.pokemonId)?.name ?? "포켓몬";
+const fighterName = (f: BattleFighterState): string => getPokemon(f.illusionAs ?? f.slot.pokemonId)?.name ?? "포켓몬";
 
 /**
  * 상대발 랭크 하락 한 건의 공통 규칙(8.3 D3-fix-36, 위협·끈적끈적네트가 쓴다 — Showdown `boost()`).
@@ -63,7 +63,7 @@ const fighterName = (f: BattleFighterState): string => getPokemon(f.slot.pokemon
  * `announce`는 막힘·반사·이미 -6일 때 결과 줄 앞에 내는 발동 줄이고, `droppedText`는 정상 하락 때 낼 한 줄(없으면 기본 문구)이다.
  * 돌려주는 값: "dropped"(내려감) · "capped"(이미 -6 등으로 변화 없음) · "rose"(심술꾸러기로 오름) · "blocked" · "reflected".
  */
-function applyOpponentStatDrop(
+export function applyOpponentStatDrop(
   target: BattleFighterState,
   source: BattleFighterState | undefined,
   stat: BattleStatKey,
@@ -76,9 +76,14 @@ function applyOpponentStatDrop(
   const ability = abilityOf(target);
   const label = STAT_LABELS[stat];
   // 미러아머: 하락을 되돌린다(하락 방지 목록과 별개 필드 — statDropBlockStatsOf는 미러아머를 막는 특성으로 돌려주지 않는다)
-  if (ability?.reflectsOpponentStatDrops && source && !isFainted(source)) {
+  if (ability?.reflectsOpponentStatDrops && source && !isFainted(source) && target.stages[stat] > -6) {
     if (announce) log.push(announce);
     log.push(`${targetName}의 ${ability.name}! 능력을 떨어뜨리는 효과를 되받아쳤다!`);
+    const sourceAbility = abilityOf(source);
+    if (blocksStatDrop(source, sourceAbility, stat)) {
+      log.push(`${fighterName(source)}의 ${sourceAbility!.name}! ${label}${iGa(label)} 떨어지지 않는다!`);
+      return "reflected";
+    }
     const sourceBefore = source.stages;
     source.stages = applyStageDelta(source.stages, stat, contraryDelta(source, -drop));
     if (source.stages[stat] < sourceBefore[stat]) {
@@ -87,7 +92,7 @@ function applyOpponentStatDrop(
     }
     return "reflected";
   }
-  if (statDropBlockStatsOf(target, ability)?.includes(stat)) {
+  if (blocksStatDrop(target, ability, stat)) {
     if (announce) log.push(announce);
     log.push(`${targetName}의 ${ability!.name}! ${label}${iGa(label)} 떨어지지 않는다!`);
     return "blocked";
@@ -631,7 +636,7 @@ export function performSwitch(
   // shortcut: 더블 확장 시 헤롱헤롱·속박의 원천(source) 저장이 필요하다.
   {
     const opp = state[opponentKey(key)];
-    const LEFT_WITH_SOURCE = ["octolock", "jawLock", "meanLook", "attract", "bound"] as const;
+    const LEFT_WITH_SOURCE = ["octolock", "jawLock", "meanLook", "attract", "bound", "lockOn"] as const;
     if (LEFT_WITH_SOURCE.some((v) => hasVolatile(opp.volatile, v))) {
       const next = { ...opp.volatile.active };
       for (const v of LEFT_WITH_SOURCE) delete next[v];
@@ -736,14 +741,32 @@ export function runEntryEffects(state: BattleState, key: FighterKey, log: string
   return hits;
 }
 
+/** 상대가 오른 몫(foe·foeAcc)만큼 보유자를 올리고, 실제로 바뀐 능력치의 이름을 돌려준다 — 편승·흉내허브 공용 */
+function copyFoeRises(holder: BattleFighterState, foe: Partial<Record<BattleStatKey, number>>, foeAcc: { accuracy?: number; evasion?: number }): string[] {
+  const risen: string[] = [];
+  for (const stat of BATTLE_STAT_KEYS) {
+    if (!foe[stat]) continue;
+    const before = holder.stages[stat];
+    holder.stages = applyStageDelta(holder.stages, stat, contraryDelta(holder, foe[stat]!));
+    if (holder.stages[stat] !== before) risen.push(STAT_LABELS[stat]);
+  }
+  for (const k of ["accuracy", "evasion"] as const) {
+    if (!foeAcc[k]) continue;
+    const next = Math.max(-6, Math.min(6, holder.accuracyStages[k] + contraryDelta(holder, foeAcc[k]!)));
+    if (next !== holder.accuracyStages[k]) risen.push(k === "accuracy" ? "명중률" : "회피율");
+    holder.accuracyStages = { ...holder.accuracyStages, [k]: next };
+  }
+  return risen;
+}
+
 /**
  * 등장 묶음(시작 = 양쪽, 유턴류 동시 교체 = 양쪽, 그 외 = 한 마리·메가진화)의 설치물·등장 특성이 **모두 끝난 뒤** 양쪽 활성 포켓몬에 한 번 부른다
  * (8.3 D3-fix-49 E8-36, Showdown 하양허브 `onAnySwitchIn` 우선도 −2). 랭크가 마이너스인 하양허브 보유자는 즉시 복구하고 소모한다 —
  * 위협·끈적끈적네트로 내려간 능력을 같은 묶음 안에서 한 번에 되돌린다. 기존 행동 끝 처리(mirroredEffects)는 그대로 둔다(이미 복구했으면 겹치지 않는다).
  */
 /**
- * 흉내허브 체크포인트(행동 끝·등장 묶음 끝·메가진화 끝·턴 종료 order 29): 상대가 `boost()`로 올린 몫(statStages·accuracyCrit가 누적)을 복사·소비하고
- * 양쪽 누적을 비운다(보유자가 없어도 비운다 — 안 비우면 나중에 나온 보유자가 예전 상승을 복사한다). 복사로 오른 몫은 상대 허브가 세지 않는다.
+ * 편승·흉내허브 체크포인트(행동 끝·등장 묶음 끝·메가진화 끝·턴 종료 order 29): 상대가 `boost()`로 올린 몫(statStages·accuracyCrit가 누적)을 복사·소비하고
+ * 양쪽 누적을 비운다(보유자가 없어도 비운다 — 안 비우면 나중에 나온 보유자가 예전 상승을 복사한다). 복사로 오른 몫은 상대 편승·허브가 세지 않는다.
  * 약점보험이 쌓아 둔 문구(fighter.itemLines)도 여기서 같이 내보낸다.
  */
 export function settleMirrorHerb(state: BattleState, log: string[] = []): void {
@@ -757,13 +780,17 @@ export function settleMirrorHerb(state: BattleState, log: string[] = []): void {
     const holder = state[key];
     const foe = gains[opponentKey(key)] as Partial<Record<BattleStatKey, number>>;
     const foeAcc = acc[opponentKey(key)] as { accuracy?: number; evasion?: number };
-    const item = effectiveHeldItem(holder, state);
-    if ((!Object.keys(foe).length && !Object.keys(foeAcc).length) || isFainted(holder) || !item?.copiesFoeStatRisesOnce) continue;
-    consumeItem(holder);
-    for (const stat of BATTLE_STAT_KEYS) if (foe[stat]) holder.stages = applyStageDelta(holder.stages, stat, contraryDelta(holder, foe[stat]!));
-    for (const k of ["accuracy", "evasion"] as const) {
-      if (foeAcc[k]) holder.accuracyStages = { ...holder.accuracyStages, [k]: Math.max(-6, Math.min(6, holder.accuracyStages[k] + contraryDelta(holder, foeAcc[k]!))) };
+    if ((!Object.keys(foe).length && !Object.keys(foeAcc).length) || isFainted(holder)) continue;
+    const ability = holder.effectiveAbilityId ? getAbility(holder.effectiveAbilityId) : undefined;
+    if (ability?.copiesOpponentStatBoosts) {
+      const risen = copyFoeRises(holder, foe, foeAcc);
+      const joined = risen.join(", ");
+      if (joined) log.push(`${fighterName(holder)}의 ${ability.name}! 상대의 능력 상승에 편승해서 ${joined}${iGa(joined)} 올라갔다!`);
     }
+    const item = effectiveHeldItem(holder, state);
+    if (!item?.copiesFoeStatRisesOnce) continue;
+    consumeItem(holder);
+    copyFoeRises(holder, foe, foeAcc);
     const hn = fighterName(holder);
     log.push(`${hn}${eunNeun(hn)} ${item.name}${eulReul(item.name)} 써서 상대의 능력 변화를 흉내 냈다!`);
   }

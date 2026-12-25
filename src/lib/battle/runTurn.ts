@@ -8,6 +8,7 @@ import { buildTurnOrderActor, itemsSuppressedByRoom, orderBySpeed, quickFirstCha
 import { STRUGGLE_MOVE, SWITCH_PASS_MOVE_ID, activeWeather, applyForecastForm, cloneSide, consumeItem, hasLivingReserve, isFainted, isForcedSwitchBlocked, isSideWiped, opponentKey, sideOf, type BattleState } from "./state";
 import { applyMegaEvolution, finishEntryBundle, forceRandomSwitch, hazardField, isTrappedFromSwitching, performSwitch, runEntryEffects, settleMirrorHerb } from "./switching";
 import { resolveAction } from "./resolveAction";
+import { actionFailed } from "./moveFailure";
 import { finishTurn } from "./finishTurn";
 import { refreshUproar, updateRampage } from "./rampage";
 import { forcedLockedAction } from "./lockedAction";
@@ -162,7 +163,8 @@ export function runTurn(
 
   // 교체한 쪽은 이번 턴 행동하지 않는다. 아래 로직은 전부 Move 객체를 전제하므로, 교체 액션은
   // 절대 실행되지 않는 무해한 센티넬로 대체한다(순서 계산의 우선도만 0으로 참여).
-  const SWITCH_PASS_MOVE: Move = { ...STRUGGLE_MOVE, id: SWITCH_PASS_MOVE_ID, name: "교체", category: "status", power: null };
+  // 접촉 표시는 물려받지 않는다(8.6 A1) — 실행되지 않는 합성 기술이지만 로그에 남는 경우가 있다
+  const SWITCH_PASS_MOVE: Move = { ...STRUGGLE_MOVE, makesContact: undefined, id: SWITCH_PASS_MOVE_ID, name: "교체", category: "status", power: null };
   const moveA: Move = actionA.kind === "move" ? actionA.move : SWITCH_PASS_MOVE;
   const moveB: Move = actionB.kind === "move" ? actionB.move : SWITCH_PASS_MOVE;
 
@@ -618,6 +620,8 @@ function runActionPhase(ctx: RunTurnContext): RunTurnOutcome | RunTurnPaused {
     if (next.instructed) action.instructed = true;
     if (action.instructedMoveId) ctx.instructedNext = { key: opponentKey(key), move: getMove(action.instructedMoveId)! };
     actions.push(action);
+    // 8.6 A2: 메트로놈 연속 기록 — 행동 직후에 적는다(finishTurn은 위장 중인 조로아크의 행동을 못 찾는다)
+    state[key].streakBroken = action.blockedReason !== undefined || action.blockedByProtectMoveName !== undefined || actionFailed(action);
     overrideEncoredPending(ctx, key, action);
     // 난동(ver.1.9): 시작·이어가기·끝나면 혼란 / 소란이면 잠든 포켓몬 깨움
     updateRampage(state, key, action, random);

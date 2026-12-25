@@ -703,20 +703,6 @@ export function ActionEffectLines({
           {eunNeun(actorName)} 전력을 다하기 시작했다!
         </div>
       )}
-      {/* 편승 — 상대의 랭크 상승을 그대로 복사 */}
-      {!action.blockedReason &&
-        action.opportunistAbilityName &&
-        (action.opportunistCopiedStats?.length ?? 0) > 0 &&
-        (() => {
-          const copied = action.opportunistCopiedStats ?? [];
-          const joined = copied.map((s) => STAT_LABELS[s.stat]).join(", ");
-          return (
-            <div className="battle-turn-line is-muted">
-              {action.opportunistAbilityName}! 상대의 능력 상승에 편승해서 {joined}
-              {iGa(joined)} 올라갔다!
-            </div>
-          );
-        })()}
       {/* 정리정돈 — 설치물·대타 정리 완료 */}
       {!action.blockedReason && action.tidyUpDone && (
         <div className="battle-turn-line is-muted">정리정돈 끝!</div>
@@ -880,7 +866,7 @@ export function ActionEffectLines({
             const byDelta = new Map<number, string[]>();
             for (const d of action.reflectedStatDrops) {
               const labels = byDelta.get(d.delta) ?? [];
-              labels.push(STAT_LABELS[d.stat]);
+              labels.push(statOrAccuracyLabel(d.stat));
               byDelta.set(d.delta, labels);
             }
             return [...byDelta.entries()].map(([delta, labels]) => {
@@ -988,6 +974,11 @@ export function ActionEffectLines({
             );
           });
         })()}
+      {/* 아무것도 바꾸지 못한 변화기(8.6 A10) — 막은 사유 줄이 따로 나오면 겹쳐 띄우지 않는다 */}
+      {action.effectFailed && !action.statusInflictFailed && !action.statusBlocked && !action.volatileBlockedByAbility && !action.mentalMoveBlockedByAbilityName &&
+        !action.goodAsGoldBlockedByAbilityName && !action.abilityAbsorbAbilityName && !action.blockedBySubstituteMoveName && !action.selfStatsAtMax?.length && !action.reflectedStatDropAbilityName && !action.move.selfFaints && (
+          <div className="battle-turn-line is-muted">{actorName}의 {action.move.name} - 그러나 실패했다!</div>
+        )}
       {/* 랭크업 상한 — 이미 +6이라 한 칸도 못 올랐을 때 */}
       {!action.blockedReason && action.selfStatsAtMax && action.selfStatsAtMax.length > 0 && (
         <div className="battle-turn-line is-muted">
@@ -1098,14 +1089,11 @@ export function ActionEffectLines({
         </div>
       )}
       {/* 킹실드 — 접촉기를 막아내 공격측의 공격이 떨어졌을 때 */}
-      {!action.blockedReason &&
-        action.protectContactPenaltyMoveName &&
-        !action.protectContactDamage && (
-          <div className="battle-turn-line is-muted">
-            {actorName}
-            {eunNeun(actorName)} 접촉한 반동으로 공격이 떨어졌다!
-          </div>
-        )}
+      {action.protectContactLines?.map((line, i) => (
+        <div key={`protect-contact-${i}`} className="battle-turn-line is-muted">
+          {line}
+        </div>
+      ))}
       {/* 니들가드 — 접촉기를 막아내 공격측이 가시에 데미지를 입었을 때 */}
       {!action.blockedReason && !!action.protectContactDamage && (
         <div className="battle-turn-line is-muted">

@@ -441,7 +441,7 @@ export function effectMoveFails(state: BattleState, key: FighterKey, move: Move)
     const theirs = target.effectiveAbilityId;
     return !theirs || isUncopyableAbility(theirs) || isFixedAbility(me.effectiveAbilityId) || me.effectiveAbilityId === theirs;
   }
-  if (kind === "typeCopy") return me.types.length === target.types.length && me.types.every((t) => target.types.includes(t));
+  if (kind === "typeCopy") return target.types.length === 0 || me.types.length === target.types.length && me.types.every((t) => target.types.includes(t));
   // 대타출동: 이미 대타가 있거나 HP가 최대 HP 1/4 이하면 실패(엔진 mirroredEffects)
   if (kind === "substitute") return me.substituteHp !== undefined || me.currentHp <= Math.floor(me.maxHp / 4);
 

@@ -114,7 +114,7 @@ export function BattleTurnLog({
                         </div>
                       )}
                       {/* §2-4: 변환자재/리베로 타입 변경 — 기술을 쓰기 전에 발동하는 특성이라 기술·데미지 줄보다 먼저 2줄로 */}
-                      {!action.blockedReason && action.changedOwnTypeTo && (
+                      {action.changedOwnTypeTo && (
                         <>
                           <div className="battle-turn-line is-muted">
                             {actorName}의 {action.changedOwnTypeAbilityName}!

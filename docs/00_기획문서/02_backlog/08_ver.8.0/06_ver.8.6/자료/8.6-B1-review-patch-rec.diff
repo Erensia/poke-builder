@@ -1,0 +1,162 @@
+diff --git a/src/components/PartyBoard.css b/src/components/PartyBoard.css
+index 952e8dd..c944a32 100644
+--- a/src/components/PartyBoard.css
++++ b/src/components/PartyBoard.css
+@@ -125,3 +125,9 @@
+     display: none;
+   }
+ }
++
++.party-board-dup-note {
++  margin-bottom: 0.8rem;
++  color: var(--danger);
++  font-size: var(--fs-sm);
++}
+diff --git a/src/components/PartyBoard.tsx b/src/components/PartyBoard.tsx
+index 3e42aca..5a5893f 100644
+--- a/src/components/PartyBoard.tsx
++++ b/src/components/PartyBoard.tsx
+@@ -10,8 +10,11 @@ import { useParty } from "../hooks/useParty";
+ import { usePartyPresets } from "../hooks/usePartyPresets";
+ import { useSlotPresets } from "../hooks/useSlotPresets";
+ import { getPokemon } from "../lib/data";
++import { dexNumberOf, duplicateSpecies } from "../lib/dexOrder";
+ import "./PartyBoard.css";
+ 
++const DUP_NOTE = "같은 종은 한 마리만 넣을 수 있습니다. 표시된 포켓몬 중 하나를 바꾸거나 비워 주세요.";
++
+ type PickerState =
+   | { kind: "pokemon"; slotIndex: number }
+   | { kind: "move"; slotIndex: number; moveIndex: 0 | 1 | 2 | 3 }
+@@ -100,7 +103,8 @@ function usePartyBoardState() {
+ export function PartyBoard() {
+   const session = usePartyBoardState();
+   const { filledCount, setShowPartyPresets, setShowBackup, handleReset, slots, setPicker, clearSlot, swapMoves, slotPresets, handleSaveSlotAsSample, toggleGender, cycleSizeForm, cycleFormVariant, cycleCosmeticForm, draggedIndex, dragOverIndex, handleSlotDragStart, handleSlotDragOver, handleSlotDrop, handleSlotDragEnd, reorderSlots, loadCount } = session;
+-
++  // 규칙이 생기기 전에 자동 저장된 파티에는 같은 종(도감 번호)이 겹칠 수 있다 — 저장본은 고치지 않고 표시만 한다(8.6 B1)
++  const dupDex = new Set(duplicateSpecies(slots).map(dexNumberOf));
+ 
+   return (
+     <section className="party-board">
+@@ -136,12 +140,17 @@ export function PartyBoard() {
+         </div>
+       </header>
+ 
++      {dupDex.size > 0 && (
++        <p className="party-board-dup-note">{DUP_NOTE}</p>
++      )}
++
+       <div className="party-grid">
+         {slots.map((slot, i) => (
+           <PartySlotCard
+             key={i}
+             index={i}
+             slot={slot}
++            duplicate={!!slot && dupDex.has(dexNumberOf(slot.pokemonId))}
+             onPickPokemon={() => setPicker({ kind: "pokemon", slotIndex: i })}
+             onClearPokemon={() => clearSlot(i)}
+             onPickMove={(moveIndex) => setPicker({ kind: "move", slotIndex: i, moveIndex })}
+@@ -216,7 +225,13 @@ function PartyBoardPickers({ s }: { s: ReturnType<typeof usePartyBoardState> })
+         <PartyPresetsModal
+           presets={partyPresets.presets}
+           onClose={() => setShowPartyPresets(false)}
+-          onSaveCurrent={(name) => partyPresets.savePreset(name, slots)}
++          onSaveCurrent={(name) => {
++            if (duplicateSpecies(slots).length) {
++              window.alert(`현재 파티를 저장할 수 없습니다. ${DUP_NOTE}`);
++              return false;
++            }
++            partyPresets.savePreset(name, slots);
++          }}
+           onLoad={(preset) => loadSlots(preset.slots)}
+           onRename={partyPresets.renamePreset}
+           onDelete={partyPresets.deletePreset}
+diff --git a/src/components/PartyPresetsModal.tsx b/src/components/PartyPresetsModal.tsx
+index cbb7b22..c4bd387 100644
+--- a/src/components/PartyPresetsModal.tsx
++++ b/src/components/PartyPresetsModal.tsx
+@@ -13,7 +13,8 @@ interface PartyPresetsModalProps {
+   loadOnly?: boolean;
+   /** loadOnly면 불러오기 확인 문구에 붙일 대상 설명(예: "이 진영 빌드"). 기본 "현재 편성 중인 파티". */
+   loadTargetLabel?: string;
+-  onSaveCurrent?: (name: string) => void;
++  /** false를 돌려주면 저장하지 않은 것 — 입력한 이름을 지우지 않는다 */
++  onSaveCurrent?: (name: string) => boolean | void;
+   onRename?: (id: string, name: string) => void;
+   onDelete?: (id: string) => void;
+ }
+@@ -34,7 +35,7 @@ export function PartyPresetsModal({
+   function handleSaveCurrent() {
+     const trimmed = newName.trim();
+     if (!trimmed) return;
+-    onSaveCurrent?.(trimmed);
++    if (onSaveCurrent?.(trimmed) === false) return;
+     setNewName("");
+   }
+ 
+diff --git a/src/components/PartySlotCard.css b/src/components/PartySlotCard.css
+index ab038ba..62e2bfc 100644
+--- a/src/components/PartySlotCard.css
++++ b/src/components/PartySlotCard.css
+@@ -403,6 +403,11 @@
+     padding-right: 5.4rem;
+   }
+ 
++  /* 긴 이름 + 태그(종 중복·메가)가 카드를 화면 밖으로 밀지 않게 태그를 다음 줄로 내린다(8.6 B1) */
++  .party-slot-name {
++    flex-wrap: wrap;
++  }
++
+   /* ver.1.6 §4-3 — 배틀타워 편성 펼침 카드는 코너 아이콘이 3개(✕·💾·🔀)라 더 넓게 비운다 */
+   .party-slot-main-has-swap {
+     padding-right: 8rem;
+@@ -426,3 +431,7 @@
+     inset: -4px -3px;
+   }
+ }
++
++.party-slot-dup-tag {
++  background: var(--danger-strong);
++}
+diff --git a/src/components/PartySlotCard.tsx b/src/components/PartySlotCard.tsx
+index 8dd3973..07a3d6a 100644
+--- a/src/components/PartySlotCard.tsx
++++ b/src/components/PartySlotCard.tsx
+@@ -13,6 +13,8 @@ import "./PartySlotCard.css";
+ interface PartySlotCardProps {
+   index: number;
+   slot: PartySlot | null;
++  /** 다른 슬롯과 종(도감 번호)이 겹치면 true — 이름 옆에 "종 중복" 태그(8.6 B1) */
++  duplicate: boolean;
+   onPickPokemon: () => void;
+   onClearPokemon: () => void;
+   onPickMove: (moveIndex: 0 | 1 | 2 | 3) => void;
+@@ -55,6 +57,7 @@ interface PartySlotCardProps {
+ export function PartySlotCard({
+   index,
+   slot,
++  duplicate,
+   onPickPokemon,
+   onClearPokemon,
+   onPickMove,
+@@ -174,6 +177,7 @@ export function PartySlotCard({
+           <span className="party-slot-name">
+             {pokemon.name}
+             {form.mega && <span className="party-slot-mega-tag">{megaBadgeLabel(form.mega)}</span>}
++            {duplicate && <span className="party-slot-mega-tag party-slot-dup-tag">종 중복</span>}
+           </span>
+           <span className="party-slot-types">
+             {form.types.map((t) => (
+diff --git a/src/components/SyncDot.tsx b/src/components/SyncDot.tsx
+index 9c0e39d..0677a08 100644
+--- a/src/components/SyncDot.tsx
++++ b/src/components/SyncDot.tsx
+@@ -7,7 +7,7 @@ import "./SyncDot.css";
+  * 알 수 없었다 — "백업" 버튼과, 다른 화면에서도 보이도록 사이드바·하단 탭의 "파티" 항목에 단다. 충돌이 풀리면 사라진다.
+  */
+ const MESSAGE = "클라우드와 내용이 달라 확인이 필요해요";
+-const useConflict = () => useSyncExternalStore(subscribeSyncStatus, () => getSyncStatus().conflicts.length > 0);
++const useConflict = () => useSyncExternalStore(subscribeSyncStatus, () => getSyncStatus().conflicts.length > 0, () => false);
+ 
+ export function SyncDot() {
+   return useConflict() ? <span className="sync-dot" role="img" aria-label={MESSAGE} /> : null;
