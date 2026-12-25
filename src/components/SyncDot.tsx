@@ -7,7 +7,7 @@ import "./SyncDot.css";
  * 알 수 없었다 — "백업" 버튼과, 다른 화면에서도 보이도록 사이드바·하단 탭의 "파티" 항목에 단다. 충돌이 풀리면 사라진다.
  */
 const MESSAGE = "클라우드와 내용이 달라 확인이 필요해요";
-const useConflict = () => useSyncExternalStore(subscribeSyncStatus, () => getSyncStatus().conflicts.length > 0);
+const useConflict = () => useSyncExternalStore(subscribeSyncStatus, () => getSyncStatus().conflicts.length > 0, () => false);
 
 export function SyncDot() {
   return useConflict() ? <span className="sync-dot" role="img" aria-label={MESSAGE} /> : null;
