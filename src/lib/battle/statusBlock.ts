@@ -7,9 +7,9 @@ import { isGrounded } from "./grounding";
 import { abilityStatusImmunitiesOf, activeWeather, isSemiInvulnerable, sideOf, type BattleFighterState, type BattleState } from "./state";
 
 /** 상태이상이 걸리지 않는 사유 — 특성(이름을 알린다) 또는 그 밖(타입·필드·신비의부적·쾌청 얼음·소란피기) */
-export type StatusBlock = { kind: "ability"; abilityName: string } | { kind: "other" };
+type StatusBlock = { kind: "ability"; abilityName: string } | { kind: "other" };
 
-export interface StatusBlockOptions {
+interface StatusBlockOptions {
   /** 부식: 공격측이 독·강철의 독 면역을 무시한다 */
   attackerBypassesPoisonTypeImmunity?: boolean;
   /** 틈새포착: 공격측이 신비의부적을 뚫는다(Showdown `safeguard.onSetStatus`의 infiltrates) */
@@ -47,7 +47,7 @@ export function statusBlockReason(
 }
 
 /** 잠자기가 실패하는 사유 — 이미 수면(잠꼬대 경유)·HP 가득·수면 면역 특성(특성 이름)·필드·소란피기 */
-export type RestFailure = { kind: "sleeping" | "fullHp" | "other" } | { kind: "ability"; abilityName: string };
+type RestFailure = { kind: "sleeping" | "fullHp" | "other" } | { kind: "ability"; abilityName: string };
 
 /**
  * 잠자기(Move.restSleep)를 쓰는 쪽이 실패하는지(8.3 D3-fix-46 E8-20, Showdown `Rest.onTry` → `setStatus` 순): ① 이미 수면 ② HP 가득(상태이상이 있어도) ③ 수면 면역 특성(불면·의기양양·스위트베일·정화의소금·

@@ -25,7 +25,7 @@ import { reflectSynchronize } from "./synchronize";
 import { eatBerryNow } from "./fling";
 import { type ItemEffectLog, type SpinCleared, type SpinClearedHazard } from "@/types/battle";
 import { cureConditionsBlockedByAbility, isFixedAbility, isUncopyableAbility, isUnswappableAbility } from "./abilityChange";
-import { encorableMoveId, lastSlotMoveId, healFighter, moveRestrictionOf, abilityStatusImmunitiesOf, isLastToAct, layHazard, setEffectiveAbility, activeWeather, applyTransform, consumeItem, contraryDelta, contraryMoveFor, releaseStockpileStages, emptyHazardState, hasCourtChangeEffects, hasLivingReserve, isFainted, isItemRemovable, sideOf, blocksStatDrop, statusImmunitiesOf, type BattleFighterState, type BattleState, clearNegativeStages, countLoweredStats, ownStatDropRises } from "./state";
+import { encorableMoveId, lastSlotMoveId, healFighter, moveRestrictionOf, abilityStatusImmunitiesOf, isLastToAct, layHazard, setEffectiveAbility, activeWeather, applyTransform, consumeItem, abilityStageDelta, abilityStageMove, releaseStockpileStages, emptyHazardState, hasCourtChangeEffects, hasLivingReserve, isFainted, isItemRemovable, sideOf, blocksStatDrop, statusImmunitiesOf, type BattleFighterState, type BattleState, clearNegativeStages, countLoweredStats, ownStatDropRises } from "./state";
 import { applyAbilityGainEntry, triggerTerrainSeeds } from "./switching";
 import { restFailure, statusBlockReason } from "./statusBlock";
 
@@ -305,7 +305,7 @@ function eatBerriesAndPayHp(c: MirroredCtx) {
       (self.length > 0 &&
         self.every((sc) => {
           if (sc.delta === undefined || !isBattleStatKey(sc.stat)) return false;
-          const d = contraryDelta(c.attacker, sc.delta);
+          const d = abilityStageDelta(c.attacker, sc.delta);
           return d > 0 ? c.attacker.stages[sc.stat] >= 6 : d < 0 && c.attacker.stages[sc.stat] <= -6;
         }));
     if (c.costStatsMaxed || c.attacker.currentHp <= c.soulBeatHpCost) {
@@ -365,13 +365,13 @@ function applyStatChanges(c: MirroredCtx) {
   // 심술꾸러기: 랭크 변화를 받는 쪽이 Contrary면 delta 부호를 뒤집은 기술로 적용한다(자기 랭크변화·상대가 건 랭크변화 모두).
   // weather: 성장(쾌청이면 +1 추가로 얹어 총 +2)처럼 날씨 조건부 statChanges 항목 판정용.
   const statChangeWeather = activeWeather(c.state);
-  c.attacker.stages = applyMoveStatChanges(c.attacker.stages, contraryMoveFor(statChangeMove, c.attacker), "self", {
+  c.attacker.stages = applyMoveStatChanges(c.attacker.stages, abilityStageMove(statChangeMove, c.attacker), "self", {
     userTypes: c.attacker.types,
     weather: statChangeWeather,
   });
   c.defender.stages = c.opponentEffectsBlocked || isFainted(c.defender)
     ? c.defender.stages
-    : applyMoveStatChanges(c.defender.stages, contraryMoveFor(statChangeMove, c.defender, c.defenderAbility), "opponent", {
+    : applyMoveStatChanges(c.defender.stages, abilityStageMove(statChangeMove, c.defender, c.defenderAbility), "opponent", {
         userTypes: c.attacker.types,
         weather: statChangeWeather,
       });
@@ -417,12 +417,12 @@ function applyAccuracyEvasionChanges(c: MirroredCtx) {
   // 8.3 B8: 명중률·회피율·급소율 랭크 변화도 데미지 기술이 실제로 맞았을 때만(`landed`) — 진흙뿌리기 vs 비행 같은 상성 무효에서 상대 명중률이 떨어지던 결함.
   c.attacker.accuracyStages = !landed
     ? c.attacker.accuracyStages
-    : applyMoveAccuracyEvasionChanges(c.attacker.accuracyStages, contraryMoveFor(rolledMove, c.attacker), "self", {
+    : applyMoveAccuracyEvasionChanges(c.attacker.accuracyStages, abilityStageMove(rolledMove, c.attacker), "self", {
         userTypes: c.attacker.types,
       });
   c.defender.accuracyStages = c.opponentEffectsBlocked || !landed || isFainted(c.defender)
     ? c.defender.accuracyStages
-    : applyMoveAccuracyEvasionChanges(c.defender.accuracyStages, contraryMoveFor(rolledMove, c.defender, c.defenderAbility), "opponent", {
+    : applyMoveAccuracyEvasionChanges(c.defender.accuracyStages, abilityStageMove(rolledMove, c.defender, c.defenderAbility), "opponent", {
         userTypes: c.attacker.types,
       });
   c.attackerAccuracyStagesAfterOwnChange = c.attacker.accuracyStages;
@@ -449,7 +449,7 @@ function blockAndReflectStatDrops(c: MirroredCtx) {
       c.defender.stages = { ...c.defender.stages, [stat]: c.defenderStagesBeforeMoveChange[stat] };
       if (blocksStatDrop(c.attacker, abilityOf(c.attacker), stat)) continue; // 반사된 하락도 받는 쪽의 방지 특성을 거친다
       const attackerBefore = c.attacker.stages[stat];
-      c.attacker.stages = applyStageDelta(c.attacker.stages, stat, contraryDelta(c.attacker, -dropAmount));
+      c.attacker.stages = applyStageDelta(c.attacker.stages, stat, abilityStageDelta(c.attacker, -dropAmount));
       const applied = attackerBefore - c.attacker.stages[stat];
       if (applied > 0) {
         c.reflectedStatDropAbilityName = c.defenderAbility!.name;
@@ -467,7 +467,7 @@ function blockAndReflectStatDrops(c: MirroredCtx) {
     c.defender.accuracyStages = { ...c.defender.accuracyStages, [stat]: before };
     if (!reflects || blocksStatDrop(c.attacker, abilityOf(c.attacker), stat)) continue;
     const was = c.attacker.accuracyStages[stat];
-    const now = Math.max(-6, Math.min(6, was + contraryDelta(c.attacker, -drop)));
+    const now = Math.max(-6, Math.min(6, was + abilityStageDelta(c.attacker, -drop)));
     c.attacker.accuracyStages = withAccStage(c.attacker.accuracyStages, stat, now);
     if (now < was) {
       c.reflectedStatDropAbilityName = c.defenderAbility!.name;
@@ -1474,12 +1474,12 @@ function miscMoveEffects(c: MirroredCtx) {
       const stat = options[Math.floor(c.random() * options.length)];
       if (stat === "accuracy" || stat === "evasion") {
         const before = c.attacker.accuracyStages[stat];
-        const after = Math.max(-6, Math.min(6, before + contraryDelta(c.attacker, c.effectiveMove.raisesRandomStat)));
+        const after = Math.max(-6, Math.min(6, before + abilityStageDelta(c.attacker, c.effectiveMove.raisesRandomStat)));
         c.attacker.accuracyStages = withAccStage(c.attacker.accuracyStages, stat, after);
         c.acupressureRaised = { stat, delta: after - before };
       } else {
         const before = c.attacker.stages[stat];
-        c.attacker.stages = applyStageDelta(c.attacker.stages, stat, contraryDelta(c.attacker, c.effectiveMove.raisesRandomStat));
+        c.attacker.stages = applyStageDelta(c.attacker.stages, stat, abilityStageDelta(c.attacker, c.effectiveMove.raisesRandomStat));
         c.acupressureRaised = { stat, delta: c.attacker.stages[stat] - before };
       }
     }
@@ -1547,7 +1547,7 @@ function miscMoveEffects(c: MirroredCtx) {
     } else {
       for (const stat of ["def", "spd"] as const) {
         const before = c.attacker.stages[stat];
-        c.attacker.stages = applyStageDelta(c.attacker.stages, stat, contraryDelta(c.attacker, 1));
+        c.attacker.stages = applyStageDelta(c.attacker.stages, stat, abilityStageDelta(c.attacker, 1));
         if (c.attacker.stages[stat] > before) c.selfStatRises.push({ stat, delta: c.attacker.stages[stat] - before });
         else if (before >= 6) c.selfStatsAtMax.push(stat);
       }
@@ -2088,7 +2088,7 @@ export function resolveMirroredMoveEffects(input: MirroredMoveEffectsInput) {
     });
     const absorb = !bouncerRestriction && bounceCtx.absorbedByDefenderAbility ? c.defenderAbility?.absorbsType : undefined;
     if (absorb) {
-      for (const change of absorb.selfStatChanges ?? []) c.defender.stages = applyStageDelta(c.defender.stages, change.stat, contraryDelta(c.defender, change.delta));
+      for (const change of absorb.selfStatChanges ?? []) c.defender.stages = applyStageDelta(c.defender.stages, change.stat, abilityStageDelta(c.defender, change.delta));
       if (absorb.boostsOwnMoveTypeMultiplier) c.defender.ownMoveTypeBoosts = { ...c.defender.ownMoveTypeBoosts, [absorb.type]: absorb.boostsOwnMoveTypeMultiplier };
       let heal = 0;
       if (absorb.healsFraction) heal = healFighter(c.defender, Math.floor(c.defender.maxHp * absorb.healsFraction));

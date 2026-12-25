@@ -79,7 +79,7 @@ export function solarPowerHalved(move: Move, weather: WeatherKind | undefined, t
  * 광합성·달빛·아침햇살(Move.healsWeatherDependent) 전용 회복 배율. Showdown `factor`: 쾌청 0.667(=2732/4096, 2/3이 아니다), 날씨 없음 0.5,
  * 그 외 날씨(비/모래바람/눈) 0.25 — 전부 최대 HP 기준.
  */
-export function computeWeatherHealFraction(weather: WeatherKind | undefined): number {
+function computeWeatherHealFraction(weather: WeatherKind | undefined): number {
   if (weather === "쾌청") return 0.667;
   if (!weather) return 0.5;
   return 0.25;

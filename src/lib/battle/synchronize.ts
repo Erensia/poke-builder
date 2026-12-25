@@ -9,7 +9,7 @@ import { isGrounded } from "./grounding";
 import { activeWeather, consumeItem, isFainted, sideOf, statusImmunitiesOf, type BattleFighterState, type BattleState } from "./state";
 
 /** 복사를 받는 쪽(상태이상의 출처) — 포켓몬·편·특성·도구와 상대 긴장감으로 열매가 막혔는지 */
-export interface SyncTarget {
+interface SyncTarget {
   fighter: BattleFighterState;
   key: FighterKey;
   ability: Ability | undefined;

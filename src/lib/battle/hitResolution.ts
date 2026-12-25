@@ -22,7 +22,7 @@ import { getWeatherDamageMultiplier, getWeatherDefenseMultiplier } from "@/lib/w
 import { FIELD_DURATION, getFieldDamageMultiplier, isStatusBlockedByField } from "@/lib/fieldEffects";
 import { getItemDefenseStatMultiplier, getBerryDefenseResult, getEnduranceResult, getItemCritStageBonus, getItemBasePowerMultiplier, getItemFinalMultiplier, getMentalHerbCureResult, healWithBigRoot } from "@/lib/itemEffects";
 import { effectiveHeldItem } from "./turnOrderInputs";
-import { STRUGGLE_MOVE, WEATHER_DURATION, layHazard, weatherRockBonusOfItem, setEffectiveAbility, activeWeather, refreshMimicryTypes, consumeItem, contraryDelta, hasLivingReserve, isFainted, isForcedSwitchBlocked, isItemRemovable, rollMultiHitCount, sideOf, statDropBlockStatsOf, statusImmunitiesOf, type BattleFighterState, type BattleState } from "./state";
+import { STRUGGLE_MOVE, WEATHER_DURATION, layHazard, weatherRockBonusOfItem, setEffectiveAbility, activeWeather, refreshMimicryTypes, consumeItem, abilityStageDelta, hasLivingReserve, isFainted, isForcedSwitchBlocked, isItemRemovable, rollMultiHitCount, sideOf, statDropBlockStatsOf, statusImmunitiesOf, type BattleFighterState, type BattleState } from "./state";
 import { applyAbilityGainEntry, triggerTerrainSeeds } from "./switching";
 import { cureStatusWithBerry, reflectSynchronize } from "./synchronize";
 
@@ -262,7 +262,7 @@ function applyWeaknessPolicy(c: HitCtx): void {
   if (!boost || !c.lastHitTookHp || c.typeEffectiveness <= 1 || isFainted(c.defender) || c.defender.currentItemId !== c.defenderItem!.id) return;
   const itemName = c.defenderItem!.name;
   consumeItem(c.defender);
-  for (const stat of ["atk", "spa"] as const) c.defender.stages = applyStageDelta(c.defender.stages, stat, contraryDelta(c.defender, boost[stat]));
+  for (const stat of ["atk", "spa"] as const) c.defender.stages = applyStageDelta(c.defender.stages, stat, abilityStageDelta(c.defender, boost[stat]));
   const name = getPokemon(c.defender.slot.pokemonId)?.name ?? "포켓몬";
   c.defender.itemLines = [...(c.defender.itemLines ?? []), `${name}의 ${itemName}! 공격과 특수공격이 크게 ${c.defender.effectiveAbilityId === "심술꾸러기" ? "떨어졌다" : "올랐다"}!`];
 }
@@ -570,7 +570,7 @@ function defineDamageHelpers(c: HitCtx) {
       c.defender.currentHp * 2 <= c.defender.maxHp
     ) {
       const before = c.defender.stages.spa;
-      c.defender.stages = applyStageDelta(c.defender.stages, "spa", contraryDelta(c.defender, 1));
+      c.defender.stages = applyStageDelta(c.defender.stages, "spa", abilityStageDelta(c.defender, 1));
       if (c.defender.stages.spa !== before) {
         c.angerPointRaisedSpa = true;
         c.angerPointAbilityName = c.defenderAbility.name;
@@ -726,7 +726,7 @@ function defineAbilityHitEffect(c: HitCtx) {
     if (trigger.selfStatChanges && !isFainted(c.defender)) {
       for (const change of trigger.selfStatChanges) {
         const before = c.defender.stages[change.stat];
-        c.defender.stages = applyStageDelta(c.defender.stages, change.stat, contraryDelta(c.defender, change.delta));
+        c.defender.stages = applyStageDelta(c.defender.stages, change.stat, abilityStageDelta(c.defender, change.delta));
         const after = c.defender.stages[change.stat];
         // 실제로 변한 것만 로그에 남긴다(이미 상·하한이라 그대로면 조용히 무산). 다단히트면 폭 누적.
         // 깨어진갑옷은 한 번 발동에 방어 -1 / 스피드 +2가 같이 오므로 오름·내림을 각자 담는다.
@@ -759,14 +759,14 @@ function defineAbilityHitEffect(c: HitCtx) {
       c.terrainSeedMessages.push(...triggerTerrainSeeds(c.state));
     }
     // 미끈미끈·점착(attackerStatChanges): 접촉해 온 공격자의 랭크를 내린다. 공격자의 클리어바디류
-    // (blocksOpponentStatDropsForStats)·심술꾸러기(contraryDelta)는 그대로 존중한다. 미러아머 반사는
+    // (blocksOpponentStatDropsForStats)·심술꾸러기(abilityStageDelta)는 그대로 존중한다. 미러아머 반사는
     // 이 로스터에 대상 조합이 없어 생략(공격자가 미러아머면 그냥 정상 하락).
     if (trigger.attackerStatChanges) {
       const blocked = statDropBlockStatsOf(c.attacker, c.attackerAbility);
       for (const change of trigger.attackerStatChanges) {
         if (blocked?.includes(change.stat)) continue;
         const before = c.attacker.stages[change.stat];
-        c.attacker.stages = applyStageDelta(c.attacker.stages, change.stat, contraryDelta(c.attacker, change.delta));
+        c.attacker.stages = applyStageDelta(c.attacker.stages, change.stat, abilityStageDelta(c.attacker, change.delta));
         const after = c.attacker.stages[change.stat];
         if (after !== before) {
           c.abilityLoweredAttackerStatsAbilityName = c.defenderAbility!.name;

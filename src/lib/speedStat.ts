@@ -8,7 +8,7 @@ import { getItemSpeedMultiplier } from "./itemEffects";
 import { speedStatusParts } from "./statusConditions";
 
 /** computeSpeedWithEffects의 입력 — 호출하는 쪽(엔진 파이터·매치업 슬롯)이 각자 값을 모아 넘긴다 */
-export interface SpeedEffectInput {
+interface SpeedEffectInput {
   /** 실능 스피드(랭크 미반영) */
   realSpe: number;
   /** 스피드 랭크(−6~+6) */

@@ -541,11 +541,17 @@ export function activeWeather(state: BattleState): WeatherKind | undefined {
   return state.weather;
 }
 
+/** 날씨(·메가솔라)로 준비 턴을 건너뛰는지 */
+export function skipsChargeTurn(state: BattleState, ability: Ability | undefined, move: Move): boolean {
+  if (move.chargeSkipWeather === undefined) return false;
+  return activeWeather(state) === move.chargeSkipWeather || (move.chargeSkipWeather === "쾌청" && !!ability?.treatsOwnWeatherAsSun);
+}
+
 /**
- * 심술꾸러기(Contrary): fighter가 이 특성이면 랭크 변화 delta의 부호를 반전한다(그 외엔 그대로).
+ * fighter의 특성을 거친 랭크 변화량 — 심술꾸러기(Contrary)는 부호를 반전, 단순은 ×2, 그 외엔 그대로.
  * 위협·EOT 랭크업·hitTrigger 자기 랭크변화 등 applyStageDelta를 직접 부르는 지점에서 delta를 감싼다.
  */
-export function contraryDelta(fighter: BattleFighterState, delta: number): number {
+export function abilityStageDelta(fighter: BattleFighterState, delta: number): number {
   return delta * stageChangeFactor(abilityOf(fighter));
 }
 
@@ -553,10 +559,10 @@ export function contraryDelta(fighter: BattleFighterState, delta: number): numbe
 export function releaseStockpileStages(f: BattleFighterState) {
   const n = f.stockpileStages;
   f.stockpileStages = undefined;
-  if (n) f.stages = applyStageDelta(applyStageDelta(f.stages, "def", contraryDelta(f, -n.def)), "spd", contraryDelta(f, -n.spd));
+  if (n) f.stages = applyStageDelta(applyStageDelta(f.stages, "def", abilityStageDelta(f, -n.def)), "spd", abilityStageDelta(f, -n.spd));
 }
 
-/** 랭크 변화 계수: 심술꾸러기 −1, 단순 ×2(8.3 D3-fix-74, 이름은 호출처가 많아 contraryDelta를 유지), 그 외 1. 한 특성이라 겹치지 않는다. */
+/** 랭크 변화 계수: 심술꾸러기 −1, 단순 ×2(8.3 D3-fix-74), 그 외 1. 한 특성이라 겹치지 않는다. */
 export function stageChangeFactor(ability: Ability | undefined): -1 | 1 | 2 {
   return ability?.invertsStatChanges ? -1 : ability?.doublesStatChanges ? 2 : 1;
 }
@@ -667,11 +673,11 @@ export function blocksStatDrop(fighter: BattleFighterState, ability: Ability | u
 }
 
 /**
- * 심술꾸러기: fighter가 대상이 되는 기술 랭크 변화(statChanges)의 delta/setTo 부호를 반전한 기술
- * 복사본을 돌려준다. Contrary가 아니거나 statChanges가 없으면 원본을 그대로 반환한다.
+ * fighter가 대상이 되는 기술 랭크 변화(statChanges)의 delta/setTo에 특성 계수(심술꾸러기 −1, 단순 ×2)를 곱한
+ * 기술 복사본을 돌려준다. 계수가 1이거나 statChanges가 없으면 원본을 그대로 반환한다.
  * applyMoveStatChanges / applyMoveAccuracyEvasionChanges 둘 다에 이 결과를 넘기면 5스탯·명중/회피가 함께 반전된다.
  */
-export function contraryMoveFor(move: Move, fighter: BattleFighterState, ...resolved: [Ability | undefined] | []): Move {
+export function abilityStageMove(move: Move, fighter: BattleFighterState, ...resolved: [Ability | undefined] | []): Move {
   // resolved: 호출자가 이미 계산한 받는 쪽 특성(틀깨기면 undefined). 기본값 매개변수를 쓰면 넘긴 undefined가 기본값으로 바뀌어 틀깨기를 무시하지 못한다(8.3 D3-fix-74 R2).
   const factor = stageChangeFactor(resolved.length ? resolved[0] : abilityOf(fighter));
   if (factor === 1 || !move.statChanges) return move;
@@ -934,7 +940,7 @@ export function consumeItem(fighter: BattleFighterState, usedByHolder = true, ea
  * **설치한 포켓몬이 없는 경우(사용자가 시작 때 직접 고른 수동 날씨)에만 쓴다.** 특성·기술로 날씨를 건 경우는 건 쪽의 유효 도구만 본다
  * (`weatherRockBonusOfItem` — 8.3 D3-fix-26, Showdown `durationCallback(source)` → `source.hasItem`).
  */
-export function weatherRockBonus(weather: WeatherKind, aSlot: EvaluatorSlot, bSlot: EvaluatorSlot): number {
+function weatherRockBonus(weather: WeatherKind, aSlot: EvaluatorSlot, bSlot: EvaluatorSlot): number {
   const aItem = aSlot.item ? getItem(aSlot.item) : undefined;
   const bItem = bSlot.item ? getItem(bSlot.item) : undefined;
   const aBonus = aItem?.weatherDurationBonus?.weather === weather ? aItem.weatherDurationBonus.bonus : 0;
@@ -995,7 +1001,7 @@ export function applySyrupOnEntry(fighter: BattleFighterState, opponent: BattleF
   if (reflects) log.push(`${opponentName}의 ${ability!.name}! 능력을 떨어뜨리는 효과를 되받아쳤다!`);
   const [target, targetName] = reflects ? [fighter, pokemonName] : [opponent, opponentName];
   const before = target.accuracyStages.evasion;
-  target.accuracyStages = withAccStage(target.accuracyStages, "evasion", Math.max(-6, Math.min(6, before + contraryDelta(target, delta))));
+  target.accuracyStages = withAccStage(target.accuracyStages, "evasion", Math.max(-6, Math.min(6, before + abilityStageDelta(target, delta))));
   if (target.accuracyStages.evasion > before) log.push(`${targetName}의 회피율이 올라갔다!`);
   if (target.accuracyStages.evasion >= before) return;
   log.push(`${targetName}의 회피율이 떨어졌다!`);
