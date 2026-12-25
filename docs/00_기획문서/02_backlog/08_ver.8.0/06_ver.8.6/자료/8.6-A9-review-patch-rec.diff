@@ -1,0 +1,138 @@
+diff --git a/src/components/BattleTurnLog.tsx b/src/components/BattleTurnLog.tsx
+index cd94a8b4..5d8abbea 100644
+--- a/src/components/BattleTurnLog.tsx
++++ b/src/components/BattleTurnLog.tsx
+@@ -114,7 +114,7 @@ export function BattleTurnLog({
+                         </div>
+                       )}
+                       {/* §2-4: 변환자재/리베로 타입 변경 — 기술을 쓰기 전에 발동하는 특성이라 기술·데미지 줄보다 먼저 2줄로 */}
+-                      {!action.blockedReason && action.changedOwnTypeTo && (
++                      {action.changedOwnTypeTo && (
+                         <>
+                           <div className="battle-turn-line is-muted">
+                             {actorName}의 {action.changedOwnTypeAbilityName}!
+diff --git a/src/lib/battle/mirroredEffects.ts b/src/lib/battle/mirroredEffects.ts
+index e0a12e6d..ca8577cc 100644
+--- a/src/lib/battle/mirroredEffects.ts
++++ b/src/lib/battle/mirroredEffects.ts
+@@ -25,7 +25,7 @@ import { reflectSynchronize } from "./synchronize";
+ import { eatBerryNow } from "./fling";
+ import { type ItemEffectLog, type SpinCleared, type SpinClearedHazard } from "@/types/battle";
+ import { cureConditionsBlockedByAbility, isFixedAbility, isUncopyableAbility, isUnswappableAbility } from "./abilityChange";
+-import { encorableMoveId, lastSlotMoveId, healFighter, moveRestrictionOf, abilityStatusImmunitiesOf, SWITCH_PASS_MOVE_ID, layHazard, setEffectiveAbility, activeWeather, applyTransform, consumeItem, contraryDelta, contraryMoveFor, releaseStockpileStages, emptyHazardState, hasCourtChangeEffects, hasLivingReserve, isFainted, isItemRemovable, sideOf, blocksStatDrop, statusImmunitiesOf, type BattleFighterState, type BattleState, clearNegativeStages, countLoweredStats, ownStatDropRises } from "./state";
++import { encorableMoveId, lastSlotMoveId, healFighter, moveRestrictionOf, abilityStatusImmunitiesOf, isLastToAct, layHazard, setEffectiveAbility, activeWeather, applyTransform, consumeItem, contraryDelta, contraryMoveFor, releaseStockpileStages, emptyHazardState, hasCourtChangeEffects, hasLivingReserve, isFainted, isItemRemovable, sideOf, blocksStatDrop, statusImmunitiesOf, type BattleFighterState, type BattleState, clearNegativeStages, countLoweredStats, ownStatDropRises } from "./state";
+ import { applyAbilityGainEntry, triggerTerrainSeeds } from "./switching";
+ import { restFailure, statusBlockReason } from "./statusBlock";
+ 
+@@ -1881,7 +1881,7 @@ function protectAndFieldSetup(c: MirroredCtx) {
+     // 사용 이펙트 없이 실패하고 연속 횟수는 0으로 돌아간다(다음 턴 방어는 확정 성공). 굴림 전에 판정해 난수를 쓰지 않는다.
+     // 패스트가드는 연속 사용 굴림이 없다 — 마지막 행동만 아니면 성공하고 연속 횟수만 올려 다음 방어류를 깎는다(8.3 A5, R7).
+     // 지휘로 끼운 행동은 movesSecond가 늘 참이라 따로 본다 — Showdown stallMove는 queue.willAct()(뒤에 남은 행동이 있는가)만 본다(8.3 D3-fix-117 D5)
+-    const lastToAct = c.instructed ? !c.instructed.actionsRemain : c.movesSecond || c.defenderMove.id === SWITCH_PASS_MOVE_ID;
++    const lastToAct = isLastToAct(c);
+     const rollPassed = !lastToAct && (c.effectiveMove.protectEffect === "blockPriority" || c.random() < successChance);
+     // 패스트가드는 상대 기술이 자신을 겨냥했어도 priority가 0 이하면 애초에 막을 게 없다 —
+     // "몸을 지켜냈다!"를 잘못 띄우지 않게 targetedSelf 판정에도 그 조건을 같이 건다.
+diff --git a/src/lib/battle/preHitEffects.ts b/src/lib/battle/preHitEffects.ts
+index db5e8d99..b5c937a0 100644
+--- a/src/lib/battle/preHitEffects.ts
++++ b/src/lib/battle/preHitEffects.ts
+@@ -24,7 +24,7 @@ import { WEIGHT_MOVE_FALLBACK_POWER, absoluteWeightPowerValue, computeDamage, sh
+ import { applyWeatherBall, solarPowerHalved } from "@/lib/weatherEffects";
+ import { applyFieldPulse, getFieldPowerMultiplier, isMagicBounceReflectable, isOpponentTargetingMove, isPriorityMoveBlockedByField, isStatusBlockedByField, opponentEffectBlockers, targetsFoePokemon } from "@/lib/fieldEffects";
+ import { computeBattleHitChance, isOutOfReach, toxicNeverMisses } from "./hitChance";
+-import { CONFUSION_SELF_HIT_MOVE, STRUGGLE_MOVE, abilityOf, healFighter, isSemiInvulnerable, isLastResortLocked, moveRestrictionOf, choiceLockedMoveOf, activeWeather, consumeItem, contraryDelta, contraryMoveFor, releaseStockpileStages, hasSheerForceSecondaryEffect, fighterWeightKg, isFainted, opponentKey, sideOf, statusImmunitiesOf, type BattleFighterState, type BattleState } from "./state";
++import { CONFUSION_SELF_HIT_MOVE, STRUGGLE_MOVE, abilityOf, healFighter, isSemiInvulnerable, isLastResortLocked, isLastToAct, moveRestrictionOf, choiceLockedMoveOf, activeWeather, consumeItem, contraryDelta, contraryMoveFor, releaseStockpileStages, hasSheerForceSecondaryEffect, fighterWeightKg, isFainted, opponentKey, sideOf, statusImmunitiesOf, type BattleFighterState, type BattleState } from "./state";
+ 
+ /** resolvePreHitEffects의 단계 사이에서 공유되는 값 — 한 단계 안에서만 쓰는 변수는 각 단계 함수의 지역 변수다 */
+ interface PreHitCtx {
+@@ -585,7 +585,8 @@ function checkActionBlockers(c: PreHitCtx) {
+   }
+ 
+   if (!preparing && isPriorityMoveBlockedByField(c.state.field, effectivePriorityForBlock, c.move, isGrounded(c.state, c.defender, c.defenderAbility))) {
+-    return { value: c.blocked("psychicFieldPriority") };
++    applyProtean(c, c.move); // 사이코필드(TryHit)는 PrepareHit 뒤다
++    return { value: c.blocked("psychicFieldPriority", 0, { changedOwnTypeTo: c.changedOwnTypeTo, changedOwnTypeAbilityName: c.changedOwnTypeAbilityName }) };
+   }
+ }
+ 
+@@ -638,7 +639,10 @@ function startCharge(c: PreHitCtx) {
+       if (r) return r;
+     } else {
+       c.attacker.chargingMoveId = c.move.id;
++      applyProtean(c, c.move); // 준비 턴에 발동한다(Showdown twoturnmove의 PrepareHit)
+       return { value: {
++        changedOwnTypeTo: c.changedOwnTypeTo,
++        changedOwnTypeAbilityName: c.changedOwnTypeAbilityName,
+         actor: c.actorKey,
+         actorPokemonId: c.actorPokemonId,
+         defenderPokemonId: c.defenderPokemonId,
+@@ -1251,6 +1255,26 @@ function recordChosenMove(c: PreHitCtx) {
+   }
+ }
+ 
++/** 변환자재·리베로(Showdown onPrepareHit): 지금 타입이 그 타입 하나뿐이면 바뀌는 것이 없어 1회를 쓰지 않는다. 바뀌면 추가 타입(숲의저주·핼러윈)도 지운다(setType) */
++function applyProtean(c: PreHitCtx, move: Move) {
++  const type = move.type;
++  if (!c.attackerAbility?.changesUserTypeToMoveType || !type || c.attacker.proteanActivatedSinceSwitchIn) return;
++  if (c.attacker.types.length === 1 && c.attacker.types[0] === type) return;
++  c.attacker.types = [type];
++  c.attacker.addedType = undefined;
++  c.attacker.proteanActivatedSinceSwitchIn = true;
++  c.changedOwnTypeTo = type;
++  c.changedOwnTypeAbilityName = c.attackerAbility.name;
++}
++
++/** Showdown에서 PrepareHit 이벤트보다 앞(기술의 onTry·onPrepareHit)에서 실패하는데 엔진은 뒤에서 판정하는 기술 — 변환자재·리베로가 발동하지 않는다 */
++function failsBeforePrepareHit(c: PreHitCtx): boolean {
++  const m = c.effectiveMove;
++  if (m.restSleep && (c.attacker.status.condition === "sleep" || c.attacker.currentHp >= c.attacker.maxHp)) return true;
++  if (m.counters && !c.attacker.damageTakenThisTurn?.[m.counters]) return true;
++  return !!m.protectEffect && m.protectEffect !== "destinyBond" && isLastToAct(c);
++}
++
+ function recordUsageEffects(c: PreHitCtx) {
+   recordMoveUse(c, c.effectiveMove);
+ 
+@@ -1280,16 +1304,7 @@ function recordUsageEffects(c: PreHitCtx) {
+   // 반영된다. 발버둥처럼 타입이 없는(null) 기술은 바뀌지 않는다(본가와 동일).
+ 
+ 
+-  if (
+-    c.attackerAbility?.changesUserTypeToMoveType &&
+-    c.effectiveMove.type &&
+-    !c.attacker.proteanActivatedSinceSwitchIn
+-  ) {
+-    c.attacker.types = [c.effectiveMove.type];
+-    c.attacker.proteanActivatedSinceSwitchIn = true;
+-    c.changedOwnTypeTo = c.effectiveMove.type;
+-    c.changedOwnTypeAbilityName = c.attackerAbility.name;
+-  }
++  if (!failsBeforePrepareHit(c)) applyProtean(c, c.effectiveMove);
+ 
+   // 대검돌격(Move.glaiveRush): 실제로 이 기술을 쓰면(명중·빗나감 무관) "다음 자기 행동 전까지"
+   // 피격 필중·피해 2배 상태가 된다. 위 resolveAction 최상단에서 이 공격자가 다시 행동을
+diff --git a/src/lib/battle/state.ts b/src/lib/battle/state.ts
+index f44b6db8..969dbdd9 100644
+--- a/src/lib/battle/state.ts
++++ b/src/lib/battle/state.ts
+@@ -75,6 +75,10 @@ export const CONFUSION_SELF_HIT_MOVE: Move = {
+ 
+ /** 교체한 쪽의 이번 턴 행동을 대신하는 센티넬 기술 id(runTurn). 교체한 쪽은 기술을 쓰지 않는다. */
+ export const SWITCH_PASS_MOVE_ID = "__switch_pass__";
++/** 이번 턴 이 행동 뒤에 남은 행동이 없는가(Showdown !queue.willAct()) — 방어류 실패와 변환자재·리베로 발동이 같이 쓴다. 지휘로 끼운 행동은 movesSecond가 늘 참이라 따로 본다(8.3 D3-fix-117 D5) */
++export function isLastToAct(c: { instructed?: { actionsRemain: boolean }; movesSecond: boolean; defenderMove: Move }): boolean {
++  return c.instructed ? !c.instructed.actionsRemain : c.movesSecond || c.defenderMove.id === SWITCH_PASS_MOVE_ID;
++}
+ 
+ /**
+  * 발버둥. 4개 기술 PP가 전부 0이 되면 자동으로 나가는 비상 기술이라 moves.json에는 없다(사용자 확인).
+@@ -524,7 +528,7 @@ export function setEffectiveAbility(fighter: BattleFighterState, abilityId: stri
+   const before = fighter.effectiveAbilityId;
+   fighter.effectiveAbilityId = abilityId;
+   if (before !== abilityId && before && getAbility(before)?.doublesSpeedOnItemLoss) fighter.unburdenActive = undefined;
+-  if (before !== abilityId) fighter.slowStartTurnsLeft = undefined;
++  if (before !== abilityId) fighter.slowStartTurnsLeft = fighter.proteanActivatedSinceSwitchIn = undefined;
+ }
+ 
+ /**
