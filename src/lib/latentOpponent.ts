@@ -2,7 +2,7 @@ import type { RollSet } from "./damageFormula";
 
 /** 8.2 I1 평균 방식 — 상대가 몇 실수치인지 모를 때 가능한 값 전체를 가중 평균내기 위한 도우미 */
 
-export interface WeightedStat {
+interface WeightedStat {
   value: number;
   /** 합이 1이 되는 가중치 */
   weight: number;

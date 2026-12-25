@@ -18,7 +18,7 @@ import { inflictStatus, isImmuneToStatus } from "@/lib/statusConditions";
 import { hasVolatile } from "@/lib/volatileConditions";
 import { calcSpikesDamage, calcStealthRockDamage } from "./entryCost";
 import { FIELD_DURATION, FIELD_ENTRY_ANNOUNCEMENT, isStatusBlockedByField } from "@/lib/fieldEffects";
-import { applyEntrySelfBoost, clearNegativeStages, applySyrupOnEntry, WEATHER_DURATION, setEffectiveAbility, abilityOf, activeWeather, applyForecastForm, applyMimicryForm, refreshMimicryTypes, applyTransform, revertTransform, transformBlocked, balloonEntryAnnouncement, cloneSide, consumeItem, contraryDelta, hazardEntryOrder, isFainted, opponentKey, sideOf, blocksStatDrop, statusImmunitiesOf, weatherRockBonusOfItem, type BattleFighterState, type BattleSide, type BattleState, applyOwnStatDropReaction, countLoweredStats } from "./state";
+import { applyEntrySelfBoost, clearNegativeStages, applySyrupOnEntry, WEATHER_DURATION, setEffectiveAbility, abilityOf, activeWeather, applyForecastForm, applyMimicryForm, refreshMimicryTypes, applyTransform, revertTransform, transformBlocked, balloonEntryAnnouncement, cloneSide, consumeItem, abilityStageDelta, hazardEntryOrder, isFainted, opponentKey, sideOf, blocksStatDrop, statusImmunitiesOf, weatherRockBonusOfItem, type BattleFighterState, type BattleSide, type BattleState, applyOwnStatDropReaction, countLoweredStats } from "./state";
 
 export function isTrappedFromSwitching(fighter: BattleFighterState, state?: BattleState): boolean {
   if (isFainted(fighter)) return false;
@@ -58,7 +58,7 @@ const fighterName = (f: BattleFighterState): string => getPokemon(f.illusionAs ?
 /**
  * 상대발 랭크 하락 한 건의 공통 규칙(8.3 D3-fix-36, 위협·끈적끈적네트가 쓴다 — Showdown `boost()`).
  * 순서: 미러아머 반사(원천에게 같은 하락을 되돌림) → 하락 방지(`statDropBlockStatsOf`, 위협은 "atk"·네트는 "spe" 스탯만) →
- * 일반 하락(심술꾸러기 `contraryDelta`) → 실제로 내려갔을 때만 오기·승기 반응. 막히거나 반사되면 반응도 없다.
+ * 일반 하락(심술꾸러기 `abilityStageDelta`) → 실제로 내려갔을 때만 오기·승기 반응. 막히거나 반사되면 반응도 없다.
  * 기술 경로(`mirroredEffects.ts` blockAndReflectStatDrops)와 같은 순서·같은 문구를 쓴다(통합은 E8 후보).
  * `announce`는 막힘·반사·이미 -6일 때 결과 줄 앞에 내는 발동 줄이고, `droppedText`는 정상 하락 때 낼 한 줄(없으면 기본 문구)이다.
  * 돌려주는 값: "dropped"(내려감) · "capped"(이미 -6 등으로 변화 없음) · "rose"(심술꾸러기로 오름) · "blocked" · "reflected".
@@ -85,7 +85,7 @@ export function applyOpponentStatDrop(
       return "reflected";
     }
     const sourceBefore = source.stages;
-    source.stages = applyStageDelta(source.stages, stat, contraryDelta(source, -drop));
+    source.stages = applyStageDelta(source.stages, stat, abilityStageDelta(source, -drop));
     if (source.stages[stat] < sourceBefore[stat]) {
       log.push(`${fighterName(source)}의 ${label}${iGa(label)} 떨어졌다!`);
       reactToOwnStatDrop(source, sourceBefore, log);
@@ -98,7 +98,7 @@ export function applyOpponentStatDrop(
     return "blocked";
   }
   const before = target.stages;
-  target.stages = applyStageDelta(target.stages, stat, contraryDelta(target, -drop));
+  target.stages = applyStageDelta(target.stages, stat, abilityStageDelta(target, -drop));
   if (target.stages[stat] === before[stat]) {
     if (announce) log.push(announce);
     log.push(`${targetName}의 ${label}${eunNeun(label)} 더 떨어지지 않는다!`);
@@ -143,7 +143,7 @@ export function applyIntimidateWithReaction(
   // 주눅구슬(Showdown adrenalineorb.onAfterBoost): 위협이 막히거나 되받아쳐져도 발동한다. 안 되는 때 = 대타(위협 자체가 -immune) /
   // 공격이 랭크 한계라 변화량이 0(상한 처리가 막는 특성보다 먼저 — getCappedBoost → TryBoost) / 스피드가 이미 +6. 기존 반응(정신력·파수견 등의 조기 return)은 건드리지 않고 그 뒤에 처리한다.
   const stat0 = intimidateAbility.lowersOpponentStatOnEntry!;
-  const room = contraryDelta(opponent, stat0.delta) < 0 ? opponent.stages[stat0.stat] > -6 : opponent.stages[stat0.stat] < 6;
+  const room = abilityStageDelta(opponent, stat0.delta) < 0 ? opponent.stages[stat0.stat] > -6 : opponent.stages[stat0.stat] < 6;
   const orb = !itemsOff && !abilityOf(opponent)?.disablesOwnItemEffects && opponent.currentItemId ? getItem(opponent.currentItemId) : undefined;
   const orbReady = opponent.substituteHp === undefined && room && !!orb?.boostsWhenIntimidatedOnce;
   intimidateReaction(opponent, intimidater, intimidateAbility, log);
@@ -151,7 +151,7 @@ export function applyIntimidateWithReaction(
   if (!orbReady || !b || opponent.stages[b.stat] === 6) return;
   consumeItem(opponent);
   const before = opponent.stages[b.stat];
-  opponent.stages = applyStageDelta(opponent.stages, b.stat, contraryDelta(opponent, b.delta));
+  opponent.stages = applyStageDelta(opponent.stages, b.stat, abilityStageDelta(opponent, b.delta));
   const label = STAT_LABELS[b.stat];
   log.push(`${fighterName(opponent)}의 ${orb!.name}! ${label}${iGa(label)} ${opponent.stages[b.stat] > before ? "올라갔다" : "떨어졌다"}!`);
 }
@@ -174,7 +174,7 @@ function intimidateReaction(opponent: BattleFighterState, intimidater: BattleFig
   }
   if (oppAbility?.guardsAgainstIntimidate) {
     const before = opponent.stages[intimidate.stat];
-    opponent.stages = applyStageDelta(opponent.stages, intimidate.stat, contraryDelta(opponent, 1));
+    opponent.stages = applyStageDelta(opponent.stages, intimidate.stat, abilityStageDelta(opponent, 1));
     if (opponent.stages[intimidate.stat] !== before) {
       log.push(`${opponentName}의 ${oppAbility.name}! 위협에 아랑곳 않고 공격이 올라갔다!`);
     }
@@ -189,7 +189,7 @@ function intimidateReaction(opponent: BattleFighterState, intimidater: BattleFig
   if (result !== "blocked" && result !== "reflected" && result !== "capped" && oppAbility?.raisesStatWhenIntimidated) {
     const { stat, delta } = oppAbility.raisesStatWhenIntimidated;
     const b2 = opponent.stages[stat];
-    opponent.stages = applyStageDelta(opponent.stages, stat, contraryDelta(opponent, delta));
+    opponent.stages = applyStageDelta(opponent.stages, stat, abilityStageDelta(opponent, delta));
     if (opponent.stages[stat] !== b2) {
       log.push(`${opponentName}의 ${oppAbility.name}! 겁을 먹어 스피드가 올라갔다!`);
     }
@@ -216,7 +216,7 @@ export function triggerTerrainSeeds(state: BattleState): string[] {
         : undefined;
     const seed = item?.terrainSeedBoost;
     if (!seed || seed.field !== state.field) continue;
-    fighter.stages = applyStageDelta(fighter.stages, seed.stat, contraryDelta(fighter, 1));
+    fighter.stages = applyStageDelta(fighter.stages, seed.stat, abilityStageDelta(fighter, 1));
     const unburdenBefore = fighter.unburdenActive === true;
     consumeItem(fighter);
     const name = getPokemon(fighter.slot.pokemonId)?.name ?? "포켓몬";
@@ -747,12 +747,12 @@ function copyFoeRises(holder: BattleFighterState, foe: Partial<Record<BattleStat
   for (const stat of BATTLE_STAT_KEYS) {
     if (!foe[stat]) continue;
     const before = holder.stages[stat];
-    holder.stages = applyStageDelta(holder.stages, stat, contraryDelta(holder, foe[stat]!));
+    holder.stages = applyStageDelta(holder.stages, stat, abilityStageDelta(holder, foe[stat]!));
     if (holder.stages[stat] !== before) risen.push(STAT_LABELS[stat]);
   }
   for (const k of ["accuracy", "evasion"] as const) {
     if (!foeAcc[k]) continue;
-    const next = Math.max(-6, Math.min(6, holder.accuracyStages[k] + contraryDelta(holder, foeAcc[k]!)));
+    const next = Math.max(-6, Math.min(6, holder.accuracyStages[k] + abilityStageDelta(holder, foeAcc[k]!)));
     if (next !== holder.accuracyStages[k]) risen.push(k === "accuracy" ? "명중률" : "회피율");
     holder.accuracyStages = { ...holder.accuracyStages, [k]: next };
   }

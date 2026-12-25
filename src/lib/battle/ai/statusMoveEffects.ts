@@ -17,13 +17,13 @@ import {
   WEATHER_DURATION,
   abilityOf,
   activeWeather,
-  contraryMoveFor,
+  abilityStageMove,
   isFainted,
   opponentKey,
   sideOf,
   statDropBlockStatsOf,
   statusImmunitiesOf,
-  contraryDelta,
+  abilityStageDelta,
   hasCourtChangeEffects,
   hasLivingReserve,
   applyTransform,
@@ -756,7 +756,7 @@ export function applyEffectMove(clone: BattleState, key: FighterKey, move: Move)
       const steps = Math.max(1, currentAccumulationSteps());
       const blocked = statDropBlockStatsOf(target, abilityOf(target));
       for (const stat of ["def", "spd"] as const) {
-        if (!blocked?.includes(stat)) target.stages = applyStageDelta(target.stages, stat, contraryDelta(target, -steps));
+        if (!blocked?.includes(stat)) target.stages = applyStageDelta(target.stages, stat, abilityStageDelta(target, -steps));
       }
       return true;
     }
@@ -888,7 +888,7 @@ function applyDebuff(clone: BattleState, key: FighterKey, move: Move): boolean {
   const target = clone[opponentKey(key)];
   const before = target.stages;
   const targetAbility = resolveEffectiveDefenderAbility(abilityOf(me), abilityOf(target));
-  let after = applyMoveStatChanges(before, contraryMoveFor(move, target), "opponent", {
+  let after = applyMoveStatChanges(before, abilityStageMove(move, target), "opponent", {
     userTypes: me.types,
     weather: activeWeather(clone),
   });

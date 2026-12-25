@@ -14,7 +14,7 @@ import { resolveMoveContext } from "@/lib/moveContext";
 import { isOpponentTargetingMove, isPriorityMoveBlockedByField } from "@/lib/fieldEffects";
 import { burnDamageMultiplier, ignoresBurnAttackPenalty, statusedAttackBoost } from "@/lib/statusConditions";
 import { faintedAllyPowerValue, supremeOverlordMultiplier } from "@/lib/battlePower";
-import { abilityOf, activeWeather, hasSheerForceSecondaryEffect, fighterWeightKg, isFainted, type BattleFighterState, type BattleSide, type BattleState } from "../state";
+import { abilityOf, activeWeather, hasSheerForceSecondaryEffect, fighterWeightKg, isFainted, type BattleFighterState, type BattleSide, type BattleState, skipsChargeTurn } from "../state";
 import { computeBattleHitChance } from "../hitChance";
 import { computeTurnOrderPriority, effectiveHeldItem, tailwindActiveFor } from "../turnOrderInputs";
 import { isGrounded } from "../grounding";
@@ -164,12 +164,6 @@ export function estimateMoveHits(ctx: MoveHitContext, baseMove: Move): MoveHitEs
   return withTurnCost(ctx, baseMove, estimate);
 }
 
-/** 모으기 기술의 준비 턴이 날씨로 생략되는가(솔라빔+쾌청 등, 메가솔라는 항상 쾌청 취급) — preHitEffects와 같은 규칙 */
-function skipsChargeTurn(state: BattleState, attacker: BattleFighterState, move: Move): boolean {
-  if (move.chargeSkipWeather === undefined) return false;
-  return activeWeather(state) === move.chargeSkipWeather || (move.chargeSkipWeather === "쾌청" && !!abilityOf(attacker)?.treatsOwnWeatherAsSun);
-}
-
 /**
  * 모으기·반동(ver.1.9 한계점 A1): 한 번 쓰는 데 드는 턴을 처치 턴에 넣는다 — 모으기는 2턴(날씨로 생략되면 1턴, 이미 모으는 중이면
  * 이번 한 번은 1턴), 반동은 맞힌 번마다 다음 턴을 쉰다(처치한 마지막 번 뒤의 쉼은 이 대면 밖 — 다음 상대에게 한 턴을 주는 비용은
@@ -180,7 +174,7 @@ function withTurnCost(ctx: MoveHitContext, move: Move, e: MoveHitEstimate): Move
   const { state, attacker } = ctx;
   const alreadyCharging = attacker.chargingMoveId === move.id;
   // 미래예지(6.3 B2)는 데미지가 2턴 뒤라 모으기와 같은 비용으로 센다(그 사이 다른 행동을 할 수 있는 이득은 무시 — 단순화)
-  const charge = (!!move.chargeTurn && !skipsChargeTurn(state, attacker, move)) || !!move.delayedAttackTurns;
+  const charge = (!!move.chargeTurn && !skipsChargeTurn(state, abilityOf(attacker), move)) || !!move.delayedAttackTurns;
   const recharge = !!move.inflictsVolatile?.some((v) => v.volatile === "recharge" && v.target === "self");
   if (!charge && !recharge) return e;
   const uses = e.expected;

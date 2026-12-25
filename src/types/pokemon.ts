@@ -31,7 +31,7 @@ export interface StanceChangeForms {
 }
 
 /** 마이티체인지(돌핀맨) 히어로폼 — 종족값과 몸무게(생략하면 기본 폼 몸무게). */
-export interface HeroForm {
+interface HeroForm {
   baseStats: BaseStats;
   weightKg?: number;
 }

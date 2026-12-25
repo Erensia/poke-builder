@@ -109,7 +109,7 @@ export const decayFor = (name: PresetListName) => (name === "aiMemoryRank" ? RAN
 
 /** AI 기억 기준 저장본의 상한(문자) — 넘으면 저장하지 않아 합치기가 꺼지고 사용자가 고른다(localStorage 한도 보호) */
 export const AI_BASE_MAX_CHARS = 200_000;
-export type AiBases = Record<string, { remoteUpdatedAt: number; json: string }>;
+type AiBases = Record<string, { remoteUpdatedAt: number; json: string }>;
 
 /** key의 기준 저장본을 새로 쓴 사본 — 예전 항목은 먼저 지우고, 상한을 넘으면 새 항목도 쓰지 않는다(낡은 기준이 남아 이중 합산되지 않게) */
 export function nextAiBases(all: AiBases, key: string, json: string, remoteUpdatedAt: number): AiBases {

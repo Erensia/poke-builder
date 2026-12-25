@@ -24,7 +24,7 @@ import { WEIGHT_MOVE_FALLBACK_POWER, absoluteWeightPowerValue, computeDamage, sh
 import { applyWeatherBall, solarPowerHalved } from "@/lib/weatherEffects";
 import { applyFieldPulse, getFieldPowerMultiplier, isMagicBounceReflectable, isOpponentTargetingMove, isPriorityMoveBlockedByField, isStatusBlockedByField, opponentEffectBlockers, targetsFoePokemon } from "@/lib/fieldEffects";
 import { computeBattleHitChance, isOutOfReach, toxicNeverMisses } from "./hitChance";
-import { CONFUSION_SELF_HIT_MOVE, STRUGGLE_MOVE, abilityOf, healFighter, isSemiInvulnerable, isLastResortLocked, isLastToAct, moveRestrictionOf, choiceLockedMoveOf, activeWeather, consumeItem, contraryDelta, contraryMoveFor, releaseStockpileStages, hasSheerForceSecondaryEffect, fighterWeightKg, isFainted, opponentKey, sideOf, statusImmunitiesOf, type BattleFighterState, type BattleState } from "./state";
+import { CONFUSION_SELF_HIT_MOVE, STRUGGLE_MOVE, abilityOf, healFighter, isSemiInvulnerable, isLastResortLocked, isLastToAct, moveRestrictionOf, choiceLockedMoveOf, activeWeather, consumeItem, abilityStageDelta, abilityStageMove, releaseStockpileStages, hasSheerForceSecondaryEffect, fighterWeightKg, isFainted, opponentKey, sideOf, statusImmunitiesOf, type BattleFighterState, type BattleState, skipsChargeTurn } from "./state";
 
 /** resolvePreHitEffects의 단계 사이에서 공유되는 값 — 한 단계 안에서만 쓰는 변수는 각 단계 함수의 지역 변수다 */
 interface PreHitCtx {
@@ -463,7 +463,7 @@ function checkActionBlockers(c: PreHitCtx) {
     // 이미 움직인 뒤 걸린 풀죽음·수면·얼음·재충전으로 먼저 막힌 턴에는 여기까지 오지 않아 오르지 않고, 혼란·마비보다는 먼저라 그 턴에도 오른다.
     // 랭크 변화는 새 로그 줄·필드 없이 상태 스냅샷으로만 드러난다(사용자 결정 2026-11-18).
     const boost = c.attackerAbility?.boostsStatOnFlinch;
-    if (boost) c.attacker.stages = applyStageDelta(c.attacker.stages, boost.stat, contraryDelta(c.attacker, boost.delta));
+    if (boost) c.attacker.stages = applyStageDelta(c.attacker.stages, boost.stat, abilityStageDelta(c.attacker, boost.delta));
     return { value: c.blocked("flinch") };
   }
 
@@ -568,7 +568,7 @@ function checkActionBlockers(c: PreHitCtx) {
     c.move.priority + getAbilityPriorityBoost(c.move, c.attackerAbility, c.attacker.currentHp === c.attacker.maxHp);
   c.callerBlockPriority = effectivePriorityForBlock;
   // 준비 턴은 선공 차단보다 앞에서 끝난다(Showdown 기술 TryMove → onFoeTryMove, 8.3 D3-fix-104) — 질풍날개 공중날기는 2턴째에 막힌다
-  const preparing = !!c.move.chargeTurn && !c.releasingCharge && !skipsChargeTurn(c);
+  const preparing = !!c.move.chargeTurn && !c.releasingCharge && !skipsChargeTurn(c.state, c.attackerAbility, c.move);
   // 여왕의위엄·테일아머: 방어측이 이 특성이면 상대의 우선도 +1↑ 공격 기술이 자신을 겨냥할 때 실패한다.
   // 사이코필드 차단과 같은 축(isOpponentTargetingMove) — 순풍·방어 같은 자기/필드 기술은 제외.
   if (
@@ -597,15 +597,6 @@ function priorityBlockReason(c: PreHitCtx, priority: number): "queenlyMajesty" |
   return null;
 }
 
-/** 날씨(·메가솔라)로 준비 턴을 건너뛰는지 */
-function skipsChargeTurn(c: PreHitCtx): boolean {
-  return (
-    c.move.chargeSkipWeather !== undefined &&
-    (activeWeather(c.state) === c.move.chargeSkipWeather ||
-      (c.move.chargeSkipWeather === "쾌청" && !!c.attackerAbility?.treatsOwnWeatherAsSun))
-  );
-}
-
 /** 차지 1턴째. 직접 쓴 기술은 맨 앞에서, 흉내쟁이가 부른 기술은 사용 제한·대상 확인 뒤에 부른다(8.3 D3-fix-104) */
 function startCharge(c: PreHitCtx) {
 
@@ -622,7 +613,7 @@ function startCharge(c: PreHitCtx) {
       const stagesBefore = c.attacker.stages;
       c.attacker.stages = applyMoveStatChanges(
         c.attacker.stages,
-        contraryMoveFor({ ...c.move, statChanges: c.move.chargeStatChanges }, c.attacker),
+        abilityStageMove({ ...c.move, statChanges: c.move.chargeStatChanges }, c.attacker),
         "self",
         { userTypes: c.attacker.types },
       );
@@ -633,7 +624,7 @@ function startCharge(c: PreHitCtx) {
       }
     }
     // 메가솔라: 쾌청 조건 차지 스킵기(솔라빔)를 날씨와 무관하게 준비 턴 없이 발동시킨다.
-    if (skipsChargeTurn(c)) {
+    if (skipsChargeTurn(c.state, c.attackerAbility, c.move)) {
       // 준비 없이 곧장 발사하는 경우 — 능력치 상승(위)을 적용한 뒤 대상 없음을 판정한다(Showdown: 일렉트로빔 비는 특공 +1 후 실패)
       const r = noTargetGate(c, true, { selfStatRises: c.chargeStatRises.length ? c.chargeStatRises : undefined });
       if (r) return r;
@@ -1283,7 +1274,7 @@ function recordUsageEffects(c: PreHitCtx) {
   if (c.effectiveMove.addsStockpile) {
     c.attacker.stockpileCount = Math.min(3, (c.attacker.stockpileCount ?? 0) + 1);
     // 실제로 바뀐 능력만 센다 — 바뀐 크기(단순 ±2)가 아니라 횟수. 자기 대상 랭크업은 막는 효과가 없어 상한만 보면 된다(8.3 D3-fix-113)
-    const up = contraryDelta(c.attacker, 1) > 0;
+    const up = abilityStageDelta(c.attacker, 1) > 0;
     const moved = (v: number) => (up ? v < 6 : v > -6) ? 1 : 0;
     const prev = c.attacker.stockpileStages ?? { def: 0, spd: 0 };
     c.attacker.stockpileStages = { def: prev.def + moved(c.attacker.stages.def), spd: prev.spd + moved(c.attacker.stages.spd) };
@@ -1461,7 +1452,7 @@ function applyHitReactions(c: PreHitCtx) {
     c.abilityAbsorbAbilityName = c.defenderAbility.name;
     if (absorb.selfStatChanges) {
       for (const change of absorb.selfStatChanges) {
-        c.defender.stages = applyStageDelta(c.defender.stages, change.stat, contraryDelta(c.defender, change.delta));
+        c.defender.stages = applyStageDelta(c.defender.stages, change.stat, abilityStageDelta(c.defender, change.delta));
       }
     }
     if (absorb.boostsOwnMoveTypeMultiplier) {

@@ -28,7 +28,7 @@ function fl(x: number): number {
  * 데이터의 소수 배율(1.3 등)은 Showdown이 정수 분자로 직접 적는 값과 다를 수 있어 입구(toNumerator)에서 단계별로 바꾼다:
  * 위력 단계 1.3 = 5325(단단한발톱·필드 등), 최종 단계 1.3 = 5324(생명의구슬). 그 밖은 tr(m×4096)(1.2 → 4915, 1.1 → 4505, 0.75·0.5·1.5는 정확).
  */
-export type ModifyStage = "power" | "final" | "other";
+type ModifyStage = "power" | "final" | "other";
 
 /** 소수 배율 → 4096분율 분자. 이미 n/4096 꼴(chain4096 결과)이면 그 분자를 그대로 돌려준다 */
 export function toNumerator(m: number, stage: ModifyStage = "other"): number {
