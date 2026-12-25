@@ -446,6 +446,10 @@ export interface ActionLogEntry {
   protectFailed?: boolean;
   /** 태세에는 들어갔지만 상대가 막을 게 없는 기술을 냈다. 문구는 protectFailed 그대로, 다음 턴 2배(actionFailed)에서는 성공이다 */
   protectIdle?: boolean;
+  /** 아무것도 바꾸지 못한 변화기(이미 걸린 상태·랭크 한계·특성에 막힌 하락 등). 다음 턴 2배에서 실패로 센다(8.6 A10) */
+  effectFailed?: boolean;
+  /** 앞서 나온 기술이 없는 흉내쟁이 — 문구는 실패지만 다음 턴 2배에서는 실패가 아니다(Showdown NOT_FAIL, 8.6 A10) */
+  nothingToCopy?: boolean;
   /**
    * 이 기술로 사용자 자신의 랭크가 실제로 오른 것(칼춤 등). 렌더에서 "OO의 X가 (크게) 올라갔다!"
    * 명중률/회피율(똬리틀기·작아지기 등)도 같은 포맷으로 담는다(2.3 B3 — 기존엔 5스탯만 수집해

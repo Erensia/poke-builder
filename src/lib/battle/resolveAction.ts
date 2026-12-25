@@ -228,6 +228,7 @@ interface ActionCtx {
   swappedStagesMoveName: string | undefined;
   protectSucceeded: boolean;
   protectFailed: boolean;
+  effectFailed: boolean | undefined;
   protectIdle?: boolean;
   protectStanceEntered: boolean;
   fieldSetFailed: boolean;
@@ -388,6 +389,7 @@ function resolveMirroredPhase(c: ActionCtx) {
   c.protectSucceeded = mirrorResult.protectSucceeded;
   c.protectFailed = mirrorResult.protectFailed;
   c.protectIdle = mirrorResult.protectIdle;
+  c.effectFailed = mirrorResult.effectFailed;
   c.protectStanceEntered = mirrorResult.protectStanceEntered;
   c.fieldSetFailed = mirrorResult.fieldSetFailed;
   c.stealthRockSetForSide = mirrorResult.stealthRockSetForSide;
@@ -962,6 +964,7 @@ function collectResult(c: ActionCtx) {
     protectSucceeded: c.protectSucceeded,
     protectFailed: c.protectFailed,
     protectIdle: c.protectIdle,
+    effectFailed: c.effectFailed || undefined,
     selfStatRises: c.selfStatRises.length || c.pre.chargeStatRises.length ? [...c.pre.chargeStatRises, ...c.selfStatRises] : undefined,
     selfStatsAtMax: c.selfStatsAtMax.length ? c.selfStatsAtMax : undefined,
     selfStatDrops: c.selfStatDrops.length ? c.selfStatDrops : undefined,
@@ -1001,7 +1004,7 @@ function collectResult(c: ActionCtx) {
     abilityAbsorbedMoveType: c.abilityAbsorbedMoveType ?? c.bounceUserBlock?.absorbedMoveType,
     abilityAbsorbAbilityName: c.abilityAbsorbAbilityName ?? c.bounceUserBlock?.absorbAbilityName,
     // 매직미러 반사 중 원래 사용자의 방음·방탄·황금몸이 막았으면 그 특성 이름을 같은 필드에 싣는다(반사 줄은 방어측=사용자인 사본으로 그려진다, 8.3 D3-fix-45 Q1).
-    soundproofBlockedByAbilityName: c.soundproofBlockedByAbilityName ?? c.bounceUserBlock?.soundproofAbilityName,
+    soundproofBlockedByAbilityName: (targetsFoePokemon(c.effectiveMove, c.attacker) ? c.soundproofBlockedByAbilityName : undefined) ?? c.bounceUserBlock?.soundproofAbilityName,
     bulletproofBlockedByAbilityName: c.bulletproofBlockedByAbilityName ?? c.bounceUserBlock?.bulletproofAbilityName,
     mentalMoveBlockedByAbilityName: c.mentalMoveBlockedByAbilityName,
     // 황금몸은 명중 굴림과 무관하게 판정되므로, 실제로 빗나간 경우(§4-5)와 구분하려면
