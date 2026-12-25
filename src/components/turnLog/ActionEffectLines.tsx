@@ -974,6 +974,11 @@ export function ActionEffectLines({
             );
           });
         })()}
+      {/* 아무것도 바꾸지 못한 변화기(8.6 A10) — 막은 사유 줄이 따로 나오면 겹쳐 띄우지 않는다 */}
+      {action.effectFailed && !action.statusInflictFailed && !action.statusBlocked && !action.volatileBlockedByAbility && !action.mentalMoveBlockedByAbilityName &&
+        !action.goodAsGoldBlockedByAbilityName && !action.abilityAbsorbAbilityName && !action.blockedBySubstituteMoveName && !action.selfStatsAtMax?.length && !action.reflectedStatDropAbilityName && !action.move.selfFaints && (
+          <div className="battle-turn-line is-muted">{actorName}의 {action.move.name} - 그러나 실패했다!</div>
+        )}
       {/* 랭크업 상한 — 이미 +6이라 한 칸도 못 올랐을 때 */}
       {!action.blockedReason && action.selfStatsAtMax && action.selfStatsAtMax.length > 0 && (
         <div className="battle-turn-line is-muted">

@@ -706,7 +706,7 @@ function handleChargeAndCopyMoves(c: PreHitCtx) {
 
   if (c.move.callsLastMoveInBattle) {
     const copied = c.previousMoveUsedId ? getMove(c.previousMoveUsedId) : undefined;
-    if (!copied || !isCopyableMove(copied)) return { value: c.blocked("usageCondition") };
+    if (!copied || !isCopyableMove(copied)) return { value: c.blocked("usageCondition", 0, { nothingToCopy: !copied || undefined }) };
     c.copycatCalledMoveName = copied.name;
     payPressure(c, c.move.id, copied); // 프레셔는 호출된 기술의 대상으로 판정하고 흉내쟁이 슬롯에서 뺀다(8.3 D3-fix-50)
     c.move = copied;

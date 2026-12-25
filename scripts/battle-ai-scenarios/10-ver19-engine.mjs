@@ -278,9 +278,9 @@ export default async function ({ server, data, ev, dec, pts, mon, battle, opt, c
       substituteHit: mf.actionFailed({ ...base, hitSubstitute: true }),
       disguise: mf.actionFailed({ ...base, hitNegatedByAbilityName: "탈" }),
     };
-    const expected = { paralysis: true, flinch: true, confusion: true, psychicField: true, immune: true, absorbed: true, subFailed: true, attract: false, substituteHit: false, disguise: false };
+    const expected = { paralysis: true, flinch: true, confusion: true, psychicField: true, immune: true, absorbed: true, subFailed: true, attract: true, substituteHit: false, disguise: false };
     check(
-      "1.9 엔진: 실패 판정 표 — 행동불능·풀죽음·혼란·필드 무효·면역·흡수·대타출동 실패는 실패 / 헤롱헤롱·대타 흡수·탈은 아님",
+      "1.9 엔진: 실패 판정 표 — 행동불능·풀죽음·혼란·필드 무효·면역·흡수·대타출동 실패·헤롱헤롱은 실패 / 대타 흡수·탈은 아님",
       Object.entries(expected).every(([k, v]) => table[k] === v),
       Object.entries(table).map(([k, v]) => `${k}=${v}`).join(" "),
     );

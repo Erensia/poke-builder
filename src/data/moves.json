@@ -4576,10 +4576,6 @@
     "inflictsVolatile": [
       {
         "volatile": "confusion",
-        "target": "self"
-      },
-      {
-        "volatile": "confusion",
         "target": "opponent"
       }
     ]
