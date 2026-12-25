@@ -10,7 +10,10 @@ import { useParty } from "../hooks/useParty";
 import { usePartyPresets } from "../hooks/usePartyPresets";
 import { useSlotPresets } from "../hooks/useSlotPresets";
 import { getPokemon } from "../lib/data";
+import { dexNumberOf, duplicateSpecies } from "../lib/dexOrder";
 import "./PartyBoard.css";
+
+const DUP_NOTE = "같은 종은 한 마리만 넣을 수 있습니다. 표시된 포켓몬 중 하나를 바꾸거나 비워 주세요.";
 
 type PickerState =
   | { kind: "pokemon"; slotIndex: number }
@@ -100,7 +103,8 @@ function usePartyBoardState() {
 export function PartyBoard() {
   const session = usePartyBoardState();
   const { filledCount, setShowPartyPresets, setShowBackup, handleReset, slots, setPicker, clearSlot, swapMoves, slotPresets, handleSaveSlotAsSample, toggleGender, cycleSizeForm, cycleFormVariant, cycleCosmeticForm, draggedIndex, dragOverIndex, handleSlotDragStart, handleSlotDragOver, handleSlotDrop, handleSlotDragEnd, reorderSlots, loadCount } = session;
-
+  // 규칙이 생기기 전에 자동 저장된 파티에는 같은 종(도감 번호)이 겹칠 수 있다 — 저장본은 고치지 않고 표시만 한다(8.6 B1)
+  const dupDex = new Set(duplicateSpecies(slots).map(dexNumberOf));
 
   return (
     <section className="party-board">
@@ -136,12 +140,17 @@ export function PartyBoard() {
         </div>
       </header>
 
+      {dupDex.size > 0 && (
+        <p className="party-board-dup-note">{DUP_NOTE}</p>
+      )}
+
       <div className="party-grid">
         {slots.map((slot, i) => (
           <PartySlotCard
             key={i}
             index={i}
             slot={slot}
+            duplicate={!!slot && dupDex.has(dexNumberOf(slot.pokemonId))}
             onPickPokemon={() => setPicker({ kind: "pokemon", slotIndex: i })}
             onClearPokemon={() => clearSlot(i)}
             onPickMove={(moveIndex) => setPicker({ kind: "move", slotIndex: i, moveIndex })}
@@ -216,7 +225,13 @@ function PartyBoardPickers({ s }: { s: ReturnType<typeof usePartyBoardState> }) 
         <PartyPresetsModal
           presets={partyPresets.presets}
           onClose={() => setShowPartyPresets(false)}
-          onSaveCurrent={(name) => partyPresets.savePreset(name, slots)}
+          onSaveCurrent={(name) => {
+            if (duplicateSpecies(slots).length) {
+              window.alert(`현재 파티를 저장할 수 없습니다. ${DUP_NOTE}`);
+              return false;
+            }
+            partyPresets.savePreset(name, slots);
+          }}
           onLoad={(preset) => loadSlots(preset.slots)}
           onRename={partyPresets.renamePreset}
           onDelete={partyPresets.deletePreset}
