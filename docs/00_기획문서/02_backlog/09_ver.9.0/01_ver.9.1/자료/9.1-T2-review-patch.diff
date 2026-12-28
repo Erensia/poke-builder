@@ -1,0 +1,157 @@
+diff --git a/scripts/battle-ai-scenarios/184-ver91-t2.mjs b/scripts/battle-ai-scenarios/184-ver91-t2.mjs
+new file mode 100644
+index 0000000..e07a61a
+--- /dev/null
++++ b/scripts/battle-ai-scenarios/184-ver91-t2.mjs
+@@ -0,0 +1,29 @@
++// 9.1 T2 토너먼트 로직
++export default async function ({ server, data, check, checkEq, guard, eq }) {
++  const t = await server.ssrLoadModule("/src/lib/battleTournament.ts");
++  const ms = await server.ssrLoadModule("/src/lib/mySamples.ts");
++  const tiers = (await server.ssrLoadModule("/src/data/samplePartyTiers.json")).default;
++  const S = data.SAMPLE_PARTIES, ids = S.map((p) => p.id), E = t.EMPTY_TOURNAMENT;
++  const rng = (seed) => () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32);
++  const party = S[0].slots, start = (seed = 1, save = E) => t.startRun(save, party, S, rng(seed));
++  const game = (s, w) => t.finishGame(t.beginGame(s), w);
++  const ends = (s) => { const b = t.bracketOf(s.run); return [b[3][0], b[2].find((x) => x !== b[3][0])]; };
++  const runs = Array.from({ length: 2000 }, (_, i) => start(i * 97 + 1).run);
++  check("T2-1 상대 7개가 서로 다르고 등급이 자리와 같다", runs.every((r) => new Set(r.opponents).size === 7 && r.opponents.map((id) => tiers[id]).join() === "중,상,중,최상,중,상,상"));
++  check("T2-2 시드마다 다르고 같은 시드는 같다, 입력 그대로", new Set(runs.map((r) => r.opponents.join())).size > 1900 && eq(start(5), start(5)) === true && S.map((p) => p.id).join() === ids.join() && E.run === null && E.entries === 0);
++  const no = (p) => t.startRun(E, p, S) === E;
++  check("T2-3 시작 조건", start().entries === 1 && no([...party.slice(0, 5), null]) && no([...party.slice(0, 5), { ...party[5], moves: [null, null, null, null] }]) && ((s) => start(2, s) === s)(start()));
++  const w1 = game(start(), "a"), w2 = game(w1, "a"), w3 = game(w2, "a");
++  checkEq("T2-4 상대 자리 1→2→4→없음, 우승 +1", [[start(), w1, w2, w3].map((s) => (t.opponentIdOf(s.run) ? s.run.opponents.indexOf(t.opponentIdOf(s.run)) + 1 : null)), w3.titles, t.AI_LEVELS], [[1, 2, 4, null], 1, [2, 4, 7]]);
++  checkEq("T2-5 우승·준우승", [game(start(), "b"), game(w1, "b"), game(w2, "b"), w3].map(ends), [[4, 2], [4, 2], [4, 0], [0, 4]]);
++  checkEq("T2-6 치르지 않은 라운드는 null", [start(), w1, w2, w3].map((s) => t.bracketOf(s.run).slice(1)), [[null, null, null], [[0, 2, 4, 6], null, null], [[0, 2, 4, 6], [0, 4], null], [[0, 2, 4, 6], [0, 4], [0]]]);
++  check("T2-7 무승부 탈락, 판이 없으면 무시", game(start(), "draw").run.lost && ((s) => t.finishGame(s, "a") === s)(start()));
++  const left = t.settleAbandonedTournament(t.beginGame(w1));
++  check("T2-8 이탈 정산", left.run.lost && t.settleAbandonedTournament(left) === left && t.settleAbandonedTournament(w1) === w1);
++  check("T2-9 포기는 판 사이만", t.forfeit(w1).run.lost && ((s) => t.forfeit(s) === s)(t.beginGame(w1)) && t.forfeit(w3) === w3 && t.forfeit(left) === left);
++  const without = (s) => ids.filter((x) => x !== s.run.opponents[6]), bad = (s, p) => ({ ...s, run: { ...s.run, party: p } });
++  guard("T2-10 사라진 샘플·깨진 사본", () => eq([t.dropUnusable(w1, without(w1)), t.dropUnusable(w3, without(w3)), ...[[{ ...party[0], pokemonId: "없음" }], [{}], [null], [{ pokemonId: party[0].pokemonId }]].map((x) => t.dropUnusable(bad(w1, [...x, ...party.slice(1)]), ids)), t.dropUnusable(w1, ids) === w1], [{ entries: 0, titles: 0, run: null }, { entries: 1, titles: 1, run: null }, ...Array(4).fill({ entries: 0, titles: 0, run: null }), true]));
++  const g = (o) => t.isTournamentSave({ ...w1, run: { ...w1.run, ...o } });
++  check("T2-11 저장본 검사", [E, w1, w3, left, t.beginGame(w1)].every(t.isTournamentSave) && ![{ opponents: ids.slice(0, 6) }, { wins: 4 }, { wins: -1 }, { party: party.slice(0, 5) }, { lost: true, playing: true }, { wins: 3, lost: true }, { wins: 3, playing: true }].some(g) && ![null, {}, { ...E, entries: -1 }, { ...E, run: undefined }].some(t.isTournamentSave));
++  check("T2-12 기본 샘플은 모두 사본으로 쓸 수 있다", S.every((p) => p.slots.every((x) => ms.cleanSlot(x))));
++}
+diff --git a/src/hooks/useBattleTournament.ts b/src/hooks/useBattleTournament.ts
+new file mode 100644
+index 0000000..f78db0c
+--- /dev/null
++++ b/src/hooks/useBattleTournament.ts
+@@ -0,0 +1,23 @@
++import { useState } from "react";
++import { SAMPLE_PARTIES } from "../lib/data";
++import * as t from "../lib/battleTournament";
++import { loadBattleTournament, saveBattleTournament } from "../lib/storage";
++import type { PartySlots, SamplePartyPreset } from "../types/party";
++const IDS = SAMPLE_PARTIES.map((p) => p.id);
++const sampleOf = (id: string | null): SamplePartyPreset | null => SAMPLE_PARTIES.find((p) => p.id === id) ?? null;
++export function useBattleTournament() {
++  const [save, setSave] = useState(() => {
++    const loaded = loadBattleTournament();
++    const settled = t.settleAbandonedTournament(t.dropUnusable(loaded, IDS));
++    if (settled !== loaded) saveBattleTournament(settled);
++    return settled;
++  });
++  const [on, setActive] = useState(false);
++  const { run } = save;
++  const active = on && t.inProgress(run); // 끝난 대회는 꺼진 것으로 본다
++  const current = active ? sampleOf(t.opponentIdOf(run)) : null;
++  function update(next: t.TournamentSave) { if (next === save) return; setSave(next); saveBattleTournament(next); }
++  function start(party: PartySlots) { const next = t.startRun(save, party, SAMPLE_PARTIES); if (next === save) return null; update(next); setActive(true); return sampleOf(t.opponentIdOf(next.run)); }
++  function resume() { const opponent = sampleOf(t.opponentIdOf(run)); if (!run || !opponent) return null; setActive(true); return { opponent, party: run.party }; }
++  return { save, active, current, aiLevel: current && run ? t.AI_LEVELS[run.wins] : null, start, resume, begin: () => update(t.beginGame(save)), record: (w: "a" | "b" | "draw") => update(t.finishGame(save, w)), next: () => current, forfeit: () => update(t.forfeit(save)), stop: () => setActive(false) };
++}
+diff --git a/src/lib/battleTournament.ts b/src/lib/battleTournament.ts
+new file mode 100644
+index 0000000..7e15237
+--- /dev/null
++++ b/src/lib/battleTournament.ts
+@@ -0,0 +1,67 @@
++import tiersJson from "../data/samplePartyTiers.json";
++import type { PartySlots, SamplePartyPreset } from "../types/party";
++import { shuffled } from "./battleSeries";
++import { cleanSlot } from "./mySamples";
++
++export interface TournamentRun { opponents: string[]; party: PartySlots; wins: number; lost: boolean; playing: boolean }
++export interface TournamentSave { entries: number; titles: number; run: TournamentRun | null }
++export const EMPTY_TOURNAMENT: TournamentSave = { entries: 0, titles: 0, run: null };
++const TIER_OF = tiersJson as Record<string, string>;
++const SEAT_TIERS = ["중", "상", "중", "최상", "중", "상", "상"];
++const STRENGTH = [0, 1, 2, 1, 3, 1, 2, 2];
++const MY_FOES = [1, 2, 4];
++export const AI_LEVELS = [2, 4, 7];
++const count = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 0;
++
++export function isTournamentSave(value: unknown): value is TournamentSave {
++  const v = value as TournamentSave;
++  if (!v || typeof v !== "object" || !count(v.entries) || !count(v.titles)) return false;
++  const r = v.run;
++  if (r === null) return true;
++  return !!r && typeof r === "object" && Array.isArray(r.opponents) && r.opponents.length === 7 && r.opponents.every((x) => typeof x === "string") &&
++    Array.isArray(r.party) && r.party.length === 6 && count(r.wins) && r.wins <= 3 && typeof r.lost === "boolean" && typeof r.playing === "boolean" &&
++    !(r.lost && (r.playing || r.wins === 3)) && !(r.playing && r.wins === 3);
++}
++export const inProgress = (run: TournamentRun | null): run is TournamentRun => !!run && !run.lost && run.wins < 3;
++const usable = (party: PartySlots) => party.every((s) => cleanSlot(s) !== null);
++export const canEnter = (party: PartySlots) => usable(party) && party.every((s) => s!.moves.some((m) => m !== null));
++
++export function startRun(save: TournamentSave, party: PartySlots, samples: readonly SamplePartyPreset[], random: () => number = Math.random): TournamentSave {
++  if (inProgress(save.run) || !canEnter(party)) return save;
++  const pools: Record<string, string[]> = {};
++  for (const t of new Set(SEAT_TIERS)) pools[t] = shuffled(samples.filter((s) => TIER_OF[s.id] === t).map((s) => s.id), random);
++  const opponents = SEAT_TIERS.map((t) => pools[t].pop()!);
++  return { ...save, entries: save.entries + 1, run: { opponents, party: structuredClone(party), wins: 0, lost: false, playing: false } };
++}
++export function beginGame(save: TournamentSave): TournamentSave {
++  return inProgress(save.run) && !save.run.playing ? { ...save, run: { ...save.run, playing: true } } : save;
++}
++export function finishGame(save: TournamentSave, winner: "a" | "b" | "draw"): TournamentSave {
++  if (!save.run?.playing) return save;
++  if (winner !== "a") return { ...save, run: { ...save.run, lost: true, playing: false } };
++  const wins = save.run.wins + 1;
++  return { ...save, titles: save.titles + (wins === 3 ? 1 : 0), run: { ...save.run, wins, playing: false } };
++}
++export const settleAbandonedTournament = (save: TournamentSave) => finishGame(save, "b");
++export function forfeit(save: TournamentSave): TournamentSave {
++  return inProgress(save.run) && !save.run.playing ? { ...save, run: { ...save.run, lost: true } } : save;
++}
++export function dropUnusable(save: TournamentSave, sampleIds: readonly string[]): TournamentSave {
++  const { run } = save;
++  if (!run || (run.opponents.every((id) => sampleIds.includes(id)) && usable(run.party))) return save;
++  return { ...save, entries: Math.max(0, save.entries - (inProgress(run) ? 1 : 0)), run: null };
++}
++export const opponentIdOf = (run: TournamentRun | null) => (inProgress(run) ? run.opponents[MY_FOES[run.wins] - 1] : null);
++export function bracketOf(run: TournamentRun): (number[] | null)[] {
++  const rounds: (number[] | null)[] = [[0, 1, 2, 3, 4, 5, 6, 7]];
++  for (let r = 0; r < 3; r++) {
++    const cur = rounds[r];
++    if (!cur || (r >= run.wins && !run.lost)) { rounds.push(null); continue; }
++    rounds.push(Array.from({ length: cur.length / 2 }, (_, i) => {
++      const [x, y] = [cur[2 * i], cur[2 * i + 1]];
++      if (x === 0) return r < run.wins ? 0 : y;
++      return STRENGTH[y] > STRENGTH[x] ? y : x;
++    }));
++  }
++  return rounds;
++}
+diff --git a/src/lib/storage.ts b/src/lib/storage.ts
+index 9932a2a..6bfe45b 100644
+--- a/src/lib/storage.ts
++++ b/src/lib/storage.ts
+@@ -1,6 +1,7 @@
+ import type { Party, PartySlots, SamplePartyPreset, SlotPreset } from "../types/party";
+ import type { BattleVideo } from "../types/battleVideo";
+ import { EMPTY_FRONTIER, isFrontierSave, type FrontierSave } from "./battleSeries";
++import { EMPTY_TOURNAMENT, isTournamentSave, type TournamentSave } from "./battleTournament";
+ import { EMPTY_RANK_SAVE, isRankSave, type RankSave } from "./battleRankSave";
+ import { commitBattle, emptyOpponentMemory, isOpponentMemory, type OpponentMemory } from "./battle/ai/opponentMemory";
+ 
+@@ -314,3 +315,7 @@ export function loadMatchupDraft(): MatchupDraft {
+ export function saveMatchupDraft(patch: Partial<MatchupDraft>): void {
+   matchupStore.save({ ...matchupStore.load(), ...patch, version: 1 });
+ }
++
++const battleTournamentStore = createLocalStorageStore<TournamentSave>("champions-party-sim.battle-tournament.v1", isTournamentSave, EMPTY_TOURNAMENT);
++export const loadBattleTournament = () => battleTournamentStore.load();
++export const saveBattleTournament = (save: TournamentSave) => battleTournamentStore.save(save);
