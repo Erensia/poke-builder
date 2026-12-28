@@ -71,8 +71,14 @@ export const inProgress = (run: TournamentRun | null): run is TournamentRun => !
 /** 깨진 저장본에도 예외가 나지 않아야 해서 isUsableSample이 아니라 cleanSlot을 쓴다 */
 const usable = (party: PartySlots) => party.every((slot) => cleanSlot(slot) !== null);
 
-/** 6마리를 다 채우고 모두 기술이 1개 이상이어야 참가할 수 있다 */
-export const canEnter = (party: PartySlots) => usable(party) && party.every((slot) => slot!.moves.some((move) => move !== null));
+/** 참가할 수 없는 이유(없으면 null) — 6마리를 다 채우고 모두 기술이 1개 이상이어야 한다 */
+export function entryProblem(party: PartySlots): string | null {
+  if (party.some((slot) => slot === null)) return "내 파티 6마리를 모두 채워 주세요";
+  if (!usable(party)) return "쓸 수 없는 칸이 있어요. 다시 골라 주세요";
+  return party.some((slot) => slot!.moves.every((move) => move === null)) ? "기술이 없는 포켓몬이 있어요" : null;
+}
+
+export const canEnter = (party: PartySlots) => entryProblem(party) === null;
 
 export function startRun(save: TournamentSave, party: PartySlots, samples: readonly SamplePartyPreset[], random: () => number = Math.random): TournamentSave {
   if (inProgress(save.run) || !canEnter(party)) return save;
@@ -128,4 +134,23 @@ export function bracketOf(run: TournamentRun): (number[] | null)[] {
     );
   }
   return rounds;
+}
+
+/**
+ * 화면에 그릴 8강 자리 순서 — 저장 순서대로 그리면 늘 위쪽이 이겨 결승 상대가 드러난다. 상대 id의 해시(FNV-1a) 상위 4비트로 섞어
+ * 저장할 값 없이 새로고침해도 같다. 내 자리는 늘 맨 위다.
+ */
+function seatOrder(opponents: readonly string[]) {
+  let h = 0x811c9dc5;
+  for (const c of opponents.join("")) h = Math.imul(h ^ c.charCodeAt(0), 0x01000193);
+  const bits = h >>> 28;
+  const pair = (x: number, y: number, bit: number) => (bits & bit ? [y, x] : [x, y]);
+  const [p45, p67] = [pair(4, 5, 2), pair(6, 7, 4)];
+  return [0, 1, ...pair(2, 3, 1), ...(bits & 8 ? [...p67, ...p45] : [...p45, ...p67])];
+}
+
+/** bracketOf의 각 라운드를 화면 순서로. 한 라운드의 자리들은 8강 순서에서 겹치지 않는 구간의 승자라 정렬해도 짝이 유지된다 */
+export function displayBracket(run: TournamentRun): (number[] | null)[] {
+  const order = seatOrder(run.opponents);
+  return bracketOf(run).map((seats) => seats && [...seats].sort((x, y) => order.indexOf(x) - order.indexOf(y)));
 }

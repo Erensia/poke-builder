@@ -50,6 +50,8 @@ export function useBattleTournament() {
   return {
     save,
     active,
+    /** 켜 둔 대회가 방금 끝났다(다음 판을 시작하면 stop으로 끈다) */
+    ended: on && !!run && !tournament.inProgress(run),
     current,
     aiLevel: current && run ? tournament.AI_LEVELS[run.wins] : null,
     start,
@@ -59,7 +61,11 @@ export function useBattleTournament() {
     record: (winner: "a" | "b" | "draw") => update(tournament.finishGame(save, winner)),
     /** record가 반영된 뒤의 지금 상대가 다음 상대다. 우승·탈락이면 null */
     next: () => current,
-    forfeit: () => update(tournament.forfeit(save)),
+    /** 이어 하기 전에 포기해도 결과가 펼쳐지게 켠다 */
+    forfeit: () => {
+      update(tournament.forfeit(save));
+      setOn(true);
+    },
     /** 대회를 남겨 두고 나온다(포기 아님) */
     stop: () => setOn(false),
   };
