@@ -1,0 +1,42 @@
+/* 토너먼트 대진표 (9.1 T3) — 라운드별 세로 목록. 패널 모양은 BattleSeriesPanel.css를 쓴다 */
+.tournament-round {
+  margin-top: 0.5rem;
+}
+
+.tournament-round p {
+  margin: 0.25rem 0 0;
+  color: var(--text-muted);
+}
+
+.tournament-round ul {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0.25rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tournament-round li {
+  padding: 0.25rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  overflow-wrap: anywhere;
+}
+
+.tournament-round li.is-mine {
+  border-color: var(--violet);
+}
+
+.tournament-round .is-won {
+  font-weight: 700;
+}
+
+.tournament-round .is-lost {
+  color: var(--text-muted);
+}
+
+.tournament-vs {
+  margin: 0 0.4rem;
+  color: var(--text-muted);
+  font-weight: 400;
+}

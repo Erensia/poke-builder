@@ -39,6 +39,7 @@ export function BattleSetupScreen({
   onLoadRandomSlotParty,
   opponentLocked,
   lockedNote,
+  mineLockedNote,
   proceedBlockedReason,
 }: {
   setup: ReturnType<typeof useBattleSetup>;
@@ -64,6 +65,8 @@ export function BattleSetupScreen({
   opponentLocked: boolean;
   /** 상대 편이 잠겼을 때 안내 문구(없으면 표시하지 않는다) */
   lockedNote: string | null;
+  /** 값이 있으면 내 편도 잠그고 이 문구를 보여 준다(토너먼트) */
+  mineLockedNote: string | null;
   /** 대전 시작이 막혔을 때 파티 문제 대신 보여 줄 이유(없으면 기본 안내) */
   proceedBlockedReason?: string;
 }) {
@@ -81,16 +84,19 @@ export function BattleSetupScreen({
 
   const [columnRef, vsEl] = useClashMotion(canProceed, proceedBlockedReason);
 
+  const locked = { a: mineLockedNote !== null, b: opponentLocked };
+  const notes = { a: mineLockedNote, b: lockedNote };
+
   return (
     <div className="battle-setup-board">
       {(["a", "b"] as const).map((side) => (
         <Fragment key={side}>
           <div
             ref={columnRef(side === "a" ? 0 : 1)}
-            className={`battle-setup-column${side === "b" && opponentLocked ? " is-locked" : ""}`}
-            inert={side === "b" && opponentLocked}
+            className={`battle-setup-column${locked[side] ? " is-locked" : ""}`}
+            inert={locked[side]}
           >
-            {side === "b" && opponentLocked && lockedNote && <p className="battle-lock-warning">{lockedNote}</p>}
+            {locked[side] && notes[side] && <p className="battle-lock-warning">{notes[side]}</p>}
             <div className="battle-setup-actions">
               {hasPartyPresets && (
                 <button
