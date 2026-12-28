@@ -1,0 +1,155 @@
+diff --git a/src/components/BattleLogPage.tsx b/src/components/BattleLogPage.tsx
+index a62edcf..ef4872f 100644
+--- a/src/components/BattleLogPage.tsx
++++ b/src/components/BattleLogPage.tsx
+@@ -18,7 +18,7 @@ import { BattleLogPickers } from "./battleLog/BattleLogPickers";
+ 
+ export function BattleLogPage({ mode }: { mode: BattleMode }) {
+   const session = useBattleLogSession(mode);
+-  const { rank, rankNotStarted, setBattleVideoView, battleVideos, battleState, selecting, series, seriesStartBlockedReason, setFrontierSelection, loadSample, setup, partyPresets, slotPresets, movelessWarningFor, handleSaveSlotAsSample, setPicker, canProceed, proceedLabel, hasMovelessSlot, handleProceed, aiOpponent, setAiOpponent, aiMemory, setShowAiMemory, loadRandomSample, loadRandomSlotParty, selection, buildableIndices, fixedPickIndices, needsSelection, pokemonAt, slotCtl, toggleSelection, setSelecting, selectionComplete, startBattleWith, winner, selected, setSelected, inputMode, setInputMode, megaDeclared, setMegaDeclared, pendingForcedSwitch, pendingPivot, lockWarning, setLockWarning, log, activeMoveIds, choiceLockedMoveId, battleSide, switchableIndices, resolveForcedSwitch, resolvePivot, isStruggling, moveRestrictionMessage, playTurn, resetToSetup, aiSide, aiThinking, learnedBattles, showAiMemory, battleVideoView } = session;
++  const { runner, rank, rankNotStarted, setBattleVideoView, battleVideos, battleState, selecting, series, seriesStartBlockedReason, setFrontierSelection, loadSample, setup, partyPresets, slotPresets, movelessWarningFor, handleSaveSlotAsSample, setPicker, canProceed, proceedLabel, hasMovelessSlot, handleProceed, aiOpponent, setAiOpponent, aiMemory, setShowAiMemory, loadRandomSample, loadRandomSlotParty, selection, buildableIndices, fixedPickIndices, needsSelection, pokemonAt, slotCtl, toggleSelection, setSelecting, selectionComplete, startBattleWith, winner, selected, setSelected, inputMode, setInputMode, megaDeclared, setMegaDeclared, pendingForcedSwitch, pendingPivot, lockWarning, setLockWarning, log, activeMoveIds, choiceLockedMoveId, battleSide, switchableIndices, resolveForcedSwitch, resolvePivot, isStruggling, moveRestrictionMessage, playTurn, resetToSetup, aiSide, aiThinking, learnedBattles, showAiMemory, battleVideoView } = session;
+ 
+ 
+   return (
+@@ -125,25 +125,19 @@ export function BattleLogPage({ mode }: { mode: BattleMode }) {
+           aiThinking={aiThinking}
+           learnedBattles={learnedBattles}
+           seriesNext={
+-            series.active && series.current
++            runner?.current
+               ? {
+                   label: "다음 상대 →",
+-                  note: "배틀 프런티어 진행 중 — 결과가 나오기 전에 나가면(탭 이동·새로고침·창 닫기) 이 판은 패배로 기록되고 연승이 끊겨요.",
++                  note: rank.active
++                    ? "랭크배틀 진행 중 — 결과가 나오기 전에 나가면(탭 이동·새로고침·창 닫기) 이 판은 패배로 기록돼요."
++                    : "배틀 프런티어 진행 중 — 결과가 나오기 전에 나가면(탭 이동·새로고침·창 닫기) 이 판은 패배로 기록되고 연승이 끊겨요.",
+                   onNext: () => {
+-                    loadSample("b", series.current!);
++                    const opponent = runner.next();
++                    if (opponent) loadSample("b", opponent);
+                     resetToSetup();
+                   },
+                 }
+-              : rank.active && rank.current
+-                ? {
+-                    label: "다음 상대 →",
+-                    note: "랭크배틀 진행 중 — 결과가 나오기 전에 나가면(탭 이동·새로고침·창 닫기) 이 판은 패배로 기록돼요.",
+-                    onNext: () => {
+-                      loadSample("b", rank.next());
+-                      resetToSetup();
+-                    },
+-                  }
+-                : null
++              : null
+           }
+           resultExtra={rank.active && rank.lastResult ? <RankResultCard result={rank.lastResult} /> : null}
+         />
+diff --git a/src/components/battleLog/useBattleAi.ts b/src/components/battleLog/useBattleAi.ts
+index dee7d1b..fa383dd 100644
+--- a/src/components/battleLog/useBattleAi.ts
++++ b/src/components/battleLog/useBattleAi.ts
+@@ -15,7 +15,7 @@ import type { PendingForcedSwitchState, PendingPivotState } from "./shared";
+ interface BattleAiInput {
+   mode: BattleMode;
+   /** 랭크배틀의 AI 단계(RANK_AI_PROFILES 인덱스) */
+-  rankAiLevel: number;
++  aiLevel: number | null;
+   battleState: BattleState | null;
+   log: TurnResult[];
+   pendingForcedSwitch: PendingForcedSwitchState;
+@@ -27,7 +27,7 @@ interface BattleAiInput {
+ }
+ 
+ /** 배틀 AI의 상태·호출 — 대전을 조작하는 쪽(세션)은 켜고(begin) 끄고(reset) 행동을 요청(requestAction)하는 것만 안다 */
+-export function useBattleAi({ mode, rankAiLevel, battleState, log, pendingForcedSwitch, pendingPivot, resolveForcedSwitch, resolvePivot, switchableIndices, selectableMoveIds }: BattleAiInput) {
++export function useBattleAi({ mode, aiLevel, battleState, log, pendingForcedSwitch, pendingPivot, resolveForcedSwitch, resolvePivot, switchableIndices, selectableMoveIds }: BattleAiInput) {
+   // 대전 시작 시점에 확정된 AI 편과 위험 회피 성향(decision-layer §5) — 성향은 대전마다 1회만 뽑아 끝까지 쓴다
+   const [aiSide, setAiSide] = useState<Side | null>(null);
+   const [aiRiskAversion, setAiRiskAversion] = useState(0.5);
+@@ -91,7 +91,7 @@ export function useBattleAi({ mode, rankAiLevel, battleState, log, pendingForced
+       key: aiSide!,
+       riskAversion: aiRiskAversion,
+       legalMoveIds: selectableMoveIds(aiSide!),
+-      decisionParams: mode === "rank" ? RANK_AI_PROFILES[rankAiLevel] : APP_DECISION_PARAMS,
++      decisionParams: aiLevel === null ? APP_DECISION_PARAMS : RANK_AI_PROFILES[aiLevel],
+       opponentMemory: combinedMemory(aiMemory.memory, aiSessionRef.current),
+     }).then((result) => {
+       if (requestId !== aiRequestRef.current) return;
+diff --git a/src/components/battleLog/useBattleLogSession.ts b/src/components/battleLog/useBattleLogSession.ts
+index 015bf52..c694ee4 100644
+--- a/src/components/battleLog/useBattleLogSession.ts
++++ b/src/components/battleLog/useBattleLogSession.ts
+@@ -27,6 +27,14 @@ import { buildableIndicesOf, buildTurnActions, createStateFromParties, forcedSwi
+ /** 배틀타워(free)와 랭크배틀(rank)이 같은 화면을 쓴다 — rank는 상대가 자동·AI 고정이고 결과가 랭크에 반영된다 */
+ export type BattleMode = "free" | "rank";
+ 
++type BattleRunner = {
++  current: SamplePartyPreset | null;
++  aiLevel: number | null;
++  begin: (party: PartySlots) => void;
++  record: (winner: "a" | "b" | "draw", turns: number) => void;
++  next: () => SamplePartyPreset | null;
++};
++
+ /** BattleLogPage의 상태·핸들러 — 화면(JSX)이 쓰는 값만 돌려준다 */
+ export function useBattleLogSession(mode: BattleMode) {
+   const setup = useBattleSetup();
+@@ -70,6 +78,7 @@ export function useBattleLogSession(mode: BattleMode) {
+   const series = useBattleSeries(mySamples.samples);
+   /** 랭크배틀(5.0 R1) — 프런티어와 별도 저장·연승 */
+   const rank = useRankBattle();
++  const runner: BattleRunner | null = rank.active ? rank : series.active ? series : null;
+   /** 프런티어 중 내 선출 고정 — 첫 판에 고른 빌드 슬롯 인덱스(프런티어를 새로 켜면 다시 고른다) */
+   const [frontierSelection, setFrontierSelection] = useState<SlotIndex[] | null>(null);
+ 
+@@ -161,12 +170,9 @@ export function useBattleLogSession(mode: BattleMode) {
+     const aParty = partyOf("a");
+     const bParty = partyOf("b");
+     if (aParty.length < 1 || bParty.length < 1) return;
+-    if (series.active) {
+-      setFrontierSelection(sel.a);
+-      series.begin();
+-    }
++    if (series.active) setFrontierSelection(sel.a);
+     // 랭크배틀: 이탈 정산용 표시와 시즌 기록용 내 빌드(6슬롯)를 남긴다. 선출은 판마다 새로 고른다
+-    if (rank.active) rank.begin(SLOT_INDICES.map((i) => slotCtl("a", i).slot) as PartySlots);
++    runner?.begin(SLOT_INDICES.map((i) => slotCtl("a", i).slot) as PartySlots);
+     const state = createStateFromParties(aParty, bParty, Math.random); // 실제 대전 시작만 — 시작 등장 순서의 스피드 동률은 무작위(8.3 D3-fix-49 E8-37)
+     setPartySlots({ a: aParty, b: bParty });
+     setBattleState(state);
+@@ -297,7 +303,7 @@ export function useBattleLogSession(mode: BattleMode) {
+   }
+ 
+ 
+-  const ai = useBattleAi({ mode, rankAiLevel: rank.aiLevel, battleState, log, pendingForcedSwitch, pendingPivot, resolveForcedSwitch, resolvePivot, switchableIndices, selectableMoveIds });
++  const ai = useBattleAi({ mode, aiLevel: runner?.aiLevel ?? null, battleState, log, pendingForcedSwitch, pendingPivot, resolveForcedSwitch, resolvePivot, switchableIndices, selectableMoveIds });
+   const { aiSide, aiThinking, aiMemory, showAiMemory, setShowAiMemory, learnedBattles } = ai;
+ 
+   function playTurn() {
+@@ -372,10 +378,9 @@ export function useBattleLogSession(mode: BattleMode) {
+       log,
+     });
+     ai.settle();
+-    series.record(winner);
+-    rank.record(winner, log.at(-1)?.turnNumber ?? 0);
++    runner?.record(winner, log.at(-1)?.turnNumber ?? 0);
+     // eslint-disable-next-line react-hooks/exhaustive-deps
+   }, [winner]);
+ 
+-  return { mode, rank, rankNotStarted, setBattleVideoView, battleVideos, battleState, selecting, series, seriesStartBlockedReason, setFrontierSelection, loadSample, setup, partyPresets, slotPresets, movelessWarningFor, handleSaveSlotAsSample, setPicker, canProceed, proceedLabel, hasMovelessSlot, handleProceed, aiOpponent, setAiOpponent, aiMemory, setShowAiMemory, loadRandomSample, loadRandomSlotParty, selection, buildableIndices, fixedPickIndices, needsSelection, pokemonAt, slotCtl, toggleSelection, setSelecting, selectionComplete, startBattleWith, winner, selected, setSelected, inputMode, setInputMode, megaDeclared, setMegaDeclared, pendingForcedSwitch, pendingPivot, lockWarning, setLockWarning, log, activeMoveIds, choiceLockedMoveId, battleSide, switchableIndices, resolveForcedSwitch, resolvePivot, isStruggling, moveRestrictionMessage, playTurn, resetToSetup, aiSide, aiThinking, learnedBattles, showAiMemory, picker, sideCtls, mySamples, battleVideoView };
++  return { mode, runner, rank, rankNotStarted, setBattleVideoView, battleVideos, battleState, selecting, series, seriesStartBlockedReason, setFrontierSelection, loadSample, setup, partyPresets, slotPresets, movelessWarningFor, handleSaveSlotAsSample, setPicker, canProceed, proceedLabel, hasMovelessSlot, handleProceed, aiOpponent, setAiOpponent, aiMemory, setShowAiMemory, loadRandomSample, loadRandomSlotParty, selection, buildableIndices, fixedPickIndices, needsSelection, pokemonAt, slotCtl, toggleSelection, setSelecting, selectionComplete, startBattleWith, winner, selected, setSelected, inputMode, setInputMode, megaDeclared, setMegaDeclared, pendingForcedSwitch, pendingPivot, lockWarning, setLockWarning, log, activeMoveIds, choiceLockedMoveId, battleSide, switchableIndices, resolveForcedSwitch, resolvePivot, isStruggling, moveRestrictionMessage, playTurn, resetToSetup, aiSide, aiThinking, learnedBattles, showAiMemory, picker, sideCtls, mySamples, battleVideoView };
+ }
+diff --git a/src/hooks/useBattleSeries.ts b/src/hooks/useBattleSeries.ts
+index b0a7485..18766e8 100644
+--- a/src/hooks/useBattleSeries.ts
++++ b/src/hooks/useBattleSeries.ts
+@@ -70,5 +70,8 @@ export function useBattleSeries(mySamples: SamplePartyPreset[]) {
+     if (!active) update({ ...save, includeMine, queue: [] });
+   }
+ 
+-  return { save, active, current, pool, catalog, usableMine, start, begin, record, stop, reset, setIncludeMine };
++  /** 다음 상대 — record가 이미 대기열을 넘겼으므로 지금 상대가 곧 다음 상대다 */
++  const next = () => current;
++
++  return { save, active, current, aiLevel: null, pool, catalog, usableMine, start, begin, record, next, stop, reset, setIncludeMine };
+ }
