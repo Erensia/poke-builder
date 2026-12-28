@@ -18,7 +18,7 @@ import { BattleLogPickers } from "./battleLog/BattleLogPickers";
 
 export function BattleLogPage({ mode }: { mode: BattleMode }) {
   const session = useBattleLogSession(mode);
-  const { rank, rankNotStarted, setBattleVideoView, battleVideos, battleState, selecting, series, seriesStartBlockedReason, setFrontierSelection, loadSample, setup, partyPresets, slotPresets, movelessWarningFor, handleSaveSlotAsSample, setPicker, canProceed, proceedLabel, hasMovelessSlot, handleProceed, aiOpponent, setAiOpponent, aiMemory, setShowAiMemory, loadRandomSample, loadRandomSlotParty, selection, buildableIndices, fixedPickIndices, needsSelection, pokemonAt, slotCtl, toggleSelection, setSelecting, selectionComplete, startBattleWith, winner, selected, setSelected, inputMode, setInputMode, megaDeclared, setMegaDeclared, pendingForcedSwitch, pendingPivot, lockWarning, setLockWarning, log, activeMoveIds, choiceLockedMoveId, battleSide, switchableIndices, resolveForcedSwitch, resolvePivot, isStruggling, moveRestrictionMessage, playTurn, resetToSetup, aiSide, aiThinking, learnedBattles, showAiMemory, battleVideoView } = session;
+  const { runner, rank, rankNotStarted,setBattleVideoView, battleVideos, battleState, selecting, series, seriesStartBlockedReason, setFrontierSelection, loadSample, setup, partyPresets, slotPresets, movelessWarningFor, handleSaveSlotAsSample, setPicker, canProceed, proceedLabel, hasMovelessSlot, handleProceed, aiOpponent, setAiOpponent, aiMemory, setShowAiMemory, loadRandomSample, loadRandomSlotParty, selection, buildableIndices, fixedPickIndices, needsSelection, pokemonAt, slotCtl, toggleSelection, setSelecting, selectionComplete, startBattleWith, winner, selected, setSelected, inputMode, setInputMode, megaDeclared, setMegaDeclared, pendingForcedSwitch, pendingPivot, lockWarning, setLockWarning, log, activeMoveIds, choiceLockedMoveId, battleSide, switchableIndices, resolveForcedSwitch, resolvePivot, isStruggling, moveRestrictionMessage, playTurn, resetToSetup, aiSide, aiThinking, learnedBattles, showAiMemory, battleVideoView } = session;
 
 
   return (
@@ -125,25 +125,19 @@ export function BattleLogPage({ mode }: { mode: BattleMode }) {
           aiThinking={aiThinking}
           learnedBattles={learnedBattles}
           seriesNext={
-            series.active && series.current
+            runner?.current
               ? {
                   label: "다음 상대 →",
-                  note: "배틀 프런티어 진행 중 — 결과가 나오기 전에 나가면(탭 이동·새로고침·창 닫기) 이 판은 패배로 기록되고 연승이 끊겨요.",
+                  note: rank.active
+                    ? "랭크배틀 진행 중 — 결과가 나오기 전에 나가면(탭 이동·새로고침·창 닫기) 이 판은 패배로 기록돼요."
+                    : "배틀 프런티어 진행 중 — 결과가 나오기 전에 나가면(탭 이동·새로고침·창 닫기) 이 판은 패배로 기록되고 연승이 끊겨요.",
                   onNext: () => {
-                    loadSample("b", series.current!);
+                    const opponent = runner.next();
+                    if (opponent) loadSample("b", opponent);
                     resetToSetup();
                   },
                 }
-              : rank.active && rank.current
-                ? {
-                    label: "다음 상대 →",
-                    note: "랭크배틀 진행 중 — 결과가 나오기 전에 나가면(탭 이동·새로고침·창 닫기) 이 판은 패배로 기록돼요.",
-                    onNext: () => {
-                      loadSample("b", rank.next());
-                      resetToSetup();
-                    },
-                  }
-                : null
+              : null
           }
           resultExtra={rank.active && rank.lastResult ? <RankResultCard result={rank.lastResult} /> : null}
         />

@@ -70,5 +70,8 @@ export function useBattleSeries(mySamples: SamplePartyPreset[]) {
     if (!active) update({ ...save, includeMine, queue: [] });
   }
 
-  return { save, active, current, pool, catalog, usableMine, start, begin, record, stop, reset, setIncludeMine };
+  /** 다음 상대 — record가 이미 대기열을 넘겼으므로 지금 상대가 곧 다음 상대다 */
+  const next = () => current;
+
+  return { save, active, current, aiLevel: null, pool, catalog, usableMine, start, begin, record, next, stop, reset, setIncludeMine };
 }
