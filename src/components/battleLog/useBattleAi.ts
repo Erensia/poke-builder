@@ -14,8 +14,8 @@ import type { PendingForcedSwitchState, PendingPivotState } from "./shared";
 
 interface BattleAiInput {
   mode: BattleMode;
-  /** 랭크배틀의 AI 단계(RANK_AI_PROFILES 인덱스) */
-  rankAiLevel: number;
+  /** 진행자의 AI 단계(RANK_AI_PROFILES 인덱스). null이면 앱 기본 AI */
+  aiLevel: number | null;
   battleState: BattleState | null;
   log: TurnResult[];
   pendingForcedSwitch: PendingForcedSwitchState;
@@ -27,7 +27,7 @@ interface BattleAiInput {
 }
 
 /** 배틀 AI의 상태·호출 — 대전을 조작하는 쪽(세션)은 켜고(begin) 끄고(reset) 행동을 요청(requestAction)하는 것만 안다 */
-export function useBattleAi({ mode, rankAiLevel, battleState, log, pendingForcedSwitch, pendingPivot, resolveForcedSwitch, resolvePivot, switchableIndices, selectableMoveIds }: BattleAiInput) {
+export function useBattleAi({ mode, aiLevel,battleState, log, pendingForcedSwitch, pendingPivot, resolveForcedSwitch, resolvePivot, switchableIndices, selectableMoveIds }: BattleAiInput) {
   // 대전 시작 시점에 확정된 AI 편과 위험 회피 성향(decision-layer §5) — 성향은 대전마다 1회만 뽑아 끝까지 쓴다
   const [aiSide, setAiSide] = useState<Side | null>(null);
   const [aiRiskAversion, setAiRiskAversion] = useState(0.5);
@@ -91,7 +91,7 @@ export function useBattleAi({ mode, rankAiLevel, battleState, log, pendingForced
       key: aiSide!,
       riskAversion: aiRiskAversion,
       legalMoveIds: selectableMoveIds(aiSide!),
-      decisionParams: mode === "rank" ? RANK_AI_PROFILES[rankAiLevel] : APP_DECISION_PARAMS,
+      decisionParams: aiLevel === null ? APP_DECISION_PARAMS : RANK_AI_PROFILES[aiLevel],
       opponentMemory: combinedMemory(aiMemory.memory, aiSessionRef.current),
     }).then((result) => {
       if (requestId !== aiRequestRef.current) return;

@@ -2,6 +2,7 @@ import type { Party, PartySlots, SamplePartyPreset, SlotPreset } from "../types/
 import type { BattleVideo } from "../types/battleVideo";
 import { EMPTY_FRONTIER, isFrontierSave, type FrontierSave } from "./battleSeries";
 import { EMPTY_RANK_SAVE, isRankSave, type RankSave } from "./battleRankSave";
+import { EMPTY_TOURNAMENT, isTournamentSave, type TournamentSave } from "./battleTournament";
 import { commitBattle, emptyOpponentMemory, isOpponentMemory, type OpponentMemory } from "./battle/ai/opponentMemory";
 
 const STORAGE_KEY = "champions-party-sim.party.v1";
@@ -272,7 +273,12 @@ export function saveBattleRank(save: RankSave): void {
   presetSavedListeners.forEach((fn) => fn("battleRank"));
 }
 
-const mySamplesStore = createLocalStorageStore<SamplePartyPreset[]>(MY_SAMPLES_STORAGE_KEY, (v): v is SamplePartyPreset[] => Array.isArray(v), []);
+/** 토너먼트(9.1) 진행 중·직전 대회와 도전·우승 횟수 — 클라우드 동기화·백업 대상이 아니다 */
+const battleTournamentStore = createLocalStorageStore<TournamentSave>("champions-party-sim.battle-tournament.v1", isTournamentSave, EMPTY_TOURNAMENT);
+export const loadBattleTournament = () => battleTournamentStore.load();
+export const saveBattleTournament = (save: TournamentSave) => battleTournamentStore.save(save);
+
+const mySamplesStore =createLocalStorageStore<SamplePartyPreset[]>(MY_SAMPLES_STORAGE_KEY, (v): v is SamplePartyPreset[] => Array.isArray(v), []);
 
 /** 사용자가 저장한 샘플 파티 목록. 없거나 손상됐으면 빈 배열 */
 export function loadMySamples(): SamplePartyPreset[] {
